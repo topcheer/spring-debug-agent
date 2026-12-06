@@ -1,11 +1,16 @@
 package com.debugagent.autoconfigure;
 
+import com.debugagent.inspector.RequestCaptureFilter;
 import com.debugagent.tool.ToolExecutor;
 import com.debugagent.tool.ToolRegistry;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
@@ -47,6 +52,21 @@ class DebugAgentAutoConfigurationContextTest {
         return new ApplicationContextRunner()
                 .withPropertyValues(properties)
                 .withUserConfiguration(DebugAgentAutoConfiguration.class);
+    }
+
+    /** The host app's part of the embedded contract: the capture filter registered as a bean. */
+    @Configuration
+    static class HostFilterConfiguration {
+        @Bean
+        RequestCaptureFilter requestCaptureFilter() {
+            return new RequestCaptureFilter();
+        }
+    }
+
+    private static ApplicationContextRunner runnerWithCaptureFilter(String... properties) {
+        return new ApplicationContextRunner()
+                .withPropertyValues(properties)
+                .withUserConfiguration(DebugAgentAutoConfiguration.class, HostFilterConfiguration.class);
     }
 
     /** Adds the variable where Spring Boot puts the real one: below application properties. */
@@ -91,6 +111,61 @@ class DebugAgentAutoConfigurationContextTest {
                     .execute("add_watch_point", "{\"className\":\"java.lang.String\",\"methodName\":\"length\"}");
             assertTrue(refusal.contains("add_watch_point is disabled"), refusal);
             assertEquals(Set.of(), ToolRegistry.getEndpointAllowedHosts());
+        });
+    }
+
+    @Test
+    void realContextExposesTheIncidentTriageTools() {
+        runner("debug-agent.llm.api-key=llm-test-key").run(context -> {
+            assertNull(context.getStartupFailure());
+
+            ToolRegistry registry = context.getBean(ToolRegistry.class);
+            Set<String> offered = names(registry);
+            for (String tool : new String[]{"get_resource_limits", "get_tcp_connection_states", "get_active_requests"}) {
+                assertTrue(offered.contains(tool), tool + " missing from the embedded registry: " + offered);
+            }
+
+            // Callable through the executor the engine uses: results, not {"error": ...}.
+            ToolExecutor executor = context.getBean(ToolExecutor.class);
+            String limits = executor.execute("get_resource_limits", "{}");
+            assertFalse(limits.contains("\"error\""), limits);
+            assertTrue(limits.contains("\"platform\"") && limits.contains("\"cpu\"") && limits.contains("\"memory\""), limits);
+            String tcp = executor.execute("get_tcp_connection_states", "{\"limit\":2}");
+            assertFalse(tcp.contains("\"error\""), tcp);
+            assertTrue(tcp.contains("\"by_state\"") && tcp.contains("\"top_remote_endpoints\""), tcp);
+            String active = executor.execute("get_active_requests", "{}");
+            assertFalse(active.contains("\"error\""), active);
+            assertTrue(active.contains("\"total\"") && active.contains("\"tracking_hint\""), active);
+        });
+    }
+
+    @Test
+    void realContextTracksAnInFlightRequestThroughTheExecutorUntilItEnds() {
+        runnerWithCaptureFilter("debug-agent.llm.api-key=llm-test-key").run(context -> {
+            assertNull(context.getStartupFailure());
+            // The host registered the filter; the inspector's in-flight table is the filter's own.
+            assertTrue(context.containsBean("requestCaptureFilter"), "host filter bean missing from the context");
+
+            ToolExecutor executor = context.getBean(ToolExecutor.class);
+            ObjectMapper json = new ObjectMapper();
+
+            RequestCaptureFilter.RequestEnd end = RequestCaptureFilter.beginRequest("GET", "/ctx-inflight", "test-client");
+            try {
+                JsonNode inFlight = json.readTree(executor.execute("get_active_requests", "{}"));
+                assertFalse(inFlight.has("error"), inFlight.toString());
+                assertEquals(1, inFlight.get("total").asInt(), inFlight.toString());
+                JsonNode request = inFlight.get("requests").get(0);
+                assertEquals("GET", request.get("method").asText(), request.toString());
+                assertEquals("/ctx-inflight", request.get("path").asText(), request.toString());
+                assertEquals("test-client", request.get("client").asText(), request.toString());
+                assertTrue(request.get("age_ms").asDouble() >= 0 && request.has("started_at"), request.toString());
+            } finally {
+                end.end(200);
+            }
+
+            JsonNode finished = json.readTree(executor.execute("get_active_requests", "{}"));
+            assertEquals(0, finished.get("total").asInt(), "ended request still in flight: " + finished);
+            assertEquals(0, finished.get("requests").size(), finished.toString());
         });
     }
 

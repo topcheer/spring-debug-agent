@@ -12,11 +12,17 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * HTTP filter that captures request metadata into an in-memory ring buffer
- * for later inspection by RequestInspector tools.
+ * for later inspection by RequestInspector tools, and tracks the requests that are
+ * currently in flight (registered on entry, removed in a {@code finally} block) so that
+ * {@code get_active_requests} can show stuck handlers. Handlers outside the filter chain
+ * can join the same table with {@link #beginRequest}.
  * <p>
  * Registered only when Spring Web MVC (DispatcherServlet) is on the classpath.
  * <p>
@@ -30,6 +36,106 @@ public class RequestCaptureFilter implements Filter {
     private static final int MAX_REQUESTS = 500;
 
     public static final Deque<Map<String, Object>> recentRequests = new ConcurrentLinkedDeque<>();
+
+    /** In-flight requests keyed by {@link InFlightRequest#id}. */
+    static final ConcurrentHashMap<Long, InFlightRequest> inFlight = new ConcurrentHashMap<>();
+    private static final AtomicLong inFlightSequence = new AtomicLong();
+
+    /** Callback returned by {@link #beginRequest}; call it once with the response status. */
+    @FunctionalInterface
+    public interface RequestEnd {
+        void end(int status);
+    }
+
+    /** One in-flight request, between {@link #beginRequest} (or filter entry) and the end callback. */
+    public static final class InFlightRequest {
+        private final long id;
+        private final String method;
+        private final String path;
+        private final String client;
+        private final long startedNanos;
+        private final Instant startedAt;
+        private final AtomicBoolean ended = new AtomicBoolean(false);
+
+        InFlightRequest(long id, String method, String path, String client, long startedNanos, Instant startedAt) {
+            this.id = id;
+            this.method = method;
+            this.path = path;
+            this.client = client;
+            this.startedNanos = startedNanos;
+            this.startedAt = startedAt;
+        }
+
+        public String method() { return method; }
+        public String path() { return path; }
+        public String client() { return client; }
+        public Instant startedAt() { return startedAt; }
+
+        /** Age in milliseconds at the given {@link System#nanoTime()} reference point. */
+        double ageMs(long nowNanos) {
+            return (nowNanos - startedNanos) / 1_000_000.0;
+        }
+
+        /** Removes the entry from the in-flight table; idempotent, true on the first call only. */
+        boolean complete() {
+            if (!ended.compareAndSet(false, true)) {
+                return false;
+            }
+            inFlight.remove(id);
+            return true;
+        }
+    }
+
+    /**
+     * Registers an in-flight HTTP request and returns the callback to invoke when it completes.
+     * The callback removes the request from the in-flight table and records it in the ring
+     * buffer with its real duration; calling it more than once is a no-op. Thread-safe.
+     * Wrap any handler that is not served through this filter with it:
+     * <pre>{@code
+     * RequestEnd end = RequestCaptureFilter.beginRequest(request.getMethod(), path, clientIp);
+     * try { ... } finally { end.end(status); }
+     * }</pre>
+     */
+    public static RequestEnd beginRequest(String method, String path, String client) {
+        InFlightRequest rec = trackRequest(method, path, client);
+        return status -> {
+            if (rec.complete()) {
+                recordRequest(method, path, status, rec.ageMs(System.nanoTime()), client);
+            }
+        };
+    }
+
+    /** Registers an in-flight request (the filter records its own richer entry on completion). */
+    static InFlightRequest trackRequest(String method, String path, String client) {
+        long id = inFlightSequence.incrementAndGet();
+        InFlightRequest rec = new InFlightRequest(id, method, path, client, System.nanoTime(), Instant.now());
+        inFlight.put(id, rec);
+        return rec;
+    }
+
+    /** Copy of the in-flight table (the entries themselves are immutable). */
+    static List<InFlightRequest> inFlightSnapshot() {
+        return new ArrayList<>(inFlight.values());
+    }
+
+    /** Adds a completed request to the ring buffer (the end callback of {@link #beginRequest} uses this). */
+    public static void recordRequest(String method, String path, int status, double durationMs, String client) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("timestamp", Instant.now().toString());
+        entry.put("method", method);
+        entry.put("path", path);
+        entry.put("status", status);
+        entry.put("durationMs", Math.round(durationMs * 1000.0) / 1000.0);
+        entry.put("clientIp", client);
+        addRecent(entry);
+    }
+
+    private static void addRecent(Map<String, Object> entry) {
+        recentRequests.addFirst(entry);
+        while (recentRequests.size() > MAX_REQUESTS) {
+            recentRequests.removeLast();
+        }
+    }
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
@@ -49,6 +155,7 @@ public class RequestCaptureFilter implements Filter {
 
         long startTime = System.nanoTime();
         Throwable error = null;
+        InFlightRequest tracked = trackRequest(req.getMethod(), path, req.getRemoteAddr());
 
         try {
             chain.doFilter(request, response);
@@ -88,12 +195,12 @@ public class RequestCaptureFilter implements Filter {
                     entry.put("slow", true);
                 }
 
-                recentRequests.addFirst(entry);
-                while (recentRequests.size() > MAX_REQUESTS) {
-                    recentRequests.removeLast();
-                }
+                addRecent(entry);
             } catch (Exception e) {
                 log.debug("Failed to capture request info: {}", e.getMessage());
+            } finally {
+                // Always leaves the in-flight table, whatever happened above (idempotent, never throws).
+                tracked.complete();
             }
         }
     }

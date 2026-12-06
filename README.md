@@ -5,7 +5,7 @@ An AI-powered debugging agent for Spring Boot applications with two integration 
 - **Embedded mode** — Add one Maven dependency, configure an LLM key, and chat with your live application at `/agent` to inspect threads, memory, Spring beans, JMX MBeans, HTTP requests, metrics, and set runtime watch points — no external process, no agent attach, no IDE plugin required.
 - **Javaagent mode** *(new in v0.9.0)* — Attach to **any** Spring Boot app with zero code changes: `java -javaagent:agent.jar -jar app.jar`. The agent runs on a separate port (default 9900) and never interferes with the host application.
 
-> **250 diagnostic tools** across **67 inspectors** (240 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
+> **253 diagnostic tools** across **68 inspectors** (243 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
 
 ## Why?
 
@@ -213,7 +213,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 
 ---
 
-## Diagnostic Tools (250 total)
+## Diagnostic Tools (253 total)
 
 ### JVM Diagnostics (`JvmInspector` — 14 tools)
 
@@ -290,7 +290,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 
 Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart needed. Set a watch point on any loaded method, trigger the code path, and inspect what arguments were passed and what was returned. Setting and removing watch points is gated behind `debug-agent.allow-mutating-tools` (see [Troubleshooting is read-only by default](#troubleshooting-is-read-only-by-default)); reading results and listing watch points is not.
 
-### Web & HTTP (`WebInspector` + `RequestInspector` — 8 tools)
+### Web & HTTP (`WebInspector` + `RequestInspector` — 9 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -302,6 +302,23 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_request_stats` | Request stats: P50/P95/P99 latency, status distribution, error rate |
 | `get_request_by_path` | Search HTTP request history by path (partial match) |
 | `get_error_requests` | Get all error requests (4xx/5xx) with exception traces |
+| `get_active_requests` | HTTP requests in flight right now, oldest first, with age; warns about requests stuck for more than 30 s |
+
+Prerequisite: the in-flight table lives in `RequestCaptureFilter`. Embedded mode tracks requests automatically once that filter is a bean in the application context (register it with a `FilterRegistrationBean`, or component-scan `com.debugagent`); without it only handlers wrapped with the begin API below are tracked.
+
+Requests served through the servlet filter chain are tracked automatically. Wrap any other handler (a gRPC service, a WebSocket message, a scheduled job) with the begin API so it shows up in `get_active_requests` and in the ring buffer with its real duration:
+
+```java
+import com.debugagent.inspector.RequestCaptureFilter;
+
+RequestCaptureFilter.RequestEnd end = RequestCaptureFilter.beginRequest(request.getMethod(), path, clientIp);
+int status;
+try {
+    status = handle(request);
+} finally {
+    end.end(status); // removes the in-flight entry and records the request; safe to call twice
+}
+```
 
 ### Metrics (`MetricsInspector` — 3 tools)
 *Requires Micrometer on classpath (included with Spring Boot Actuator)*
@@ -832,6 +849,16 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_feign_interceptors` | List all Feign RequestInterceptor beans (OAuth2, LoadBalancer, custom) |
 | `get_feign_target_info` | Target info for a specific Feign client: URL, HTTP method mappings, paths |
 
+### Resource Limits (`ResourceLimitsInspector` — 2 tools)
+*Always available — no classpath requirements. The first tools to check for latency in Kubernetes.*
+
+| Tool | Description |
+|------|-------------|
+| `get_resource_limits` | CPU/memory/pids limits of this process's cgroup (v2 and v1): CPU quota and throttling, memory usage against the limit, OOM kills, pressure stall info and the open-files rlimit, with headroom warnings |
+| `get_tcp_connection_states` | TCP sockets of the host by state (ESTABLISHED, CLOSE_WAIT, TIME_WAIT, ...) and the busiest remote endpoints; CLOSE_WAIT growth signals a connection leak |
+
+`get_resource_limits` reads `/proc/self/cgroup` and the cgroup files directly (no shell), so it works inside containers without `exec` access. Off Linux, or outside a cgroup, it reports `available: false` with a reason instead of guessing. `get_tcp_connection_states` reads `/proc/net/tcp{,6}` on Linux and runs a fixed `netstat -an -p tcp` (2 s timeout) on macOS/Windows; if netstat returns no sockets at all it reports `available: false` rather than "0 connections".
+
 ---
 
 ## Architecture
@@ -849,11 +876,11 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 │  │  └──────────┘     └────┬─────┘     └─────────────┘     │ │
 │  │                         │                                │ │
 │  │    ┌────────────────────┼────────────────────────┐      │ │
-│  │    │        67 Inspectors (250 tools)            │      │ │
+│  │    │        68 Inspectors (253 tools)            │      │ │
 │  │    │                    │                        │      │ │
 │  │  ┌─▼──┐ ┌────┐ ┌──────┐ ┌─────┐ ┌─────┐ ┌─────┐ │      │ │
 │  │  │JVM │ │Spng│ │Watch │ │ JMX │ │Reqs │ │Metrc│ │      │ │
-│  │  │ 14 │ │ 10 │ │  7   │ │  4  │ │  5  │ │  3  │ │      │ │
+│  │  │ 14 │ │ 10 │ │  7   │ │  4  │ │  6  │ │  3  │ │      │ │
 │  │  └────┘ └────┘ └──────┘ └─────┘ └─────┘ └─────┘ │      │ │
 │  │  ┌────┐ ┌────┐ ┌──────┐ ┌─────┐ ┌─────┐ ┌─────┐ │      │ │
 │  │  │Evt │ │Bean│ │Cache │ │ JPA │ │Tasks│ │Logs │ │      │ │
@@ -882,7 +909,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | Decision | Rationale |
 |----------|-----------|
 | **Embedded** (not external attach) | Zero friction — works in any IDE, no JVM attach permissions |
-| **250 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
+| **253 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
 | **Custom HTTP client** (not Spring AI) | Minimal dependencies, works with any OpenAI-compatible endpoint |
 | **ByteBuddy** (not JDI) | Runtime bytecode enhancement, no separate agent process |
 | **Self-contained UI** (no CDN) | Works in enterprise environments with no internet access |
@@ -908,8 +935,9 @@ spring-debug-agent/
 │       │   ├── annotation/          # @DebugTool, @ToolParam
 │       │   ├── ToolRegistry.java    # Discovers and registers tools
 │       │   └── ToolExecutor.java    # Invokes tools, marshals args
-│       ├── inspector/               # 67 diagnostic inspectors (250 tools)
+│       ├── inspector/               # 68 diagnostic inspectors (253 tools)
 │       │   ├── JvmInspector.java        # Threads, memory, GC, heap, process info
+│       │   ├── ResourceLimitsInspector.java # cgroup CPU/memory/pids limits + TCP socket states
 │       │   ├── SpringInspector.java      # Beans, config, annotations, methods
 │       │   ├── MBeanInspector.java       # JMX MBean browsing
 │       │   ├── RequestInspector.java     # HTTP request tracing + error search

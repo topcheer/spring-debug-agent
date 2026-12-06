@@ -9,7 +9,8 @@ import java.util.*;
 /**
  * HTTP request tracing inspector.
  * Reads from the RequestCaptureFilter's in-memory ring buffer
- * to show recent/slow HTTP requests.
+ * to show recent/slow HTTP requests, and from its in-flight table to show the
+ * requests that are running right now.
  * <p>
  * Only available when Spring Web MVC is on the classpath
  * (because RequestCaptureFilter depends on jakarta.servlet).
@@ -263,6 +264,61 @@ public class RequestInspector {
         result.put("byStatus", byStatus);
         result.put("byPath", byPath);
 
+        return result;
+    }
+
+    // ==================== In-flight requests ====================
+
+    @DebugTool(description = "HTTP requests in flight right now, oldest first, with age. Requests seen by RequestCaptureFilter are tracked automatically; other handlers must be wrapped with RequestCaptureFilter.beginRequest. Long-lived entries point at stuck handlers or slow downstream calls.")
+    public Map<String, Object> getActiveRequests(
+            @ToolParam(description = "Max requests to return (default 20)") Integer limit,
+            @ToolParam(description = "Only requests in flight for at least this long, in milliseconds (default 0)") Long minDurationMs
+    ) {
+        int max = limit != null && limit > 0 ? limit : 20;
+        long minMs = minDurationMs != null && minDurationMs > 0 ? minDurationMs : 0;
+
+        long now = System.nanoTime();
+        List<RequestCaptureFilter.InFlightRequest> active = RequestCaptureFilter.inFlightSnapshot();
+        int total = active.size();
+        double oldest = 0.0;
+        int stuck = 0;
+        List<Map<String, Object>> entries = new ArrayList<>();
+        for (RequestCaptureFilter.InFlightRequest r : active) {
+            double age = r.ageMs(now);
+            if (age > oldest) {
+                oldest = age;
+            }
+            if (age > 30000) {
+                stuck++;
+            }
+            if (age >= minMs) {
+                Map<String, Object> e = new LinkedHashMap<>();
+                e.put("method", r.method());
+                e.put("path", r.path());
+                e.put("client", r.client());
+                e.put("age_ms", age);
+                e.put("started_at", r.startedAt().toString());
+                entries.add(e);
+            }
+        }
+        // Oldest first
+        entries.sort((a, b) -> Double.compare((Double) b.get("age_ms"), (Double) a.get("age_ms")));
+        if (entries.size() > max) {
+            entries = new ArrayList<>(entries.subList(0, max));
+        }
+
+        List<String> warnings = new ArrayList<>();
+        if (stuck > 0) {
+            warnings.add(stuck + " request(s) in flight for more than 30 s");
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", total);
+        result.put("oldest_age_ms", oldest);
+        result.put("requests", entries);
+        result.put("tracking_hint", "in-flight tracking needs handlers wrapped with "
+                + "RequestCaptureFilter.beginRequest (requests through the agent's RequestCaptureFilter are tracked automatically)");
+        result.put("warnings", warnings);
         return result;
     }
 }

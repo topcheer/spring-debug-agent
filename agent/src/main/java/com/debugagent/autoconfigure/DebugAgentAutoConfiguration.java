@@ -94,6 +94,12 @@ public class DebugAgentAutoConfiguration {
         return new BeanGraphInspector();
     }
 
+    // Incident triage: cgroup CPU/memory/pids limits, TCP socket states (no classpath requirements)
+    @Bean
+    public ResourceLimitsInspector resourceLimitsInspector() {
+        return new ResourceLimitsInspector();
+    }
+
     // ================================================================
     //  Inspectors — conditional on Spring Web MVC
     // ================================================================
@@ -503,6 +509,7 @@ public class DebugAgentAutoConfiguration {
         inspectors.add(compilationInspector);
         inspectors.add(eventInspector);
         inspectors.add(beanGraphInspector);
+        addIfExists(ctx, ResourceLimitsInspector.class, inspectors);
 
         // Conditionally add optional inspectors (only if beans exist)
         addIfExists(ctx, DataSourceInspector.class, inspectors);

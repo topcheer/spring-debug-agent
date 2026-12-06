@@ -145,6 +145,7 @@ public class StandaloneInspectorFactory {
         addInspector(inspectors, new ThreadPoolInspector());
         addInspector(inspectors, new TlsInspector());
         addInspector(inspectors, new OpenApiInspector());
+        addInspector(inspectors, new ResourceLimitsInspector());
 
         // WatchPointManager — inject pre-existing Instrumentation
         WatchPointManager wpm = new WatchPointManager();
