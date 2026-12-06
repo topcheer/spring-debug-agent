@@ -5,7 +5,7 @@ An AI-powered debugging agent for Spring Boot applications with two integration 
 - **Embedded mode** — Add one Maven dependency, configure an LLM key, and chat with your live application at `/agent` to inspect threads, memory, Spring beans, JMX MBeans, HTTP requests, metrics, and set runtime watch points — no external process, no agent attach, no IDE plugin required.
 - **Javaagent mode** *(new in v0.9.0)* — Attach to **any** Spring Boot app with zero code changes: `java -javaagent:agent.jar -jar app.jar`. The agent runs on a separate port (default 9900) and never interferes with the host application.
 
-> **246+ diagnostic tools** across **66 inspectors** — the most comprehensive embedded debugging toolkit for the JVM.
+> **250 diagnostic tools** across **67 inspectors** (240 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
 
 ## Why?
 
@@ -45,7 +45,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.9.0</version>
+    <version>0.10.0</version>
 </dependency>
 ```
 
@@ -79,7 +79,7 @@ That's it. The agent auto-configures via Spring Boot Starter — no code changes
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.9.0'
+implementation 'dev.ggcode:spring-debug-agent:0.10.0'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -213,9 +213,9 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 
 ---
 
-## Diagnostic Tools (246+ total)
+## Diagnostic Tools (250 total)
 
-### JVM Diagnostics (`JvmInspector` — 16 tools)
+### JVM Diagnostics (`JvmInspector` — 14 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -228,8 +228,6 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 | `get_runtime_info` | JVM version, uptime, class loading info |
 | `get_heap_histogram` | Object count and size per class (HotSpot DiagnosticCommand) |
 | `get_buffer_pool_stats` | DirectByteBuffer and MappedByteBuffer usage |
-| `get_compilation_stats` | JIT compilation time and compiler info |
-| `trigger_gc` | Trigger garbage collection and show before/after comparison *(mutating)* |
 | `get_system_properties` | JVM system properties (java.version, os.name, etc.) with prefix filtering |
 | `get_process_info` | Process-level info: PID, CPU usage, memory limits, container detection |
 | `get_thread_contention` | Thread lock contention analysis: blocked threads, lock owners, wait times |
@@ -255,14 +253,13 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 
 > Covers Tomcat, HikariCP, Hibernate, Logback, JVM internals — anything registered in the platform MBean server.
 
-### Spring Core (`SpringInspector` — 11 tools)
+### Spring Core (`SpringInspector` — 10 tools)
 
 | Tool | Description |
 |------|-------------|
 | `get_all_beans` | List all Spring beans (name, type, scope) |
 | `get_bean_details` | Inspect a bean's fields, methods, and live values |
 | `get_bean_dependencies` | Dependency graph for a specific bean |
-| `get_bean_field_value` | Read a specific field value from a live bean |
 | `get_property` | Query a configuration property |
 | `search_properties` | Search properties by keyword |
 | `get_active_profiles` | Active Spring profiles |
@@ -279,7 +276,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 | `get_circular_references` | Detect circular dependencies in the container |
 | `get_lazy_beans` | List @Lazy beans and uninitialized singletons |
 
-### Runtime Watch Points (`WatchPointManager` — 6 tools)
+### Runtime Watch Points (`WatchPointManager` — 7 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -289,10 +286,11 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 | `list_watch_points` | List all active watch points |
 | `remove_watch_point` | Remove a watch point *(mutating)* |
 | `add_field_watch_point` | Monitor a specific field on a bean for value changes *(mutating)* |
+| `get_bean_field_value` | Read a specific field value from a live bean |
 
 Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart needed. Set a watch point on any loaded method, trigger the code path, and inspect what arguments were passed and what was returned. Setting and removing watch points is gated behind `debug-agent.allow-mutating-tools` (see [Troubleshooting is read-only by default](#troubleshooting-is-read-only-by-default)); reading results and listing watch points is not.
 
-### Web & HTTP (`WebInspector` + `RequestInspector` — 9 tools)
+### Web & HTTP (`WebInspector` + `RequestInspector` — 8 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -304,9 +302,8 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_request_stats` | Request stats: P50/P95/P99 latency, status distribution, error rate |
 | `get_request_by_path` | Search HTTP request history by path (partial match) |
 | `get_error_requests` | Get all error requests (4xx/5xx) with exception traces |
-| `get_bean_field_value` | Read a specific field from a live bean |
 
-### Metrics (`MetricsInspector` — 3 tools)  
+### Metrics (`MetricsInspector` — 3 tools)
 *Requires Micrometer on classpath (included with Spring Boot Actuator)*
 
 | Tool | Description |
@@ -366,21 +363,66 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `search_logs` | Search log entries by keyword (message + exception text) |
 | `get_log_stats` | Log statistics: count per level, error rate, most active loggers |
 
-### Infrastructure Inspectors (9 tools)
+### Data Source (`DataSourceInspector` — 3 tools)
 
-| Tool | Inspector | Description |
-|------|-----------|-------------|
-| `get_data_source_info` | `DataSourceInspector` | HikariCP pool stats (active, idle, queued) |
-| `get_health_status` | `HealthInspector` | Spring Boot Actuator health endpoint |
-| `get_scheduled_tasks` | `TaskInspector` | `@Scheduled` tasks with cron/fix-delay info |
-| `get_async_task_info` | `TaskInspector` | `@Async` thread pool stats |
-| `get_cache_stats` | `CacheInspector` | Spring Cache hit/miss/eviction stats |
-| `get_jpa_query_stats` | `JpaInspector` | Hibernate query stats (slow queries, N+1) |
-| `get_http_client_pool_stats` | `HttpClientInspector` | Apache HttpClient pool stats |
-| `get_feature_flags` | `FeatureFlagInspector` | Auto-configuration condition evaluation report |
-| `get_environment_diff` | `EnvironmentInspector` | Active property sources and configuration |
+| Tool | Description |
+|------|-------------|
+| `get_data_source_info` | HikariCP pool stats (active, idle, queued) |
+| `test_data_source_connection` | Test DB connectivity (SELECT 1), measure latency per DataSource |
+| `list_database_tables` | List tables/views via JDBC DatabaseMetaData |
 
-### Spring Security (`SecurityInspector` — 4 tools)  *v0.5.0*
+### Health (`HealthInspector` — 2 tools)
+
+| Tool | Description |
+|------|-------------|
+| `get_health_status` | Spring Boot Actuator health endpoint |
+| `get_health_component_detail` | Deep-dive into a specific health component (db, redis, disk, etc.) |
+
+### Scheduled & Async Tasks (`TaskInspector` — 2 tools)
+
+| Tool | Description |
+|------|-------------|
+| `get_scheduled_tasks` | `@Scheduled` tasks with cron/fix-delay info |
+| `get_async_task_info` | `@Async` thread pool stats |
+
+### Caching (`CacheInspector` — 3 tools)
+
+| Tool | Description |
+|------|-------------|
+| `get_cache_stats` | Spring Cache hit/miss/eviction stats |
+| `evict_cache` | Evict a cache key or clear entire cache *(mutating)* |
+| `get_cache_config` | Detailed cache config: Caffeine spec, TTL, expire policies |
+
+### JPA / Hibernate (`JpaInspector` — 3 tools)
+
+| Tool | Description |
+|------|-------------|
+| `get_jpa_query_stats` | Hibernate query stats (slow queries, N+1) |
+| `get_jpa_entities` | List JPA entity classes, attributes, persistence type from Metamodel |
+| `get_jpa_repositories` | List Spring Data JPA repositories and their interfaces |
+
+### HTTP Client Pool (`HttpClientInspector` — 2 tools)
+
+| Tool | Description |
+|------|-------------|
+| `get_http_client_pool_stats` | Apache HttpClient pool stats |
+| `get_http_connection_detail` | Per-route HTTP connection pool breakdown (leased, available, max) |
+
+### Feature Flags & Auto-Configuration (`FeatureFlagInspector` — 2 tools)
+
+| Tool | Description |
+|------|-------------|
+| `get_feature_flags` | Auto-configuration condition evaluation report |
+| `search_auto_configurations` | Search auto-configuration classes by keyword with match reasons |
+
+### Spring Environment (`EnvironmentInspector` — 2 tools)
+
+| Tool | Description |
+|------|-------------|
+| `get_environment_diff` | Active property sources and configuration |
+| `get_configuration_properties_report` | List all @ConfigurationProperties beans with prefix and resolved values |
+
+### Spring Security (`SecurityInspector` — 4 tools)
 *Requires Spring Security on classpath*
 
 | Tool | Description |
@@ -390,7 +432,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_session_info` | Active HTTP sessions: count, attributes, timeout config |
 | `get_security_events` | Security event listeners and audit configuration |
 
-### Deep SQL Diagnostics (`SqlInspector` — 3 tools)  *v0.5.0*
+### Deep SQL Diagnostics (`SqlInspector` — 3 tools)
 *Requires javax.sql.DataSource*
 
 | Tool | Description |
@@ -399,7 +441,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_slow_sql` | Slow SQL queries from Hibernate statistics (execution time, row count) |
 | `detect_connection_leak` | Connection pool leak detection: exhaustion, utilization, warnings |
 
-### HTTP Session Management (`HttpSessionInspector` — 3 tools)  *v0.5.0*
+### HTTP Session Management (`HttpSessionInspector` — 3 tools)
 *Requires Servlet API*
 
 | Tool | Description |
@@ -408,7 +450,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_session_attributes` | Inspect specific session attributes by ID |
 | `invalidate_session` | Destroy an HTTP session (force logout / clear state) *(mutating)* |
 
-### Redis Diagnostics (`RedisInspector` — 3 tools)  *v0.5.0*
+### Redis Diagnostics (`RedisInspector` — 3 tools)
 *Requires Spring Data Redis*
 
 | Tool | Description |
@@ -417,7 +459,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_redis_slowlog` | Redis slow query log with command and duration |
 | `get_redis_key_info` | Inspect a specific key: type, TTL, value preview |
 
-### Messaging (`MessagingInspector` — 3 tools)  *v0.5.0*
+### Messaging (`MessagingInspector` — 3 tools)
 *Requires Spring Kafka or Spring AMQP*
 
 | Tool | Description |
@@ -426,7 +468,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_queue_info` | Queue/topic info for Kafka and RabbitMQ |
 | `get_dead_letter_queues` | Dead letter queue handlers and error topic detection |
 
-### Resilience (`ResilienceInspector` — 4 tools)  *v0.5.0*
+### Resilience (`ResilienceInspector` — 4 tools)
 *Requires Resilience4j*
 
 | Tool | Description |
@@ -436,14 +478,14 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_rate_limiters` | Rate limiter instances: available permissions, waiting threads |
 | `get_rate_limit_stats` | Rate limiter utilization: throttling rate, used vs. limit |
 
-### CPU & Memory Profiling (`ProfilingInspector` — 2 tools)  *v0.5.0*
+### CPU & Memory Profiling (`ProfilingInspector` — 2 tools)
 
 | Tool | Description |
 |------|-------------|
 | `get_cpu_hotspots` | Sample CPU hotspots: top methods by CPU time via thread sampling |
 | `get_allocation_hotspots` | Sample memory allocation: top allocating threads by bytes |
 
-### Reactive / WebFlux (`ReactiveInspector` — 2 tools)  *v0.5.0*
+### Reactive / WebFlux (`ReactiveInspector` — 2 tools)
 *Requires Project Reactor*
 
 | Tool | Description |
@@ -451,7 +493,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_reactive_streams` | Reactive stream info: schedulers, WebClient, context API |
 | `get_event_loop_status` | Netty event loop threads: active/blocked, blocking I/O detection |
 
-### Database Migrations (`MigrationInspector` — 2 tools)  *v0.5.0*
+### Database Migrations (`MigrationInspector` — 2 tools)
 *Requires Flyway or Liquibase*
 
 | Tool | Description |
@@ -459,7 +501,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_db_migrations` | Applied migrations, schema version, migration history |
 | `get_pending_migrations` | Unapplied migration scripts: version, description, file path |
 
-### Spring Cloud (`CloudInspector` — 3 tools)  *v0.5.0*
+### Spring Cloud (`CloudInspector` — 3 tools)
 *Requires Spring Cloud*
 
 | Tool | Description |
@@ -468,7 +510,18 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_config_server_status` | Spring Cloud Config: config server URI, refresh scope, property sources |
 | `get_cloud_circuit_breakers` | Spring Cloud circuit breaker abstraction: instances and implementations |
 
-### Distributed Tracing (`TracingInspector` — 4 tools)  *v0.6.0*
+### Spring Cloud Gateway (`GatewayInspector` — 4 tools)
+
+*Requires Spring Cloud Gateway*
+
+| Tool | Description |
+|------|-------------|
+| `get_gateway_routes` | List all Spring Cloud Gateway route definitions: route ID, predicates (Path, Host, Method, Header, Query), filters (AddHeader, RewritePath, etc.), target URI, order, and metadata. Essential for verifying route configuration and debugging 404 errors. |
+| `get_gateway_global_filters` | List all Spring Cloud Gateway global filters: filter name, order, and whether it's a forwarding, routing, or post filter. Useful for debugging filter chain ordering and custom filter registration. |
+| `get_gateway_discovery_config` | Inspect Spring Cloud Gateway discovery client routes: whether routes are auto-generated from service discovery (lb://service-name), predicate predicates, and whether the discovery locator is enabled. Useful for diagnosing dynamic routing issues with Nacos/Eureka service discovery. |
+| `get_gateway_actuator_info` | Get Spring Cloud Gateway actuator-style route info: active routes from RouteLocator, route stats, and Gateway controller endpoint configuration. Useful for a runtime view of the gateway state beyond static definitions. |
+
+### Distributed Tracing (`TracingInspector` — 4 tools)
 *Requires Micrometer Tracing or OpenTelemetry*
 
 | Tool | Description |
@@ -478,7 +531,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_trace_dependencies` | Service dependency graph from trace data |
 | `get_slow_spans` | Filter spans by duration threshold for bottleneck analysis |
 
-### MongoDB (`MongoDbInspector` — 4 tools)  *v0.6.0*
+### MongoDB (`MongoDbInspector` — 4 tools)
 *Requires Spring Data MongoDB*
 
 | Tool | Description |
@@ -488,7 +541,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_mongo_slow_queries` | Slow operations from `$currentOp` or in-memory tracker |
 | `get_mongo_indexes` | Index details per collection: keys, size, uniqueness |
 
-### Elasticsearch (`ElasticsearchInspector` — 3 tools)  *v0.6.0*
+### Elasticsearch (`ElasticsearchInspector` — 3 tools)
 *Requires Spring Data Elasticsearch*
 
 | Tool | Description |
@@ -497,7 +550,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_es_indices` | All indices: doc count, store size, health, shards/replicas |
 | `get_es_slow_queries` | Slow log threshold configuration |
 
-### gRPC (`GrpcInspector` — 3 tools)  *v0.6.0*
+### gRPC (`GrpcInspector` — 3 tools)
 *Requires gRPC*
 
 | Tool | Description |
@@ -506,7 +559,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_grpc_services` | Registered gRPC service definitions and method list |
 | `get_grpc_call_stats` | Call statistics per method: count, latency, error rate |
 
-### WebSocket (`WebSocketInspector` — 3 tools)  *v0.6.0*
+### WebSocket (`WebSocketInspector` — 3 tools)
 *Requires Spring WebSocket*
 
 | Tool | Description |
@@ -515,7 +568,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_websocket_stats` | Stats: total created, active count, messages sent/received |
 | `get_websocket_messages` | Recent messages per session from in-memory buffer |
 
-### Spring Batch (`BatchInspector` — 4 tools)  *v0.6.0*
+### Spring Batch (`BatchInspector` — 4 tools)
 *Requires Spring Batch*
 
 | Tool | Description |
@@ -525,17 +578,17 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_batch_step_stats` | Step-level stats: reads, writes, commits, rollbacks |
 | `get_batch_failures` | Failed executions with exception details |
 
-### OAuth2 Authorization Server (`OAuth2Inspector` — 4 tools)  *v0.6.0*
+### OAuth2 Authorization Server (`OAuth2Inspector` — 4 tools)
 *Requires Spring Authorization Server*
 
 | Tool | Description |
 |------|-------------|
 | `get_authorization_server_config` | Issuer URL, token formats, grant types, JWK set |
-| `get_oauth2_clients` | Registered clients: ID, grant types, scopes, redirect URIs |
-| `get_oauth2_tokens` | Active access/refresh token counts |
-| `get_oauth2_consents` | User consents: which users consented to which clients |
+| `get_oauth2clients` | Registered clients: ID, grant types, scopes, redirect URIs |
+| `get_oauth2tokens` | Active access/refresh token counts |
+| `get_oauth2consents` | User consents: which users consented to which clients |
 
-### Thread Pool Monitoring (`ThreadPoolInspector` — 3 tools)  *v0.6.0*
+### Thread Pool Monitoring (`ThreadPoolInspector` — 3 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -543,7 +596,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_thread_pool_stats` | Live stats: active threads, pool size, queue depth, completed tasks |
 | `get_rejected_tasks` | Aggregated rejected task counts across all pools |
 
-### Spring Modulith (`ModulithInspector` — 3 tools)  *v0.6.0*
+### Spring Modulith (`ModulithInspector` — 3 tools)
 *Requires Spring Modulith*
 
 | Tool | Description |
@@ -552,7 +605,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `verify_module_boundaries` | Module boundary verification with violation details |
 | `get_module_dependencies` | Module dependency graph: direct and transitive |
 
-### Quartz Scheduler (`QuartzInspector` — 3 tools)  *v0.6.0*
+### Quartz Scheduler (`QuartzInspector` — 3 tools)
 *Requires Quartz*
 
 | Tool | Description |
@@ -561,15 +614,15 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_quartz_triggers` | All triggers: type (Simple/Cron), next/prev fire time, priority |
 | `get_quartz_job_history` | Recent job executions: start/end, duration, result, exceptions |
 
-### Object Storage (`ObjectStorageInspector` — 2 tools)  *v0.6.0*
+### Object Storage (`ObjectStorageInspector` — 2 tools)
 *Requires AWS S3 SDK or MinIO*
 
 | Tool | Description |
 |------|-------------|
-| `get_s3_buckets` | List buckets: name, creation date, region, object count |
-| `get_s3_object_info` | Object metadata: size, content type, ETag, storage class |
+| `get_s3buckets` | List buckets: name, creation date, region, object count |
+| `get_s3object_info` | Object metadata: size, content type, ETag, storage class |
 
-### Vault Secrets (`VaultInspector` — 2 tools)  *v0.6.0*
+### Vault Secrets (`VaultInspector` — 2 tools)
 *Requires Spring Vault*
 
 | Tool | Description |
@@ -577,7 +630,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_secret_engines` | Enabled secret engines: kv, transit, database |
 | `get_secret_metadata` | Secret metadata: version count, timestamps, deletion status |
 
-### Distributed Cache (`DistributedCacheInspector` — 2 tools)  *v0.6.0*
+### Distributed Cache (`DistributedCacheInspector` — 2 tools)
 *Requires Hazelcast or Infinispan*
 
 | Tool | Description |
@@ -585,7 +638,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_distributed_cache_members` | Cluster members: address, UUID, local flag |
 | `get_distributed_cache_stats` | Cache stats: entries, hit/miss ratio, backup entries |
 
-### Spring State Machine (`StateMachineInspector` — 3 tools)  *v0.6.0*
+### Spring State Machine (`StateMachineInspector` — 3 tools)
 *Requires Spring State Machine*
 
 | Tool | Description |
@@ -594,7 +647,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_current_states` | Active machine instances and their current state |
 | `get_state_transitions` | Transitions: source, target, event, guard, actions |
 
-### GraphQL (`GraphQLInspector` — 3 tools)  *v0.6.0*
+### GraphQL (`GraphQLInspector` — 3 tools)
 *Requires Spring for GraphQL*
 
 | Tool | Description |
@@ -603,7 +656,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_graphql_queries` | Recent queries: operation, variables, duration, errors |
 | `get_graphql_errors` | Recent errors: message, path, locations, extensions |
 
-### OpenAPI / Swagger (`OpenApiInspector` — 3 tools)  *v0.6.0*
+### OpenAPI / Swagger (`OpenApiInspector` — 3 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -611,7 +664,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `validate_openapi` | Validate spec: missing responses, circular refs, deprecated ops |
 | `get_api_changelog` | API drift: undocumented endpoints vs documented-but-missing |
 
-### TLS / mTLS (`TlsInspector` — 5 tools)  *v0.7.0*
+### TLS / mTLS (`TlsInspector` — 5 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -621,7 +674,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_tls_protocols_and_ciphers` | List supported/enabled TLS protocols and cipher suites on this JVM |
 | `get_ssl_context_info` | Inspect default SSLContext, TrustManager chain, and javax.net.ssl system properties |
 
-### LDAP (`LdapInspector` — 5 tools)  *v0.7.0*
+### LDAP (`LdapInspector` — 5 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -631,7 +684,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `search_ldap_directory` | Search LDAP directory for entries — returns DN, attributes, object classes |
 | `get_ldap_connection_pool_stats` | Connection pool statistics and configuration (active, idle, max size, timeout) |
 
-### Kerberos / SPNEGO (`KerberosInspector` — 5 tools)  *v0.7.0*
+### Kerberos / SPNEGO (`KerberosInspector` — 5 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -641,17 +694,17 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_kerberos_security_config` | Spring Security Kerberos/SPNEGO beans: ticket validator, auth provider, SPNEGO filter |
 | `get_kerberos_environment` | Kerberos environment: krb5.conf, realm/KDC settings, system properties, ticket cache |
 
-### MyBatis (`MyBatisInspector` — 5 tools)  *v0.8.0*
+### MyBatis (`MyBatisInspector` — 5 tools)
 
 | Tool | Description |
 |------|-------------|
-| `get_mybatis_configuration` | MyBatis global config: cacheEnabled, lazyLoading, mapUnderscoreToCamelCase, executor type |
-| `get_mybatis_mappers` | All mapped statements: SQL ID, command type, XML resource, key generator |
-| `get_mybatis_interceptors` | Interceptor (plugin) chain: class, @Intercepts signatures, ordering |
-| `get_mybatis_sql_session_info` | SqlSessionFactory/Template config: data source, transaction factory, mapper count |
-| `get_mybatis_cache_config` | Second-level cache: namespace, cache impl, eviction strategy, size |
+| `get_my_batis_configuration` | MyBatis global config: cacheEnabled, lazyLoading, mapUnderscoreToCamelCase, executor type |
+| `get_my_batis_mappers` | All mapped statements: SQL ID, command type, XML resource, key generator |
+| `get_my_batis_interceptors` | Interceptor (plugin) chain: class, @Intercepts signatures, ordering |
+| `get_my_batis_sql_session_info` | SqlSessionFactory/Template config: data source, transaction factory, mapper count |
+| `get_my_batis_cache_config` | Second-level cache: namespace, cache impl, eviction strategy, size |
 
-### Apache Camel (`CamelInspector` — 5 tools)  *v0.8.0*
+### Apache Camel (`CamelInspector` — 5 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -661,7 +714,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_camel_consumers` | Consumer status: inflight exchanges, suspended/stopped state |
 | `get_camel_context_info` | Camel context summary: name, version, uptime, components, shutdown strategy |
 
-### RabbitMQ / AMQP (`AmqpInspector` — 5 tools)  *v0.8.0*
+### RabbitMQ / AMQP (`AmqpInspector` — 5 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -671,7 +724,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_amqp_exchanges` | Exchange topology: name, type (direct/fanout/topic/headers), durable, auto-delete |
 | `get_amqp_template_info` | RabbitTemplate: default exchange, routing key, confirm/returns callback, converter |
 
-### Apache Dubbo (`DubboInspector` — 5 tools)  *v0.8.0*
+### Apache Dubbo (`DubboInspector` — 5 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -681,7 +734,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_dubbo_thread_pool` | Thread pool: max/core/io threads, queue capacity, active count, completed tasks |
 | `get_dubbo_registry_status` | Registry: address, protocol, register/subscribe enabled, check, timeout |
 
-### RocketMQ (`RocketMqInspector` — 5 tools)  *v0.8.0*
+### RocketMQ (`RocketMqInspector` — 5 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -691,7 +744,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_rocket_mq_server_info` | Name server connectivity, client ID, broker discovery |
 | `get_rocket_mq_transaction_info` | Transaction producer, transaction listeners, check config |
 
-### Alibaba Nacos (`NacosInspector` — 5 tools)  *v0.8.0*
+### Alibaba Nacos (`NacosInspector` — 5 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -701,7 +754,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_nacos_health` | Server connectivity: naming/config server status, Spring properties |
 | `get_nacos_config_listeners` | Config change listeners: watched dataIds, cached content, MD5 |
 
-### Alibaba Sentinel (`SentinelInspector` — 4 tools)  *v0.8.0*
+### Alibaba Sentinel (`SentinelInspector` — 4 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -710,7 +763,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_sentinel_metrics` | Real-time metrics: pass/block/success/exception QPS, RT, thread count |
 | `get_sentinel_datasources` | Datasource config: rules loaded from Nacos/Apollo/ZK/file |
 
-### Seata (`SeataInspector` — 4 tools)  *v0.8.0*
+### Seata (`SeataInspector` — 4 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -719,7 +772,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_seata_tm_config` | TM config: commit/rollback retry, default timeout, interceptor |
 | `get_seata_tc_status` | TC connectivity: TM/RM clients, registry type, server address, transport |
 
-### Flowable BPM (`FlowableInspector` — 4 tools)  *v0.8.0*
+### Flowable BPM (`FlowableInspector` — 4 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -728,7 +781,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_flowable_tasks` | Active user tasks: name, assignee, creation time, priority, due date |
 | `get_flowable_engine_config` | Engine config: DB type, schema update, history level, async executor, counts |
 
-### Cassandra (`CassandraInspector` — 4 tools)  *v0.8.0*
+### Cassandra (`CassandraInspector` — 4 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -737,7 +790,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_cassandra_session_stats` | Session metrics: prepared statements, consistency, page size, pool config |
 | `test_cassandra_query` | Execute CQL query (SELECT/DESCRIBE) — returns columns and rows *(mutating: arbitrary CQL goes to the live cluster)* |
 
-### Zookeeper (`ZookeeperInspector` — 4 tools)  *v0.8.0*
+### Zookeeper (`ZookeeperInspector` — 4 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -746,15 +799,14 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_zk_watchers` | Registered watchers: data/child/exist watcher paths, session info, Curator listeners |
 | `get_zk_cluster_status` | Cluster status: connection state, session ID/timeout, server address, ensemble info |
 
-### Classloading & System (3 tools)
+### Classloading & System (`ClassloadingInspector` — 2 tools)
 
 | Tool | Description |
 |------|-------------|
-| `search_loaded_classes` | Search loaded classes by pattern |
 | `find_class_location` | Find JAR/file location of a loaded class |
 | `get_classloading_info` | Class loading/unloading statistics |
 
-### System Control (`SystemControlInspector` — 3 tools)  *v0.8.1*
+### System Control (`SystemControlInspector` — 3 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -762,7 +814,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `dump_thread_stack` | Capture a full thread dump: all threads, states, stack traces, deadlock detection |
 | `dump_heap` | Trigger a heap dump (hprof format) to a file for offline analysis *(mutating)* |
 
-### Spring AOP (`AopInspector` — 4 tools)  *v0.8.1*
+### Spring AOP (`AopInspector` — 4 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -771,7 +823,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_proxy_beans` | List all beans that are AOP proxies (CGLIB or JDK dynamic) |
 | `get_aop_advice_info` | Detailed AOP advice info: @Before/@After/@Around, grouped by type |
 
-### Spring Cloud OpenFeign (`OpenFeignInspector` — 4 tools)  *v0.8.1*
+### Spring Cloud OpenFeign (`OpenFeignInspector` — 4 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -779,21 +831,6 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_feign_client_config` | Feign configuration: timeouts, logger level, circuit breaker, compression |
 | `get_feign_interceptors` | List all Feign RequestInterceptor beans (OAuth2, LoadBalancer, custom) |
 | `get_feign_target_info` | Target info for a specific Feign client: URL, HTTP method mappings, paths |
-
-### Enhanced Inspector Tools (v0.8.1)
-
-| Tool | Inspector | Description |
-|------|-----------|-------------|
-| `test_data_source_connection` | `DataSourceInspector` | Test DB connectivity (SELECT 1), measure latency per DataSource |
-| `list_database_tables` | `DataSourceInspector` | List tables/views via JDBC DatabaseMetaData |
-| `get_jpa_entities` | `JpaInspector` | List JPA entity classes, attributes, persistence type from Metamodel |
-| `get_jpa_repositories` | `JpaInspector` | List Spring Data JPA repositories and their interfaces |
-| `evict_cache` | `CacheInspector` | Evict a cache key or clear entire cache *(mutating)* |
-| `get_cache_config` | `CacheInspector` | Detailed cache config: Caffeine spec, TTL, expire policies |
-| `get_http_connection_detail` | `HttpClientInspector` | Per-route HTTP connection pool breakdown (leased, available, max) |
-| `get_health_component_detail` | `HealthInspector` | Deep-dive into a specific health component (db, redis, disk, etc.) |
-| `get_configuration_properties_report` | `EnvironmentInspector` | List all @ConfigurationProperties beans with prefix and resolved values |
-| `search_auto_configurations` | `FeatureFlagInspector` | Search auto-configuration classes by keyword with match reasons |
 
 ---
 
@@ -812,19 +849,19 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 │  │  └──────────┘     └────┬─────┘     └─────────────┘     │ │
 │  │                         │                                │ │
 │  │    ┌────────────────────┼────────────────────────┐      │ │
-│  │    │        66 Inspectors (246+ tools)           │      │ │
+│  │    │        67 Inspectors (250 tools)            │      │ │
 │  │    │                    │                        │      │ │
 │  │  ┌─▼──┐ ┌────┐ ┌──────┐ ┌─────┐ ┌─────┐ ┌─────┐ │      │ │
 │  │  │JVM │ │Spng│ │Watch │ │ JMX │ │Reqs │ │Metrc│ │      │ │
-│  │  │ 13 │ │ 11 │ │  6   │ │  4  │ │  5  │ │  3  │ │      │ │
+│  │  │ 14 │ │ 10 │ │  7   │ │  4  │ │  5  │ │  3  │ │      │ │
 │  │  └────┘ └────┘ └──────┘ └─────┘ └─────┘ └─────┘ │      │ │
 │  │  ┌────┐ ┌────┐ ┌──────┐ ┌─────┐ ┌─────┐ ┌─────┐ │      │ │
 │  │  │Evt │ │Bean│ │Cache │ │ JPA │ │Tasks│ │Logs │ │      │ │
-│  │  │ 2  │ │ 3  │ │  1   │ │  1  │ │  2  │ │  3  │ │      │ │
+│  │  │ 2  │ │ 3  │ │  3   │ │  3  │ │  2  │ │  3  │ │      │ │
 │  │  └────┘ └────┘ └──────┘ └─────┘ └─────┘ └─────┘ │      │ │
 │  │  ┌──────┐ ┌────────┐ ┌──────────┐ ┌──────────┐  │      │ │
 │  │  │ Txn  │ │RestCli │ │EndpointT │ │   Web    │  │      │ │
-│  │  │  5   │ │   4    │ │    5     │ │    2     │  │      │ │
+│  │  │  5   │ │   4    │ │    5     │ │    3     │  │      │ │
 │  │  └──────┘ └────────┘ └──────────┘ └──────────┘  │      │ │
 │  └──────────────────────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────────┘
@@ -845,7 +882,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | Decision | Rationale |
 |----------|-----------|
 | **Embedded** (not external attach) | Zero friction — works in any IDE, no JVM attach permissions |
-| **246+ tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
+| **250 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
 | **Custom HTTP client** (not Spring AI) | Minimal dependencies, works with any OpenAI-compatible endpoint |
 | **ByteBuddy** (not JDI) | Runtime bytecode enhancement, no separate agent process |
 | **Self-contained UI** (no CDN) | Works in enterprise environments with no internet access |
@@ -871,7 +908,7 @@ spring-debug-agent/
 │       │   ├── annotation/          # @DebugTool, @ToolParam
 │       │   ├── ToolRegistry.java    # Discovers and registers tools
 │       │   └── ToolExecutor.java    # Invokes tools, marshals args
-│       ├── inspector/               # 66 diagnostic inspectors (246+ tools)
+│       ├── inspector/               # 67 diagnostic inspectors (250 tools)
 │       │   ├── JvmInspector.java        # Threads, memory, GC, heap, process info
 │       │   ├── SpringInspector.java      # Beans, config, annotations, methods
 │       │   ├── MBeanInspector.java       # JMX MBean browsing
@@ -1056,7 +1093,7 @@ Then open `http://localhost:8080/agent` and try asking:
 
 ### E2E Test Suite
 
-All 246+ tools are covered by automated E2E tests:
+The diagnostic tools are exercised by automated E2E tests:
 
 ```bash
 # 1. Generate test data (orders, HTTP traffic, logs, cache)
@@ -1128,7 +1165,7 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 
 ## Changelog
 
-### Unreleased
+### v0.10.0 (2026-12-06)
 
 **Security hardening (breaking):**
 - The agent UI and `/api/*` can require an API key (`debug-agent.api-key` / `DEBUG_AGENT_API_KEY`);
