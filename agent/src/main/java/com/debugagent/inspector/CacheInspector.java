@@ -123,7 +123,7 @@ public class CacheInspector implements ApplicationContextAware {
         return size;
     }
 
-    @DebugTool(description = "Evict all entries from a cache, or clear a specific key. "
+    @DebugTool(mutating = true, description = "Evict all entries from a cache, or clear a specific key. "
             + "Useful for forcing cache refresh or troubleshooting stale data.")
     public Map<String, Object> evictCache(
             @ToolParam(description = "Cache name to evict") String cacheName,

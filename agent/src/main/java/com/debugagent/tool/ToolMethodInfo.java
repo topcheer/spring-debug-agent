@@ -22,14 +22,21 @@ public class ToolMethodInfo {
     private final Method method;
     private final Object bean;
     private final ToolDefinition toolDefinition;
+    private final boolean mutating;
 
     public ToolMethodInfo(String name, String description, Method method, Object bean,
                           ToolDefinition toolDefinition) {
+        this(name, description, method, bean, toolDefinition, false);
+    }
+
+    public ToolMethodInfo(String name, String description, Method method, Object bean,
+                          ToolDefinition toolDefinition, boolean mutating) {
         this.name = name;
         this.description = description;
         this.method = method;
         this.bean = bean;
         this.toolDefinition = toolDefinition;
+        this.mutating = mutating;
     }
 
     public String getName() { return name; }
@@ -37,6 +44,9 @@ public class ToolMethodInfo {
     public Method getMethod() { return method; }
     public Object getBean() { return bean; }
     public ToolDefinition getToolDefinition() { return toolDefinition; }
+
+    /** See {@link DebugTool#mutating()}. */
+    public boolean isMutating() { return mutating; }
 
     /**
      * Build a ToolMethodInfo from an annotated method.
@@ -56,7 +66,7 @@ public class ToolMethodInfo {
         Map<String, Object> schema = buildParameterSchema(method);
 
         ToolDefinition toolDef = new ToolDefinition(name, description, schema);
-        return new ToolMethodInfo(name, description, method, bean, toolDef);
+        return new ToolMethodInfo(name, description, method, bean, toolDef, annotation.mutating());
     }
 
     /**

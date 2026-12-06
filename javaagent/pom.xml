@@ -12,7 +12,7 @@
     <parent>
         <groupId>dev.ggcode</groupId>
         <artifactId>spring-debug-agent-parent</artifactId>
-        <version>0.9.0</version>
+        <version>0.10.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -35,7 +35,7 @@
         <dependency>
             <groupId>dev.ggcode</groupId>
             <artifactId>spring-debug-agent</artifactId>
-            <version>0.9.0</version>
+            <version>0.10.0</version>
             <exclusions>
                 <!-- Exclude provided-scope Spring deps — they come from the host app at runtime -->
                 <exclusion>
@@ -144,6 +144,13 @@
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
             <version>2.0.16</version>
+        </dependency>
+
+        <!-- Test: JUnit 5 (version managed by the Spring Boot BOM imported in the parent) -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
         </dependency>
 
         <!-- Note: NO SLF4J implementation included — the host app provides one (Logback, Log4j, etc.)

@@ -2,6 +2,8 @@ package com.debugagent.autoconfigure;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.util.function.Function;
+
 /**
  * Debug Agent configuration properties.
  *
@@ -13,27 +15,225 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *       api-key: sk-xxx
  *       model: gpt-4o
  *       temperature: 0.3
+ *     api-key: ${DEBUG_AGENT_API_KEY:}     # protect the UI and /api/* (empty = no auth)
+ *     cors-origin: "*"                     # with api-key set, "*" means same-origin only
+ *     max-sessions: 200
+ *     session-ttl-seconds: 3600
+ *     max-history-messages: 100
+ *     max-body-bytes: 1048576
+ *     rate-limit-per-minute: 60
+ *     allow-mutating-tools: false         # opt in to watch points, GC, cache eviction, ... (read-only by default)
+ *     endpoint-allowed-hosts: ""           # extra hosts compare_endpoints may call besides loopback
+ *
+ * <p>Production-hardening properties resolve their value in a fixed order:
+ * the bound property if set, otherwise the documented environment variable,
+ * otherwise the default. The hardening fields are therefore boxed and left
+ * {@code null} until bound - a non-null value means "explicitly configured".
  */
 @ConfigurationProperties(prefix = "debug-agent")
 public class DebugAgentProperties {
 
-    private boolean enabled = true;
+    /** Environment variable names for the hardening properties (documented in README). */
+    public static final String ENV_ENABLED = "DEBUG_AGENT_ENABLED";
+    public static final String ENV_API_KEY = "DEBUG_AGENT_API_KEY";
+    public static final String ENV_CORS_ORIGIN = "DEBUG_AGENT_CORS_ORIGIN";
+    public static final String ENV_MAX_SESSIONS = "DEBUG_AGENT_MAX_SESSIONS";
+    public static final String ENV_SESSION_TTL_SECONDS = "DEBUG_AGENT_SESSION_TTL_SECONDS";
+    public static final String ENV_MAX_HISTORY = "DEBUG_AGENT_MAX_HISTORY";
+    public static final String ENV_MAX_BODY_BYTES = "DEBUG_AGENT_MAX_BODY_BYTES";
+    public static final String ENV_RATE_LIMIT = "DEBUG_AGENT_RATE_LIMIT";
+    public static final String ENV_ALLOW_MUTATING_TOOLS = "DEBUG_AGENT_ALLOW_MUTATING_TOOLS";
+    public static final String ENV_ENDPOINT_ALLOWED_HOSTS = "DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS";
+
+    public static final int DEFAULT_MAX_SESSIONS = 200;
+    public static final int DEFAULT_SESSION_TTL_SECONDS = 3600;
+    public static final int DEFAULT_MAX_HISTORY_MESSAGES = 100;
+    public static final int DEFAULT_MAX_BODY_BYTES = 1 << 20; // 1 MiB
+    public static final int DEFAULT_RATE_LIMIT_PER_MINUTE = 60;
+    public static final String DEFAULT_CORS_ORIGIN = "*";
+
+    /**
+     * Reads the process environment. Package-visible so tests can substitute a
+     * deterministic map; production code must never need to touch it.
+     */
+    static Function<String, String> envReader = System::getenv;
+
+    private Boolean enabled;
 
     /**
      * Path for the embedded chat UI.
      */
     private String basePath = "/agent";
 
+    // ---- Production hardening (null = not configured; resolved by the getters) ----
+
+    /**
+     * When non-empty, the chat UI and all {@code /api/*} endpoints require this key
+     * ({@code Authorization: Bearer}, {@code X-API-Key}, or {@code ?api_key=}). Empty = no auth.
+     * Never included in {@link #toString()} or log output.
+     */
+    private String apiKey;
+
+    /**
+     * Value for {@code Access-Control-Allow-Origin} (default {@code *}).
+     * With {@code api-key} set, {@code *} means CORS headers are omitted (same-origin only).
+     */
+    private String corsOrigin;
+
+    /**
+     * Cap on the in-memory session table; the least-recently-active session is evicted
+     * when exceeded. 0 = unlimited.
+     */
+    private Integer maxSessions;
+
+    /**
+     * A session idle longer than this many seconds starts with fresh history on next use. 0 = never.
+     */
+    private Integer sessionTtlSeconds;
+
+    /**
+     * Stored messages per session; oldest whole rounds are dropped at a user-message
+     * boundary. 0 = unlimited.
+     */
+    private Integer maxHistoryMessages;
+
+    /**
+     * Request body limit in bytes for POST endpoints (413 beyond). 0 = unlimited.
+     */
+    private Integer maxBodyBytes;
+
+    /**
+     * {@code POST /api/chat} requests allowed per client IP per minute (429 beyond). 0 = unlimited.
+     */
+    private Integer rateLimitPerMinute;
+
+    /**
+     * Enables tools with side effects ({@code @DebugTool(mutating = true)}: watch points, GC,
+     * cache eviction, bean/MBean invocation, non-safe HTTP to the host app). Off by default:
+     * those tools are hidden from the LLM and refused with a {@code disabled} error.
+     */
+    private Boolean allowMutatingTools;
+
+    /**
+     * Comma-separated extra hostnames {@code compare_endpoints} may call besides loopback
+     * (exact, case-insensitive match). Empty = loopback only.
+     */
+    private String endpointAllowedHosts;
+
     private Llm llm = new Llm();
 
-    public boolean isEnabled() { return enabled; }
+    public boolean isEnabled() {
+        if (enabled != null) {
+            return enabled;
+        }
+        return resolveBoolEnv(ENV_ENABLED, true);
+    }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
 
     public String getBasePath() { return basePath; }
     public void setBasePath(String basePath) { this.basePath = basePath; }
 
+    /**
+     * Configured API key, or "" when unset. Empty means authentication is disabled.
+     */
+    public String getApiKey() { return resolveString(apiKey, ENV_API_KEY, ""); }
+    public void setApiKey(String apiKey) { this.apiKey = apiKey; }
+
+    /** Normalised CORS origin; never blank (blank resolves to {@code *}). */
+    public String getCorsOrigin() {
+        String origin = resolveString(corsOrigin, ENV_CORS_ORIGIN, DEFAULT_CORS_ORIGIN);
+        return origin.isBlank() ? DEFAULT_CORS_ORIGIN : origin;
+    }
+    public void setCorsOrigin(String corsOrigin) { this.corsOrigin = corsOrigin; }
+
+    public int getMaxSessions() { return resolveInt(maxSessions, ENV_MAX_SESSIONS, DEFAULT_MAX_SESSIONS); }
+    public void setMaxSessions(int maxSessions) { this.maxSessions = maxSessions; }
+
+    public int getSessionTtlSeconds() { return resolveInt(sessionTtlSeconds, ENV_SESSION_TTL_SECONDS, DEFAULT_SESSION_TTL_SECONDS); }
+    public void setSessionTtlSeconds(int sessionTtlSeconds) { this.sessionTtlSeconds = sessionTtlSeconds; }
+
+    public int getMaxHistoryMessages() { return resolveInt(maxHistoryMessages, ENV_MAX_HISTORY, DEFAULT_MAX_HISTORY_MESSAGES); }
+    public void setMaxHistoryMessages(int maxHistoryMessages) { this.maxHistoryMessages = maxHistoryMessages; }
+
+    public int getMaxBodyBytes() { return resolveInt(maxBodyBytes, ENV_MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES); }
+    public void setMaxBodyBytes(int maxBodyBytes) { this.maxBodyBytes = maxBodyBytes; }
+
+    public int getRateLimitPerMinute() { return resolveInt(rateLimitPerMinute, ENV_RATE_LIMIT, DEFAULT_RATE_LIMIT_PER_MINUTE); }
+    public void setRateLimitPerMinute(int rateLimitPerMinute) { this.rateLimitPerMinute = rateLimitPerMinute; }
+
+    public boolean isAllowMutatingTools() {
+        if (allowMutatingTools != null) {
+            return allowMutatingTools;
+        }
+        return resolveBoolEnv(ENV_ALLOW_MUTATING_TOOLS, false);
+    }
+    public void setAllowMutatingTools(boolean allowMutatingTools) { this.allowMutatingTools = allowMutatingTools; }
+
+    /** Raw comma-separated allowlist; "" when unset (loopback only). */
+    public String getEndpointAllowedHosts() {
+        return resolveString(endpointAllowedHosts, ENV_ENDPOINT_ALLOWED_HOSTS, "");
+    }
+    public void setEndpointAllowedHosts(String endpointAllowedHosts) { this.endpointAllowedHosts = endpointAllowedHosts; }
+
     public Llm getLlm() { return llm; }
     public void setLlm(Llm llm) { this.llm = llm; }
+
+    /**
+     * Never log or print this object: the LLM API key and the agent API key are secrets.
+     * {@link #toString()} deliberately omits them.
+     */
+    @Override
+    public String toString() {
+        return "DebugAgentProperties{basePath=" + basePath + ", allowMutatingTools=" + isAllowMutatingTools() + ", llm=***}";
+    }
+
+    // ==================== Resolution helpers ====================
+
+    private static String resolveString(String property, String env, String defaultValue) {
+        if (property != null) {
+            return property;
+        }
+        String fromEnv = envReader.apply(env);
+        if (fromEnv != null && !fromEnv.isEmpty()) {
+            return fromEnv;
+        }
+        return defaultValue;
+    }
+
+    /** Mirrors the reference implementation: an unparsable or negative env value falls back to the default. */
+    private static int resolveInt(Integer property, String env, int defaultValue) {
+        if (property != null) {
+            return property;
+        }
+        return parseIntOrDefault(envReader.apply(env), defaultValue);
+    }
+
+    private static boolean resolveBoolEnv(String env, boolean defaultValue) {
+        String value = envReader.apply(env);
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        String v = value.trim();
+        if (v.equalsIgnoreCase("true") || v.equals("1") || v.equalsIgnoreCase("t")) {
+            return true;
+        }
+        if (v.equalsIgnoreCase("false") || v.equals("0") || v.equalsIgnoreCase("f")) {
+            return false;
+        }
+        return defaultValue;
+    }
+
+    static int parseIntOrDefault(String value, int defaultValue) {
+        if (value == null || value.isEmpty()) {
+            return defaultValue;
+        }
+        try {
+            int parsed = Integer.parseInt(value.trim());
+            return parsed < 0 ? defaultValue : parsed;
+        } catch (NumberFormatException e) {
+            return defaultValue;
+        }
+    }
 
     public static class Llm {
 

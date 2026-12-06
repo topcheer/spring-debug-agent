@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
@@ -41,6 +42,12 @@ public class ToolExecutor {
             return errorJson("Unknown tool: " + toolName);
         }
 
+        // Refused before the arguments are even parsed: a mutating tool must never run while
+        // the gate is off, whatever the caller sends.
+        if (toolInfo.isMutating() && !ToolRegistry.isAllowMutatingTools()) {
+            return errorJson(toolName + " is " + ToolRegistry.MUTATING_DISABLED);
+        }
+
         try {
             Method method = toolInfo.getMethod();
             Parameter[] params = method.getParameters();
@@ -75,9 +82,17 @@ public class ToolExecutor {
             log.info("Tool {} returned {} chars", toolName, jsonResult.length());
             return jsonResult;
 
-        } catch (Exception e) {
-            log.error("Error executing tool: " + toolName, e);
-            return errorJson("Error executing tool " + toolName + ": " + e.getMessage());
+        } catch (Throwable t) {
+            // Deliberately Throwable, not Exception: a diagnostic tool runs arbitrary code
+            // against a live application (reflection, JDBC, JMX, ...). An Error such as
+            // StackOverflowError, NoClassDefFoundError or a tool's own AssertionError must
+            // be reported back to the LLM as a result - a diagnostic tool has to report
+            // failures, not kill the request (or the host process's request thread).
+            Throwable cause = (t instanceof InvocationTargetException ite && ite.getCause() != null)
+                    ? ite.getCause() : t;
+            log.error("Error executing tool: " + toolName, cause);
+            String message = cause.getMessage() != null ? cause.getMessage() : cause.toString();
+            return errorJson("Error executing tool " + toolName + ": " + message);
         }
     }
 
@@ -118,7 +133,12 @@ public class ToolExecutor {
     }
 
     private String errorJson(String message) {
-        return "{\"error\": \"" + message.replace("\"", "\\\"") + "\"}";
+        // Serialised through Jackson so quotes/newlines/control characters cannot break the JSON.
+        try {
+            return objectMapper.writeValueAsString(Map.of("error", message));
+        } catch (Exception e) {
+            return "{\"error\":\"Error executing tool\"}";
+        }
     }
 
     private static String camelToSnake(String camel) {

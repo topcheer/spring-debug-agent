@@ -251,7 +251,7 @@ public class CassandraInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Execute a CQL query and return results: table schema, row count, "
+    @DebugTool(mutating = true, description = "Execute a CQL query and return results: table schema, row count, "
             + "or diagnostic info. Supports SELECT, DESCRIBE, and COUNT queries. "
             + "WARNING: executes against the live Cassandra cluster — use read-only queries only.")
     public Map<String, Object> testCassandraQuery(

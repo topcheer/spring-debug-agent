@@ -124,6 +124,80 @@ java -javaagent:agent.jar \
 
 > See [`javaagent/README.md`](javaagent/README.md) for full documentation on javaagent mode.
 
+## Configuration
+
+Every hardening property follows the same resolution order in both modes: the property if
+set, otherwise the environment variable, otherwise the default. In **embedded** mode the
+properties live under `debug-agent.*` (and Spring's relaxed binding also maps the env vars
+directly); in **javaagent** mode use agent args (`-javaagent:agent.jar=agent-api-key=...`),
+system properties (`-Ddebug-agent.api-key=...`) or the env vars.
+
+| Property (`debug-agent.`) | Env var | Default | Description |
+|---------------------------|---------|---------|-------------|
+| `enabled` | `DEBUG_AGENT_ENABLED` | `true` | `false` disables the agent entirely (embedded: no endpoints are registered; javaagent: nothing is started) |
+| `base-path` | — | `/agent` | Mount path of the embedded chat UI |
+| `api-key` | `DEBUG_AGENT_API_KEY` | *(empty = no auth)* | When set, the chat UI and all `/api/*` endpoints require this key |
+| `cors-origin` | `DEBUG_AGENT_CORS_ORIGIN` | `*` | `Access-Control-Allow-Origin`; with `api-key` set, `*` means same-origin only |
+| `max-sessions` | `DEBUG_AGENT_MAX_SESSIONS` | `200` | In-memory session cap (least-recently-active evicted first); `0` = unlimited |
+| `session-ttl-seconds` | `DEBUG_AGENT_SESSION_TTL_SECONDS` | `3600` | A session idle longer than this starts with fresh history; `0` = never |
+| `max-history-messages` | `DEBUG_AGENT_MAX_HISTORY` | `100` | Stored messages per session (oldest whole rounds dropped at a user-message boundary); `0` = unlimited |
+| `max-body-bytes` | `DEBUG_AGENT_MAX_BODY_BYTES` | `1048576` | Request body limit for POST endpoints (413 beyond) |
+| `rate-limit-per-minute` | `DEBUG_AGENT_RATE_LIMIT` | `60` | `POST /api/chat` requests per client IP per minute (429 beyond); `0` = unlimited |
+| `allow-mutating-tools` | `DEBUG_AGENT_ALLOW_MUTATING_TOOLS` | `false` | Opt in to tools that change state (watch points, `trigger_gc`, `dump_heap`, `evict_cache`, `invoke_bean_method`, `invoke_mbean_operation`, `invalidate_session`, `test_cassandra_query`). Off: hidden from the LLM and refused with a `disabled` error |
+| `endpoint-allowed-hosts` | `DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS` | *(empty = loopback only)* | Comma-separated extra hostnames `compare_endpoints` may call besides loopback (exact, case-insensitive). As a javaagent agent arg use `;` (`endpoint-allowed-hosts=a;b`) because agent args are comma-tokenised |
+| `llm.*` | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | — | LLM provider settings (see Quick Start) |
+
+### Troubleshooting is read-only by default
+
+Only read-only tools are offered to the model, in both the embedded and the javaagent mode. Mutating
+tools — setting, removing and field watch points (they retransform bytecode), `trigger_gc`, `dump_heap`,
+`evict_cache`, `invoke_bean_method`, `invoke_mbean_operation`, `invalidate_session` and
+`test_cassandra_query` — are hidden from the tool list and refused with a `disabled` error until
+`debug-agent.allow-mutating-tools=true` (`DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`). Endpoint testing
+(`test_endpoint`, `test_endpoint_auth`, `compare_endpoints`) still works for `GET`/`HEAD`/`OPTIONS`
+and only targets the app's own `localhost` port; `compare_endpoints` additionally accepts caller-supplied
+base URLs, so it sends only to loopback hosts or hosts listed in `debug-agent.endpoint-allowed-hosts`
+(`DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS`). `test_endpoint_batch` only ever issues `GET`.
+
+Starting without `DEBUG_AGENT_API_KEY` logs a one-line warning (once per JVM, via the app's logger);
+it does not change behaviour.
+
+> **Upgrade note (breaking):** before this change the mutating tools above were
+available by default. After upgrading they are hidden from the model and refused
+with a `disabled` error; calls with `POST`/`PUT`/`PATCH`/`DELETE` through the
+endpoint-testing tools are refused in the same way. Set
+`DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true` to restore the previous behaviour.
+
+### Security in production
+
+By default the agent has **no authentication** and allows any origin — fine on a
+developer laptop, not on a reachable port. Before exposing it (in either mode):
+
+```yaml
+debug-agent:
+  api-key: ${DEBUG_AGENT_API_KEY}   # required on the UI page and every /api/* request
+  cors-origin: "*"                  # with a key set, "*" = same-origin only
+```
+
+```bash
+export DEBUG_AGENT_API_KEY=$(openssl rand -hex 32)   # embedded and javaagent modes alike
+export DEBUG_AGENT_ENABLED=false                     # or switch it off entirely in prod
+
+# javaagent mode, alternatively:
+java -javaagent:spring-debug-agent-javaagent.jar=agent-api-key="$DEBUG_AGENT_API_KEY" -jar app.jar
+java -Ddebug-agent.api-key="$DEBUG_AGENT_API_KEY" -javaagent:spring-debug-agent-javaagent.jar -jar app.jar
+```
+
+With a key set, present it as `Authorization: Bearer <key>`, `X-API-Key: <key>`, or open
+the UI as `/agent?api_key=<key>` (javaagent mode: `http://localhost:9900/?api_key=<key>`);
+the page then sends it as a Bearer header. CORS becomes same-origin only unless
+`debug-agent.cors-origin` names an explicit origin. `POST /api/chat` is rate-limited per
+client IP (first `X-Forwarded-For` hop when behind a proxy — only trust it behind one you
+control), request bodies are capped at 1 MiB, and the in-memory session table is bounded.
+In javaagent mode note that `api-key=` (agent args) / `debug-agent.llm.api-key` is the
+**LLM** key; `agent-api-key=` / `debug-agent.api-key` / `DEBUG_AGENT_API_KEY` protects the
+agent's own HTTP endpoints.
+
 ## Supported LLM Providers
 
 Any endpoint that implements the OpenAI `/v1/chat/completions` API:
@@ -155,7 +229,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 | `get_heap_histogram` | Object count and size per class (HotSpot DiagnosticCommand) |
 | `get_buffer_pool_stats` | DirectByteBuffer and MappedByteBuffer usage |
 | `get_compilation_stats` | JIT compilation time and compiler info |
-| `trigger_gc` | Trigger garbage collection and show before/after comparison |
+| `trigger_gc` | Trigger garbage collection and show before/after comparison *(mutating)* |
 | `get_system_properties` | JVM system properties (java.version, os.name, etc.) with prefix filtering |
 | `get_process_info` | Process-level info: PID, CPU usage, memory limits, container detection |
 | `get_thread_contention` | Thread lock contention analysis: blocked threads, lock owners, wait times |
@@ -177,7 +251,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 | `list_mbeans` | List all registered MBeans grouped by domain |
 | `get_mbean_attributes` | Read all attributes of a specific MBean |
 | `get_mbean_attribute` | Read a single attribute value |
-| `invoke_mbean_operation` | Invoke an operation on an MBean |
+| `invoke_mbean_operation` | Invoke an operation on an MBean *(mutating)* |
 
 > Covers Tomcat, HikariCP, Hibernate, Logback, JVM internals — anything registered in the platform MBean server.
 
@@ -210,20 +284,20 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 | Tool | Description |
 |------|-------------|
 | `search_loaded_classes` | Find loaded classes by name pattern |
-| `add_watch_point` | Set a method-level watch point (virtual breakpoint) |
+| `add_watch_point` | Set a method-level watch point (virtual breakpoint) *(mutating)* |
 | `get_watch_results` | Retrieve captured method calls (args, return value, timing) |
 | `list_watch_points` | List all active watch points |
-| `remove_watch_point` | Remove a watch point |
-| `add_field_watch_point` | Monitor a specific field on a bean for value changes |
+| `remove_watch_point` | Remove a watch point *(mutating)* |
+| `add_field_watch_point` | Monitor a specific field on a bean for value changes *(mutating)* |
 
-Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart needed. Set a watch point on any loaded method, trigger the code path, and inspect what arguments were passed and what was returned.
+Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart needed. Set a watch point on any loaded method, trigger the code path, and inspect what arguments were passed and what was returned. Setting and removing watch points is gated behind `debug-agent.allow-mutating-tools` (see [Troubleshooting is read-only by default](#troubleshooting-is-read-only-by-default)); reading results and listing watch points is not.
 
 ### Web & HTTP (`WebInspector` + `RequestInspector` — 9 tools)
 
 | Tool | Description |
 |------|-------------|
 | `get_http_endpoints` | List all `@RequestMapping` endpoints with controllers |
-| `invoke_bean_method` | Invoke any bean method at runtime with arguments |
+| `invoke_bean_method` | Invoke any bean method at runtime with arguments *(mutating)* |
 | `get_filter_chains` | List all registered servlet filter chains with URL patterns |
 | `get_recent_requests` | Recent HTTP requests from in-memory ring buffer |
 | `get_slow_requests` | Slowest requests sorted by duration |
@@ -274,11 +348,14 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 
 | Tool | Description |
 |------|-------------|
-| `test_endpoint` | Actively call any application API endpoint (internal loopback HTTP) |
+| `test_endpoint` | Actively call any application API endpoint (internal loopback HTTP) — `GET`/`HEAD`/`OPTIONS` only unless mutating tools are enabled |
 | `test_endpoint_batch` | Batch-test all GET endpoints in one call |
-| `test_endpoint_auth` | Test an endpoint with custom authentication headers |
-| `compare_endpoints` | Compare responses from the same endpoint on two different hosts/ports |
+| `test_endpoint_auth` | Test an endpoint with custom authentication headers — same method gate as `test_endpoint` |
+| `compare_endpoints` | Compare responses from the same endpoint on two different hosts/ports — same method gate; base URLs must be loopback or listed in `debug-agent.endpoint-allowed-hosts` |
 | `get_endpoint_coverage` | API endpoint coverage report (called vs. never-called endpoints) |
+
+> The port-probe tools only ever call the application's own `localhost` port and require `path` to
+> start with `/`, so a path cannot redirect the request to another host.
 
 ### Log Analysis (`LogInspector` — 3 tools)
 *Requires Logback on classpath (included with Spring Boot)*
@@ -329,7 +406,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 |------|-------------|
 | `get_http_sessions` | Session statistics: active count, timeout, cookie config |
 | `get_session_attributes` | Inspect specific session attributes by ID |
-| `invalidate_session` | Destroy an HTTP session (force logout / clear state) |
+| `invalidate_session` | Destroy an HTTP session (force logout / clear state) *(mutating)* |
 
 ### Redis Diagnostics (`RedisInspector` — 3 tools)  *v0.5.0*
 *Requires Spring Data Redis*
@@ -658,7 +735,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `get_cassandra_cluster_info` | Cluster topology: nodes, datacenter, rack, state, open connections |
 | `get_cassandra_keyspaces` | Keyspaces: replication strategy, durable writes, table/type count |
 | `get_cassandra_session_stats` | Session metrics: prepared statements, consistency, page size, pool config |
-| `test_cassandra_query` | Execute CQL query (SELECT/DESCRIBE) — returns columns and rows |
+| `test_cassandra_query` | Execute CQL query (SELECT/DESCRIBE) — returns columns and rows *(mutating: arbitrary CQL goes to the live cluster)* |
 
 ### Zookeeper (`ZookeeperInspector` — 4 tools)  *v0.8.0*
 
@@ -681,9 +758,9 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 
 | Tool | Description |
 |------|-------------|
-| `trigger_gc` | Force a garbage collection and show before/after memory comparison |
+| `trigger_gc` | Force a garbage collection and show before/after memory comparison *(mutating)* |
 | `dump_thread_stack` | Capture a full thread dump: all threads, states, stack traces, deadlock detection |
-| `dump_heap` | Trigger a heap dump (hprof format) to a file for offline analysis |
+| `dump_heap` | Trigger a heap dump (hprof format) to a file for offline analysis *(mutating)* |
 
 ### Spring AOP (`AopInspector` — 4 tools)  *v0.8.1*
 
@@ -711,7 +788,7 @@ Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart n
 | `list_database_tables` | `DataSourceInspector` | List tables/views via JDBC DatabaseMetaData |
 | `get_jpa_entities` | `JpaInspector` | List JPA entity classes, attributes, persistence type from Metamodel |
 | `get_jpa_repositories` | `JpaInspector` | List Spring Data JPA repositories and their interfaces |
-| `evict_cache` | `CacheInspector` | Evict a cache key or clear entire cache |
+| `evict_cache` | `CacheInspector` | Evict a cache key or clear entire cache *(mutating)* |
 | `get_cache_config` | `CacheInspector` | Detailed cache config: Caffeine spec, TTL, expire policies |
 | `get_http_connection_detail` | `HttpClientInspector` | Per-route HTTP connection pool breakdown (leased, available, max) |
 | `get_health_component_detail` | `HealthInspector` | Deep-dive into a specific health component (db, redis, disk, etc.) |
@@ -1050,6 +1127,23 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### Unreleased
+
+**Security hardening (breaking):**
+- The agent UI and `/api/*` can require an API key (`debug-agent.api-key` / `DEBUG_AGENT_API_KEY`);
+  CORS becomes same-origin only once a key is set. Starting without a key logs a warning.
+- Request body limit, per-IP rate limit on `/api/chat`, session cap/TTL and history cap
+  (`debug-agent.max-body-bytes`, `rate-limit-per-minute`, `max-sessions`, `session-ttl-seconds`,
+  `max-history-messages`).
+- **Troubleshooting is read-only by default.** Watch points, `trigger_gc`, `dump_heap`,
+  `evict_cache`, `invoke_bean_method`, `invoke_mbean_operation`, `invalidate_session` and
+  `test_cassandra_query` are hidden and refused until `debug-agent.allow-mutating-tools=true`
+  (`DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`). Non-safe HTTP methods through the endpoint-testing
+  tools are refused in the same way.
+- `compare_endpoints` only sends to loopback hosts or hosts in `debug-agent.endpoint-allowed-hosts`
+  (`DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS`); previously it accepted any URL (SSRF).
+- Tool failures, including `Error`s, are reported as a result instead of failing the request.
 
 ### v0.9.0 (2025-06-26)
 

@@ -127,7 +127,7 @@ public class MBeanInspector {
         return result;
     }
 
-    @DebugTool(description = "Invoke an operation on a JMX MBean. Use list_mbeans to discover available operations. Parameters are passed as a JSON array of strings.")
+    @DebugTool(mutating = true, description = "Invoke an operation on a JMX MBean. Use list_mbeans to discover available operations. Parameters are passed as a JSON array of strings.")
     public Map<String, Object> invokeMBeanOperation(
             @ToolParam(description = "MBean ObjectName", required = true) String objectName,
             @ToolParam(description = "Operation name to invoke", required = true) String operationName,

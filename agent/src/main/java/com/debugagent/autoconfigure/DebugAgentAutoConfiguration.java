@@ -1,6 +1,7 @@
 package com.debugagent.autoconfigure;
 
 import com.debugagent.engine.DebugAgentEngine;
+import com.debugagent.engine.StartupWarnings;
 import com.debugagent.inspector.*;
 import com.debugagent.llm.OpenAiClient;
 import com.debugagent.tool.ToolExecutor;
@@ -11,9 +12,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,14 +34,6 @@ import java.util.List;
 public class DebugAgentAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(DebugAgentAutoConfiguration.class);
-
-    static {
-        // ggcode promotional message — shown once when Spring context initializes
-        System.out.println();
-        System.out.println("  This package was built with ggcode — an AI coding assistant.");
-        System.out.println("  https://github.com/topcheer/ggcode");
-        System.out.println();
-    }
 
     // ================================================================
     //  Inspectors — always available (only need Spring core)
@@ -479,6 +474,7 @@ public class DebugAgentAutoConfiguration {
 
     @Bean
     public ToolRegistry toolRegistry(ApplicationContext ctx,
+                                     DebugAgentProperties props,
                                      JvmInspector jvmInspector,
                                      SpringInspector springInspector,
                                      WatchPointManager watchPointManager,
@@ -490,6 +486,10 @@ public class DebugAgentAutoConfiguration {
                                      CompilationInspector compilationInspector,
                                      EventInspector eventInspector,
                                      BeanGraphInspector beanGraphInspector) {
+
+        // Read-only by default: applied before any engine builds its prompt/tool list from the registry.
+        ToolRegistry.setAllowMutatingTools(props.isAllowMutatingTools());
+        ToolRegistry.setEndpointAllowedHosts(props.getEndpointAllowedHosts());
 
         List<Object> inspectors = new ArrayList<>();
         inspectors.add(jvmInspector);
@@ -580,8 +580,9 @@ public class DebugAgentAutoConfiguration {
             }
         }
 
-        log.info("Spring Debug Agent: {} inspectors registered, {} tools available",
-                inspectors.size(), registry.toolCount());
+        log.info("Spring Debug Agent: {} inspectors registered, {} tools available ({} offered to the LLM, mutating tools {})",
+                inspectors.size(), registry.toolCount(), registry.visibleToolCount(),
+                ToolRegistry.isAllowMutatingTools() ? "enabled" : "disabled");
 
         return registry;
     }
@@ -605,11 +606,33 @@ public class DebugAgentAutoConfiguration {
                                               ToolRegistry registry,
                                               ToolExecutor executor,
                                               DebugAgentProperties props) {
+        // One line per JVM when the agent UI/API is unauthenticated; changes nothing else.
+        StartupWarnings.warnIfUnauthenticated(props.getApiKey());
         return new DebugAgentEngine(client, registry, executor, props);
     }
 
     @Bean
     public AgentController agentController() {
         return new AgentController();
+    }
+
+    // ================================================================
+    //  Production hardening: auth + CORS + body limit + rate limit
+    // ================================================================
+
+    /**
+     * Guards the chat UI page and everything beneath it ({@code base-path/api/*}) with the
+     * javaagent's HTTP server (see {@link AgentRequestGuard}). Runs first so its 401/204
+     * answers are deterministic even when the host app registers filters of its own.
+     */
+    @Bean
+    public FilterRegistrationBean<AgentRequestFilter> agentRequestFilter(DebugAgentProperties props) {
+        AgentRequestFilter filter = new AgentRequestFilter(AgentRequestGuard.from(props), props.getBasePath());
+        FilterRegistrationBean<AgentRequestFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setName("debugAgentRequestGuard");
+        registration.addUrlPatterns("/*");
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
+        registration.setAsyncSupported(true);
+        return registration;
     }
 }

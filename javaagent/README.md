@@ -47,6 +47,7 @@ All settings can be provided via agent args, system properties (`-D`), or enviro
 
 | Setting | System Property | Env Var | Default |
 |---------|----------------|---------|---------|
+| Agent enabled | `debug-agent.enabled` | `DEBUG_AGENT_ENABLED` | `true` |
 | Agent HTTP port | `debug-agent.port` | `DEBUG_AGENT_PORT` | `9900` |
 | LLM API key | `debug-agent.llm.api-key` | `LLM_API_KEY` or `OPENAI_API_KEY` | — |
 | LLM base URL | `debug-agent.llm.base-url` | `LLM_BASE_URL` | `https://api.openai.com/v1` |
@@ -54,8 +55,61 @@ All settings can be provided via agent args, system properties (`-D`), or enviro
 | LLM temperature | `debug-agent.llm.temperature` | `LLM_TEMPERATURE` | `0.3` |
 | Max tokens | `debug-agent.llm.max-tokens` | `LLM_MAX_TOKENS` | `4096` |
 | Max tool rounds | `debug-agent.llm.max-tool-rounds` | `LLM_MAX_TOOL_ROUNDS` | `25` |
+| **Agent API key** (protects the UI and `/api/*`) | `debug-agent.api-key` | `DEBUG_AGENT_API_KEY` | *(empty = no auth)* |
+| CORS origin (with a key set, `*` = same-origin only) | `debug-agent.cors-origin` | `DEBUG_AGENT_CORS_ORIGIN` | `*` |
+| Session cap (least-recently-active evicted; `0` = unlimited) | `debug-agent.max-sessions` | `DEBUG_AGENT_MAX_SESSIONS` | `200` |
+| Session TTL seconds (`0` = never) | `debug-agent.session-ttl-seconds` | `DEBUG_AGENT_SESSION_TTL_SECONDS` | `3600` |
+| Stored messages per session (`0` = unlimited) | `debug-agent.max-history` | `DEBUG_AGENT_MAX_HISTORY` | `100` |
+| POST body limit in bytes (`0` = unlimited) | `debug-agent.max-body-bytes` | `DEBUG_AGENT_MAX_BODY_BYTES` | `1048576` |
+| `POST /api/chat` per client IP per minute (`0` = unlimited) | `debug-agent.rate-limit-per-minute` | `DEBUG_AGENT_RATE_LIMIT` | `60` |
+| Allow tools that change state (watch points, GC, cache eviction, bean/MBean invocation, ...) | `debug-agent.allow-mutating-tools` | `DEBUG_AGENT_ALLOW_MUTATING_TOOLS` | `false` |
+| Extra hosts `compare_endpoints` may call besides loopback (comma-separated, exact match) | `debug-agent.endpoint-allowed-hosts` | `DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS` | *(empty = loopback only)* |
 
-### Agent args format
+Agent args for the same two settings: `allow-mutating-tools=true` and
+`endpoint-allowed-hosts=staging.example.com;10.0.0.5` (agent args are comma-tokenised, so the host
+list uses `;` there; the `-D` and env forms take a comma list).
+
+### Troubleshooting is read-only by default
+
+Only read-only tools are offered to the model — the same gate as the embedded mode. Mutating tools
+(setting, removing and field watch points, `trigger_gc`, `dump_heap`, `evict_cache`,
+`invoke_bean_method`, `invoke_mbean_operation`, `invalidate_session`, `test_cassandra_query`) are hidden
+from the tool list and refused with a `disabled` error until
+`allow-mutating-tools=true` / `-Ddebug-agent.allow-mutating-tools=true` /
+`DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`. Endpoint testing still works for `GET`/`HEAD`/`OPTIONS` and
+only ever targets the app's own `localhost` port; `compare_endpoints` sends only to loopback hosts
+or hosts in `endpoint-allowed-hosts` / `DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS`. Starting without
+`DEBUG_AGENT_API_KEY` logs a one-line warning (once per JVM, through the host app's logger) when the
+agent boots; it does not change behaviour.
+
+> **Upgrade note (breaking):** before this change the mutating tools above were
+available by default. After upgrading they are hidden from the model and refused
+with a `disabled` error; calls with `POST`/`PUT`/`PATCH`/`DELETE` through the
+endpoint-testing tools are refused in the same way. Set
+`DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true` to restore the previous behaviour.
+
+### Security in production
+
+By default the agent has **no authentication** and allows any origin — never expose that on
+a reachable port. The agent's HTTP server is on its **own port** (default 9900), so the host
+application's security configuration does not protect it; set an agent API key instead:
+
+```bash
+export DEBUG_AGENT_API_KEY=$(openssl rand -hex 32)
+java -javaagent:spring-debug-agent-javaagent.jar -jar your-app.jar
+
+# or explicitly (note: api-key= / debug-agent.llm.api-key is the LLM key, not this one)
+java -javaagent:spring-debug-agent-javaagent.jar=agent-api-key="$DEBUG_AGENT_API_KEY" -jar your-app.jar
+java -Ddebug-agent.api-key="$DEBUG_AGENT_API_KEY" -javaagent:spring-debug-agent-javaagent.jar -jar your-app.jar
+```
+
+With a key set, present it as `Authorization: Bearer <key>`, `X-API-Key: <key>`, or open the
+UI as `http://localhost:9900/?api_key=<key>` (the page then sends it as a Bearer header).
+CORS becomes same-origin only unless `debug-agent.cors-origin` names an explicit origin.
+`POST /api/chat` is rate-limited per client IP (first `X-Forwarded-For` hop when behind a
+proxy — only trust it behind one you control), request bodies are capped at 1 MiB, and the
+in-memory session table is bounded. `DEBUG_AGENT_ENABLED=false` (or `-Ddebug-agent.enabled=false`)
+starts nothing at all.
 
 Compact form for `-javaagent:`:
 

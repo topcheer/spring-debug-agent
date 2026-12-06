@@ -95,7 +95,7 @@ public class HttpSessionInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Invalidate (destroy) an HTTP session by ID. All session attributes will be removed. Useful for forcing logout or clearing session-scoped state during debugging.")
+    @DebugTool(mutating = true, description = "Invalidate (destroy) an HTTP session by ID. All session attributes will be removed. Useful for forcing logout or clearing session-scoped state during debugging.")
     public Map<String, Object> invalidateSession(
             @ToolParam(description = "Session ID to invalidate", required = true) String sessionId
     ) {

@@ -2,6 +2,7 @@ package com.debugagent.javaagent;
 
 import com.debugagent.autoconfigure.DebugAgentProperties;
 import com.debugagent.engine.DebugAgentEngine;
+import com.debugagent.engine.StartupWarnings;
 import com.debugagent.inspector.*;
 import com.debugagent.llm.OpenAiClient;
 import com.debugagent.tool.ToolExecutor;
@@ -66,6 +67,13 @@ public class StandaloneInspectorFactory {
         props.getLlm().setMaxToolRounds(config.getMaxToolRounds());
         props.getLlm().setTimeoutSeconds(config.getTimeoutSeconds());
         props.getLlm().setContextWindowTokens(config.getContextWindowTokens());
+        // Production hardening: session table cap/TTL, history cap (HTTP auth/CORS/body/rate
+        // limits are applied by AgentHttpServer through the shared AgentRequestGuard).
+        props.setMaxSessions(config.getMaxSessions());
+        props.setSessionTtlSeconds(config.getSessionTtlSeconds());
+        props.setMaxHistoryMessages(config.getMaxHistory());
+        props.setMaxBodyBytes(config.getMaxBodyBytes());
+        props.setRateLimitPerMinute(config.getRateLimitPerMinute());
 
         // 2. Create LLM client
         OpenAiClient llmClient = new OpenAiClient(
@@ -74,10 +82,37 @@ public class StandaloneInspectorFactory {
                 config.getTimeoutSeconds(),
                 3, 1000, 30000);
 
-        // 3. Create all inspectors
+        // 3-4. Create inspectors and register them (applies the read-only gate from the config first)
+        ToolRegistry registry = buildRegistry(config);
+
+        // 5. Create executor
+        ToolExecutor executor = new ToolExecutor(registry);
+
+        // 6. Create engine
+        DebugAgentEngine engine = new DebugAgentEngine(llmClient, registry, executor, props);
+
+        // One line per JVM when the agent UI/API is unauthenticated; changes nothing else.
+        StartupWarnings.warnIfUnauthenticated(config.getAgentApiKey());
+
+        log.info("Standalone agent initialized: {} tools ({} offered to the LLM, mutating tools {})",
+                registry.toolCount(), registry.visibleToolCount(),
+                ToolRegistry.isAllowMutatingTools() ? "enabled" : "disabled");
+        lastToolCount = registry.toolCount();
+
+        return engine;
+    }
+
+    /**
+     * Create all inspectors and register them. Applies {@code allow-mutating-tools} and
+     * {@code endpoint-allowed-hosts} from the config before anything reads the registry, so the
+     * schema list sent to the LLM and the executor both honour them. Package-visible for tests.
+     */
+    ToolRegistry buildRegistry(AgentConfig config) {
+        ToolRegistry.setAllowMutatingTools(config.isAllowMutatingTools());
+        ToolRegistry.setEndpointAllowedHosts(config.getEndpointAllowedHosts());
+
         List<Object> inspectors = createAllInspectors();
 
-        // 4. Register in ToolRegistry
         ToolRegistry registry = new ToolRegistry();
         for (Object inspector : inspectors) {
             try {
@@ -88,18 +123,8 @@ public class StandaloneInspectorFactory {
                         inspector.getClass().getSimpleName(), e.getMessage());
             }
         }
-
-        // 5. Create executor
-        ToolExecutor executor = new ToolExecutor(registry);
-
-        // 6. Create engine
-        DebugAgentEngine engine = new DebugAgentEngine(llmClient, registry, executor, props);
-
-        log.info("Standalone agent initialized: {} inspectors, {} tools",
-                inspectors.size(), registry.toolCount());
-        lastToolCount = registry.toolCount();
-
-        return engine;
+        log.info("Standalone inspectors: {} registered, {} tools", inspectors.size(), registry.toolCount());
+        return registry;
     }
 
     /**

@@ -12,6 +12,9 @@ import java.lang.annotation.*;
  *   public String getThreadDump(@ToolParam(description = "Include full stack traces") boolean includeStack) {
  *       ...
  *   }
+ *
+ * A tool that changes runtime state or business data opts into the mutating gate:
+ *   @DebugTool(description = "Trigger a garbage collection", mutating = true)
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
@@ -27,4 +30,12 @@ public @interface DebugTool {
      * Tool name. Defaults to the method name with underscores.
      */
     String name() default "";
+
+    /**
+     * True for tools that change runtime state, affect business data, or issue non-safe
+     * requests to the host app (watch points, GC, cache eviction, bean/MBean invocation).
+     * They are hidden from the LLM and refused by the executor until the user opts in with
+     * {@code debug-agent.allow-mutating-tools=true} / {@code DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true}.
+     */
+    boolean mutating() default false;
 }

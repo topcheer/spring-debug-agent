@@ -1,0 +1,180 @@
+package com.debugagent.autoconfigure;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.MutablePropertySources;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Function;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class DebugAgentPropertiesTest {
+
+    private Function<String, String> savedEnv;
+
+    @BeforeEach
+    void saveEnvReader() {
+        savedEnv = DebugAgentProperties.envReader;
+    }
+
+    @AfterEach
+    void restoreEnvReader() {
+        DebugAgentProperties.envReader = savedEnv;
+    }
+
+    private static void env(Map<String, String> values) {
+        DebugAgentProperties.envReader = values::get;
+    }
+
+    /** Binds flat property keys (e.g. debug-agent.max-sessions) the way Spring Boot would. */
+    private static DebugAgentProperties bind(Map<String, String> properties) {
+        MutablePropertySources sources = new MutablePropertySources();
+        sources.addFirst(new MapPropertySource("test", new HashMap<String, Object>(properties)));
+        return new Binder(ConfigurationPropertySources.from(sources))
+                .bind("debug-agent", DebugAgentProperties.class)
+                .get();
+    }
+
+    @Test
+    void defaultsWhenNothingConfigured() {
+        env(Map.of());
+        DebugAgentProperties props = new DebugAgentProperties();
+        assertTrue(props.isEnabled());
+        assertEquals("", props.getApiKey());
+        assertEquals("*", props.getCorsOrigin());
+        assertEquals(200, props.getMaxSessions());
+        assertEquals(3600, props.getSessionTtlSeconds());
+        assertEquals(100, props.getMaxHistoryMessages());
+        assertEquals(1048576, props.getMaxBodyBytes());
+        assertEquals(60, props.getRateLimitPerMinute());
+    }
+
+    @Test
+    void environmentVariablesFillUnsetProperties() {
+        Map<String, String> envVars = new HashMap<>();
+        envVars.put("DEBUG_AGENT_API_KEY", "env-key");
+        envVars.put("DEBUG_AGENT_CORS_ORIGIN", "https://env.example.com");
+        envVars.put("DEBUG_AGENT_MAX_SESSIONS", "150");
+        envVars.put("DEBUG_AGENT_SESSION_TTL_SECONDS", "30");
+        envVars.put("DEBUG_AGENT_MAX_HISTORY", "12");
+        envVars.put("DEBUG_AGENT_MAX_BODY_BYTES", "2048");
+        envVars.put("DEBUG_AGENT_RATE_LIMIT", "5");
+        envVars.put("DEBUG_AGENT_ENABLED", "false");
+        env(envVars);
+
+        DebugAgentProperties props = new DebugAgentProperties();
+        assertFalse(props.isEnabled());
+        assertEquals("env-key", props.getApiKey());
+        assertEquals("https://env.example.com", props.getCorsOrigin());
+        assertEquals(150, props.getMaxSessions());
+        assertEquals(30, props.getSessionTtlSeconds());
+        assertEquals(12, props.getMaxHistoryMessages());
+        assertEquals(2048, props.getMaxBodyBytes());
+        assertEquals(5, props.getRateLimitPerMinute());
+    }
+
+    @Test
+    void explicitPropertiesBeatEnvironment() {
+        env(Map.of(
+                "DEBUG_AGENT_API_KEY", "env-key",
+                "DEBUG_AGENT_MAX_SESSIONS", "150",
+                "DEBUG_AGENT_RATE_LIMIT", "5"));
+
+        DebugAgentProperties props = bind(Map.of(
+                "debug-agent.api-key", "prop-key",
+                "debug-agent.max-sessions", "7",
+                "debug-agent.rate-limit-per-minute", "0"));
+
+        assertEquals("prop-key", props.getApiKey());
+        assertEquals(7, props.getMaxSessions());
+        assertEquals(0, props.getRateLimitPerMinute());
+    }
+
+    @Test
+    void invalidOrNegativeEnvironmentValuesFallBackToDefaults() {
+        env(Map.of(
+                "DEBUG_AGENT_MAX_SESSIONS", "not-a-number",
+                "DEBUG_AGENT_RATE_LIMIT", "-3",
+                "DEBUG_AGENT_CORS_ORIGIN", "   "));
+        DebugAgentProperties props = new DebugAgentProperties();
+        assertEquals(200, props.getMaxSessions());
+        assertEquals(60, props.getRateLimitPerMinute());
+        assertEquals("*", props.getCorsOrigin());
+    }
+
+    @Test
+    void emptyApiKeyPropertyMeansNoAuthEvenIfEnvIsSet() {
+        env(Map.of("DEBUG_AGENT_API_KEY", "env-key"));
+        DebugAgentProperties props = bind(Map.of("debug-agent.api-key", ""));
+        assertEquals("", props.getApiKey());
+    }
+
+    /** The auto-configuration is gated by @ConditionalOnProperty(debug-agent.enabled); prove the env fallback resolves. */
+    @Test
+    void enabledIsReadableFromEnvironmentVariableBySpring() {
+        SystemEnvironmentPropertySource source = new SystemEnvironmentPropertySource(
+                StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, Map.of("DEBUG_AGENT_ENABLED", "false"));
+        assertEquals("false", source.getProperty("debug-agent.enabled"));
+
+        MutablePropertySources sources = new MutablePropertySources();
+        sources.addFirst(source);
+        DebugAgentProperties props = new Binder(ConfigurationPropertySources.from(sources))
+                .bind("debug-agent", DebugAgentProperties.class).get();
+        assertFalse(props.isEnabled());
+    }
+
+    @Test
+    void zeroIsAnExplicitValueNotADefault() {
+        env(Map.of("DEBUG_AGENT_MAX_SESSIONS", "150"));
+        DebugAgentProperties props = bind(Map.of(
+                "debug-agent.max-sessions", "0",
+                "debug-agent.session-ttl-seconds", "0",
+                "debug-agent.max-history-messages", "0",
+                "debug-agent.max-body-bytes", "0",
+                "debug-agent.rate-limit-per-minute", "0"));
+        assertEquals(0, props.getMaxSessions());
+        assertEquals(0, props.getSessionTtlSeconds());
+        assertEquals(0, props.getMaxHistoryMessages());
+        assertEquals(0, props.getMaxBodyBytes());
+        assertEquals(0, props.getRateLimitPerMinute());
+    }
+
+    @Test
+    void toStringNeverLeaksSecrets() {
+        DebugAgentProperties props = new DebugAgentProperties();
+        props.setApiKey("agent-secret");
+        props.getLlm().setApiKey("llm-secret");
+        String text = props.toString();
+        assertFalse(text.contains("agent-secret"));
+        assertFalse(text.contains("llm-secret"));
+    }
+
+    @Test
+    void guardBuiltFromPropertiesUsesResolvedValues() throws Exception {
+        env(Map.of("DEBUG_AGENT_API_KEY", "env-key", "DEBUG_AGENT_RATE_LIMIT", "3", "DEBUG_AGENT_MAX_BODY_BYTES", "99"));
+        AgentRequestGuard guard = AgentRequestGuard.from(new DebugAgentProperties());
+
+        assertTrue(guard.authEnabled());
+        assertEquals(0, guard.corsHeaders().size()); // auth + wildcard origin -> same-origin only
+
+        assertTrue(guard.tryAcquire("1.2.3.4"));
+        assertTrue(guard.tryAcquire("1.2.3.4"));
+        assertTrue(guard.tryAcquire("1.2.3.4"));
+        assertFalse(guard.tryAcquire("1.2.3.4")); // 4th request in the window
+
+        assertEquals("{}", guard.readBody(new java.io.ByteArrayInputStream("{}".getBytes()), 2));
+        assertThrows(AgentRequestGuard.BodyTooLargeException.class,
+                () -> guard.readBody(new java.io.ByteArrayInputStream(new byte[0]), 100));
+    }
+}

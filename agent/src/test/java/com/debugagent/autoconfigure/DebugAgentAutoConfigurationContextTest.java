@@ -1,0 +1,136 @@
+package com.debugagent.autoconfigure;
+
+import com.debugagent.tool.ToolExecutor;
+import com.debugagent.tool.ToolRegistry;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The real embedded path: a Spring context boots {@link DebugAgentAutoConfiguration}, binds
+ * {@code debug-agent.*} (property and env forms) and the registry the LLM request is built from
+ * reflects the read-only gate. No LLM call is made.
+ */
+class DebugAgentAutoConfigurationContextTest {
+
+    private Function<String, String> savedEnv;
+
+    @BeforeEach
+    void isolate() {
+        savedEnv = DebugAgentProperties.envReader;
+        DebugAgentProperties.envReader = key -> null;
+        ToolRegistry.setAllowMutatingTools(false);
+        ToolRegistry.resetEndpointAllowedHosts();
+    }
+
+    @AfterEach
+    void restore() {
+        DebugAgentProperties.envReader = savedEnv;
+        ToolRegistry.setAllowMutatingTools(false);
+        ToolRegistry.resetEndpointAllowedHosts();
+    }
+
+    private static ApplicationContextRunner runner(String... properties) {
+        return new ApplicationContextRunner()
+                .withPropertyValues(properties)
+                .withUserConfiguration(DebugAgentAutoConfiguration.class);
+    }
+
+    /** Adds the variable where Spring Boot puts the real one: below application properties. */
+    private static ApplicationContextRunner withEnvironmentVariable(String name, String value) {
+        return new ApplicationContextRunner().withInitializer(context -> {
+            SystemEnvironmentPropertySource source = new SystemEnvironmentPropertySource(
+                    StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, Map.of(name, value));
+            context.getEnvironment().getPropertySources().addLast(source);
+        }).withUserConfiguration(DebugAgentAutoConfiguration.class);
+    }
+
+    private static Set<String> names(ToolRegistry registry) {
+        return registry.getAllToolDefinitions().stream()
+                .map(def -> def.getFunction().getName())
+                .collect(Collectors.toSet());
+    }
+
+    @Test
+    void realContextOffersOnlyReadOnlyToolsByDefault() {
+        runner("debug-agent.llm.api-key=llm-test-key").run(context -> {
+            assertNull(context.getStartupFailure());
+
+            ToolRegistry registry = context.getBean(ToolRegistry.class);
+            assertFalse(ToolRegistry.isAllowMutatingTools());
+
+            Set<String> offered = names(registry);
+            for (String gated : new String[]{"add_watch_point", "remove_watch_point", "trigger_gc",
+                    "dump_heap", "evict_cache", "invoke_bean_method", "invoke_mbean_operation", "invalidate_session"}) {
+                assertFalse(offered.contains(gated), gated + " offered to the LLM by default: " + offered);
+            }
+            for (String readOnly : new String[]{"test_endpoint", "get_gc_stats", "list_watch_points",
+                    "get_cache_stats", "get_http_endpoints"}) {
+                assertTrue(offered.contains(readOnly), "read-only tool missing: " + offered);
+            }
+            // 3 watch points + GC + heap dump + cache eviction + bean invoke + MBean invoke + session invalidate
+            // (test_cassandra_query needs the Cassandra driver, which is not on this classpath).
+            assertEquals(9, registry.toolCount() - registry.visibleToolCount(),
+                    "exactly the nine mutating tools of this classpath are hidden");
+
+            // Asked for by name anyway: refused, and the refusal names the tool.
+            String refusal = context.getBean(ToolExecutor.class)
+                    .execute("add_watch_point", "{\"className\":\"java.lang.String\",\"methodName\":\"length\"}");
+            assertTrue(refusal.contains("add_watch_point is disabled"), refusal);
+            assertEquals(Set.of(), ToolRegistry.getEndpointAllowedHosts());
+        });
+    }
+
+    @Test
+    void propertyOptInReachesTheRegistryThroughSpringBinding() {
+        runner("debug-agent.allow-mutating-tools=true",
+                "debug-agent.endpoint-allowed-hosts=a.example.com, b.example.com").run(context -> {
+            assertNull(context.getStartupFailure());
+
+            assertTrue(ToolRegistry.isAllowMutatingTools());
+            Set<String> offered = names(context.getBean(ToolRegistry.class));
+            assertTrue(offered.contains("add_watch_point"), offered.toString());
+            assertTrue(offered.contains("trigger_gc"), offered.toString());
+            assertEquals(Set.of("a.example.com", "b.example.com"), ToolRegistry.getEndpointAllowedHosts());
+        });
+    }
+
+    @Test
+    void environmentVariableOptInReachesTheRegistry() {
+        withEnvironmentVariable("DEBUG_AGENT_ALLOW_MUTATING_TOOLS", "true").run(context -> {
+            assertNull(context.getStartupFailure());
+            assertTrue(ToolRegistry.isAllowMutatingTools(),
+                    "DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true must open the gate in a real context");
+            assertTrue(names(context.getBean(ToolRegistry.class)).contains("add_watch_point"));
+        });
+    }
+
+    @Test
+    void explicitPropertyBeatsTheEnvironmentVariable() {
+        withEnvironmentVariable("DEBUG_AGENT_ALLOW_MUTATING_TOOLS", "true").run(context -> {
+            assertNull(context.getStartupFailure());
+            assertTrue(ToolRegistry.isAllowMutatingTools());
+        });
+
+        withEnvironmentVariable("DEBUG_AGENT_ALLOW_MUTATING_TOOLS", "true")
+                .withPropertyValues("debug-agent.allow-mutating-tools=false")
+                .run(context -> {
+                    assertNull(context.getStartupFailure());
+                    assertFalse(ToolRegistry.isAllowMutatingTools(),
+                            "debug-agent.allow-mutating-tools=false must win over the env var");
+                });
+    }
+}

@@ -77,6 +77,12 @@ public class JavaAgentBootstrap {
             agentJarUrl = JavaAgentBootstrap.class.getProtectionDomain()
                     .getCodeSource().getLocation();
 
+            if (!config.isEnabled()) {
+                // DEBUG_AGENT_ENABLED=false / -Ddebug-agent.enabled=false: the agent is fully off.
+                System.err.println("[spring-debug-agent] Disabled by configuration (debug-agent.enabled=false). Nothing will be started.");
+                return;
+            }
+
             // Install ByteBuddy transformer to capture Spring context
             installSpringContextInterceptor();
 

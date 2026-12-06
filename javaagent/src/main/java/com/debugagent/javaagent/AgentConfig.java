@@ -8,10 +8,26 @@ package com.debugagent.javaagent;
  * 2. System properties: -Ddebug-agent.llm.api-key=sk-xxx
  * 3. Environment variables: LLM_API_KEY=sk-xxx
  *
+ * Production hardening (agent auth key, CORS origin, session/body/rate limits) follows
+ * the same chain, e.g. agent arg {@code agent-api-key=...}, -Ddebug-agent.api-key=... or
+ * DEBUG_AGENT_API_KEY=... . Note the distinction: {@code api-key} is the LLM provider key,
+ * {@code agent-api-key} / {@code debug-agent.api-key} protects the agent's own HTTP endpoints.
+ * The read-only-by-default gate follows it too: {@code allow-mutating-tools=true} (agent arg),
+ * -Ddebug-agent.allow-mutating-tools=true or DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true, and
+ * {@code endpoint-allowed-hosts=a;b} / -Ddebug-agent.endpoint-allowed-hosts=a,b / DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS=a,b.
+ *
  * This class has NO Spring references — safe to load in System ClassLoader.
  */
 public class AgentConfig {
 
+    // Defaults mirrored from DebugAgentProperties (agent module) - no compile dependency on purpose.
+    static final int DEFAULT_MAX_SESSIONS = 200;
+    static final int DEFAULT_SESSION_TTL_SECONDS = 3600;
+    static final int DEFAULT_MAX_HISTORY = 100;
+    static final int DEFAULT_MAX_BODY_BYTES = 1 << 20;
+    static final int DEFAULT_RATE_LIMIT_PER_MINUTE = 60;
+
+    private boolean enabled = true;
     private int port = 9900;
     private String baseUrl = "https://api.openai.com/v1";
     private String apiKey = "";
@@ -21,6 +37,21 @@ public class AgentConfig {
     private int maxToolRounds = 25;
     private int timeoutSeconds = 120;
     private int contextWindowTokens = 100000;
+
+    // ---- Production hardening (mirrors the embedded mode's debug-agent.* properties) ----
+    private String agentApiKey = "";
+    private String corsOrigin = "*";
+    private int maxSessions = DEFAULT_MAX_SESSIONS;
+    private int sessionTtlSeconds = DEFAULT_SESSION_TTL_SECONDS;
+    private int maxHistory = DEFAULT_MAX_HISTORY;
+    private int maxBodyBytes = DEFAULT_MAX_BODY_BYTES;
+    private int rateLimitPerMinute = DEFAULT_RATE_LIMIT_PER_MINUTE;
+
+    // ---- Read-only-by-default gate (mirrors debug-agent.allow-mutating-tools / endpoint-allowed-hosts) ----
+    /** null = not set by agent args or -D; the env var is consulted last. */
+    private Boolean allowMutatingTools;
+    /** null = not set by agent args or -D; the env var is consulted last. */
+    private String endpointAllowedHosts;
 
     /**
      * Parse agent args string (key=value pairs separated by commas).
@@ -52,6 +83,7 @@ public class AgentConfig {
 
     private void applyArg(String key, String value) {
         switch (key) {
+            case "enabled" -> enabled = parseBool(value, enabled);
             case "port" -> port = parseInt(value, port);
             case "base-url", "baseurl", "base_url" -> baseUrl = value;
             case "api-key", "apikey", "api_key" -> apiKey = value;
@@ -61,6 +93,16 @@ public class AgentConfig {
             case "max-tool-rounds", "maxtoolrounds" -> maxToolRounds = parseInt(value, maxToolRounds);
             case "timeout-seconds", "timeout" -> timeoutSeconds = parseInt(value, timeoutSeconds);
             case "context-window-tokens", "contextwindow" -> contextWindowTokens = parseInt(value, contextWindowTokens);
+            // Hardening: "api-key" above stays the LLM key; the agent's own endpoints use "agent-api-key".
+            case "agent-api-key", "agentkey", "debug-api-key", "auth-key" -> agentApiKey = value;
+            case "cors-origin", "corsorigin" -> corsOrigin = value;
+            case "max-sessions", "maxsessions" -> maxSessions = parseInt(value, maxSessions);
+            case "session-ttl-seconds", "sessionttl" -> sessionTtlSeconds = parseInt(value, sessionTtlSeconds);
+            case "max-history", "maxhistory" -> maxHistory = parseInt(value, maxHistory);
+            case "max-body-bytes", "maxbodybytes" -> maxBodyBytes = parseInt(value, maxBodyBytes);
+            case "rate-limit", "ratelimit", "rate-limit-per-minute" -> rateLimitPerMinute = parseInt(value, rateLimitPerMinute);
+            case "allow-mutating-tools", "allowmutatingtools" -> allowMutatingTools = parseBool(value, false);
+            case "endpoint-allowed-hosts", "endpointallowedhosts" -> endpointAllowedHosts = value;
         }
     }
 
@@ -76,6 +118,23 @@ public class AgentConfig {
         maxToolRounds = getIntProp("debug-agent.llm.max-tool-rounds", maxToolRounds);
         timeoutSeconds = getIntProp("debug-agent.llm.timeout-seconds", timeoutSeconds);
         contextWindowTokens = getIntProp("debug-agent.llm.context-window-tokens", contextWindowTokens);
+        enabled = getBoolProp("debug-agent.enabled", enabled);
+        agentApiKey = getStrProp("debug-agent.api-key", agentApiKey);
+        corsOrigin = getStrProp("debug-agent.cors-origin", corsOrigin);
+        maxSessions = getIntProp("debug-agent.max-sessions", maxSessions);
+        sessionTtlSeconds = getIntProp("debug-agent.session-ttl-seconds", sessionTtlSeconds);
+        maxHistory = getIntProp("debug-agent.max-history", maxHistory);
+        maxBodyBytes = getIntProp("debug-agent.max-body-bytes", maxBodyBytes);
+        rateLimitPerMinute = getIntProp("debug-agent.rate-limit-per-minute", rateLimitPerMinute);
+        // Agent args win: -D only fills what the args did not set. An unparsable value keeps the
+        // safe default (off).
+        if (allowMutatingTools == null) {
+            String flag = System.getProperty("debug-agent.allow-mutating-tools");
+            allowMutatingTools = flag != null && !flag.isBlank() ? parseBool(flag, false) : null;
+        }
+        if (endpointAllowedHosts == null) {
+            endpointAllowedHosts = getStrProp("debug-agent.endpoint-allowed-hosts", null);
+        }
     }
 
     private void loadFromEnv() {
@@ -90,6 +149,27 @@ public class AgentConfig {
             String envModel = getEnv("LLM_MODEL", "");
             if (!envModel.isEmpty()) model = envModel;
         }
+
+        // Production hardening: env vars fill in whatever is still at its default.
+        enabled = getEnvBool("DEBUG_AGENT_ENABLED", enabled, true);
+        if (agentApiKey.isEmpty()) {
+            agentApiKey = getEnv("DEBUG_AGENT_API_KEY", "");
+        }
+        if (corsOrigin.equals("*")) {
+            corsOrigin = getEnv("DEBUG_AGENT_CORS_ORIGIN", "*");
+        }
+        maxSessions = getEnvInt("DEBUG_AGENT_MAX_SESSIONS", maxSessions, DEFAULT_MAX_SESSIONS);
+        sessionTtlSeconds = getEnvInt("DEBUG_AGENT_SESSION_TTL_SECONDS", sessionTtlSeconds, DEFAULT_SESSION_TTL_SECONDS);
+        maxHistory = getEnvInt("DEBUG_AGENT_MAX_HISTORY", maxHistory, DEFAULT_MAX_HISTORY);
+        maxBodyBytes = getEnvInt("DEBUG_AGENT_MAX_BODY_BYTES", maxBodyBytes, DEFAULT_MAX_BODY_BYTES);
+        rateLimitPerMinute = getEnvInt("DEBUG_AGENT_RATE_LIMIT", rateLimitPerMinute, DEFAULT_RATE_LIMIT_PER_MINUTE);
+        // Env vars are the last resort; an unparsable value keeps the safe default (off).
+        if (allowMutatingTools == null) {
+            allowMutatingTools = getEnvBool("DEBUG_AGENT_ALLOW_MUTATING_TOOLS", false, false);
+        }
+        if (endpointAllowedHosts == null) {
+            endpointAllowedHosts = getEnv("DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS", "");
+        }
     }
 
     // ==================== Getters ====================
@@ -103,6 +183,31 @@ public class AgentConfig {
     public int getMaxToolRounds() { return maxToolRounds; }
     public int getTimeoutSeconds() { return timeoutSeconds; }
     public int getContextWindowTokens() { return contextWindowTokens; }
+
+    // ---- Production hardening ----
+
+    public boolean isEnabled() { return enabled; }
+
+    /** Key required on the agent's own HTTP endpoints; empty = no auth. Never log it. */
+    public String getAgentApiKey() { return agentApiKey; }
+    public String getCorsOrigin() { return corsOrigin; }
+    public int getMaxSessions() { return maxSessions; }
+    public int getSessionTtlSeconds() { return sessionTtlSeconds; }
+    public int getMaxHistory() { return maxHistory; }
+    public int getMaxBodyBytes() { return maxBodyBytes; }
+    public int getRateLimitPerMinute() { return rateLimitPerMinute; }
+
+    // ---- Read-only-by-default gate ----
+
+    /** Off by default: mutating tools are hidden from the LLM and refused with a {@code disabled} error. */
+    public boolean isAllowMutatingTools() { return Boolean.TRUE.equals(allowMutatingTools); }
+
+    /**
+     * Extra hostnames {@code compare_endpoints} may call besides loopback, separated by commas
+     * (or semicolons) as configured; "" = loopback only. Agent args are comma-tokenised, so use
+     * {@code endpoint-allowed-hosts=a;b} there (or the -D / env form for a comma list).
+     */
+    public String getEndpointAllowedHosts() { return endpointAllowedHosts == null ? "" : endpointAllowedHosts; }
 
     public boolean isLlmConfigured() {
         return apiKey != null && !apiKey.isBlank() && !apiKey.equals("your-api-key-here");
@@ -125,6 +230,11 @@ public class AgentConfig {
         return val != null && !val.isBlank() ? parseDouble(val, def) : def;
     }
 
+    private static boolean getBoolProp(String key, boolean def) {
+        String val = System.getProperty(key);
+        return val != null && !val.isBlank() ? parseBool(val, def) : def;
+    }
+
     private static String getEnv(String key, String def) {
         String val = System.getenv(key);
         return val != null && !val.isBlank() ? val : def;
@@ -136,5 +246,34 @@ public class AgentConfig {
 
     private static double parseDouble(String s, double def) {
         try { return Double.parseDouble(s); } catch (Exception e) { return def; }
+    }
+
+    /** Mirrors the reference config: an unparsable or negative value keeps the default. */
+    private static int getEnvInt(String key, int current, int def) {
+        String val = System.getenv(key);
+        if (val == null || val.isBlank() || current != def) {
+            return current;
+        }
+        try {
+            int parsed = Integer.parseInt(val.trim());
+            return parsed < 0 ? def : parsed;
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    private static boolean getEnvBool(String key, boolean current, boolean def) {
+        String val = System.getenv(key);
+        if (val == null || val.isBlank() || current != def) {
+            return current;
+        }
+        return parseBool(val, def);
+    }
+
+    private static boolean parseBool(String s, boolean def) {
+        String v = s.trim();
+        if (v.equalsIgnoreCase("true") || v.equals("1") || v.equalsIgnoreCase("t")) return true;
+        if (v.equalsIgnoreCase("false") || v.equals("0") || v.equalsIgnoreCase("f")) return false;
+        return def;
     }
 }

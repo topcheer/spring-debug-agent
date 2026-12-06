@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.ToolRegistry;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.slf4j.Logger;
@@ -25,10 +26,35 @@ import java.util.*;
  * Can actively invoke the application's own REST endpoints from inside
  * the JVM (loopback HTTP) and batch-test all endpoints.
  * Conditional on Spring MVC being on the classpath.
+ *
+ * <p>Read-only by default (same semantics as the Go reference): while mutating tools are off,
+ * every probing tool refuses an HTTP method other than {@code GET}/{@code HEAD}/{@code OPTIONS}
+ * with a {@code disabled} error, and {@code compare_endpoints} only sends to loopback hosts or
+ * hosts listed in {@code DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS} - its base URLs come from the
+ * caller, so without that check the tool would be a server-side request forgery primitive.
  */
 public class EndpointTestInspector implements ApplicationContextAware {
 
     private static final Logger log = LoggerFactory.getLogger(EndpointTestInspector.class);
+
+    /** Error for a path that is not an absolute path on the application's own localhost port. */
+    static final String PATH_REJECTED = "invalid path: must start with / (the target is always the application's own localhost port)";
+
+    /**
+     * Refusal text when the method is not read-only while mutating tools are off
+     * (empty = GET); null when the method may be sent.
+     */
+    static String unsafeMethodRefusal(String method, String path) {
+        if (ToolRegistry.isSafeHttpMethod(method) || ToolRegistry.isAllowMutatingTools()) {
+            return null;
+        }
+        return method.trim().toUpperCase(Locale.ROOT) + " " + path + " is " + ToolRegistry.MUTATING_DISABLED;
+    }
+
+    /** Error when {@code path} is not an absolute path, else null. */
+    static String pathError(String path) {
+        return path != null && path.startsWith("/") ? null : PATH_REJECTED;
+    }
 
     private ApplicationContext ctx;
 
@@ -46,6 +72,20 @@ public class EndpointTestInspector implements ApplicationContextAware {
             @ToolParam(description = "Server port (default 8080)") Integer port
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
+        String pathError = pathError(path);
+        if (pathError != null) {
+            result.put("error", pathError);
+            return result;
+        }
+        String httpMethod = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
+        String refusal = unsafeMethodRefusal(httpMethod, path);
+        if (refusal != null) {
+            result.put("error", refusal);
+            return result;
+        }
+        if (httpMethod.isEmpty()) {
+            httpMethod = "GET";
+        }
 
         int targetPort = port != null ? port : 8080;
         String url = String.format("http://localhost:%d%s", targetPort, path);
@@ -59,7 +99,6 @@ public class EndpointTestInspector implements ApplicationContextAware {
                     .uri(URI.create(url))
                     .timeout(Duration.ofSeconds(30));
 
-            String httpMethod = method.toUpperCase();
             if (body != null && !body.isBlank()) {
                 String ct = contentType != null ? contentType : "application/json";
                 reqBuilder.header("Content-Type", ct);
@@ -155,8 +194,25 @@ public class EndpointTestInspector implements ApplicationContextAware {
                     if (testedPaths.contains(pattern)) continue;
                     testedPaths.add(pattern);
 
-                    // Call the endpoint
+                    // Only GET is ever issued here. The read-only gate is still applied per entry
+                    // so a refused entry is reported on its own (passed=false) and the rest continue.
                     String url = String.format("http://localhost:%d%s", targetPort, pattern);
+                    String entryError = pathError(pattern);
+                    if (entryError == null) {
+                        entryError = unsafeMethodRefusal("GET", pattern);
+                    }
+                    if (entryError != null) {
+                        Map<String, Object> refused = new LinkedHashMap<>();
+                        refused.put("path", pattern);
+                        refused.put("method", "GET");
+                        refused.put("url", url);
+                        refused.put("error", entryError);
+                        refused.put("passed", false);
+                        results.add(refused);
+                        continue;
+                    }
+
+                    // Call the endpoint
                     Map<String, Object> testResult = new LinkedHashMap<>();
                     testResult.put("path", pattern);
                     testResult.put("method", "GET");
@@ -216,6 +272,21 @@ public class EndpointTestInspector implements ApplicationContextAware {
             @ToolParam(description = "Server port (default 8080)") Integer port
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
+        String pathError = pathError(path);
+        if (pathError != null) {
+            result.put("error", pathError);
+            return result;
+        }
+        String httpMethod = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
+        String refusal = unsafeMethodRefusal(httpMethod, path);
+        if (refusal != null) {
+            result.put("error", refusal);
+            return result;
+        }
+        if (httpMethod.isEmpty()) {
+            httpMethod = "GET";
+        }
+
         int targetPort = port != null ? port : 8080;
         String url = String.format("http://localhost:%d%s", targetPort, path);
 
@@ -229,7 +300,6 @@ public class EndpointTestInspector implements ApplicationContextAware {
                     .timeout(Duration.ofSeconds(30))
                     .header(authHeader, authValue);
 
-            String httpMethod = method.toUpperCase();
             if (body != null && !body.isBlank()) {
                 reqBuilder.method(httpMethod, HttpRequest.BodyPublishers.ofString(body));
             } else {
@@ -345,16 +415,44 @@ public class EndpointTestInspector implements ApplicationContextAware {
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
+        // The base URLs come from the caller: never send to anything but loopback or an
+        // explicitly allowed host (cloud metadata / internal network would otherwise be reachable).
+        String pathError = pathError(path);
+        if (pathError != null) {
+            result.put("error", pathError);
+            return result;
+        }
+        if (!ToolRegistry.isEndpointTargetAllowed(baseUrlA)) {
+            result.put("error", ToolRegistry.ENDPOINT_TARGET_REJECTED);
+            return result;
+        }
+        if (!ToolRegistry.isEndpointTargetAllowed(baseUrlB)) {
+            result.put("error", ToolRegistry.ENDPOINT_TARGET_REJECTED);
+            return result;
+        }
+        String httpMethod = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
+        String refusal = unsafeMethodRefusal(httpMethod, path);
+        if (refusal != null) {
+            result.put("error", refusal);
+            return result;
+        }
+        if (httpMethod.isEmpty()) {
+            httpMethod = "GET";
+        }
+
         try {
+            // Redirects are never followed: a loopback host must not be able to bounce the
+            // request to another host (java.net.http's default, made explicit here).
             HttpClient client = HttpClient.newBuilder()
                     .connectTimeout(Duration.ofSeconds(5))
+                    .followRedirects(HttpClient.Redirect.NEVER)
                     .build();
 
             // Call instance A
             HttpRequest reqA = HttpRequest.newBuilder()
                     .uri(URI.create(baseUrlA + path))
                     .timeout(Duration.ofSeconds(15))
-                    .method(method.toUpperCase(), HttpRequest.BodyPublishers.noBody())
+                    .method(httpMethod, HttpRequest.BodyPublishers.noBody())
                     .build();
             long startA = System.currentTimeMillis();
             HttpResponse<String> respA = client.send(reqA, HttpResponse.BodyHandlers.ofString());
@@ -364,7 +462,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
             HttpRequest reqB = HttpRequest.newBuilder()
                     .uri(URI.create(baseUrlB + path))
                     .timeout(Duration.ofSeconds(15))
-                    .method(method.toUpperCase(), HttpRequest.BodyPublishers.noBody())
+                    .method(httpMethod, HttpRequest.BodyPublishers.noBody())
                     .build();
             long startB = System.currentTimeMillis();
             HttpResponse<String> respB = client.send(reqB, HttpResponse.BodyHandlers.ofString());

@@ -14,7 +14,7 @@ import java.util.*;
  */
 public class SystemControlInspector {
 
-    @DebugTool(description = "Trigger a garbage collection and show before/after memory comparison. Useful for detecting memory leaks or analyzing object retention.")
+    @DebugTool(mutating = true, description = "Trigger a garbage collection and show before/after memory comparison. Useful for detecting memory leaks or analyzing object retention.")
     public Map<String, Object> triggerGc(
             @ToolParam(description = "Wait for GC completion (milliseconds, default 1000)", required = false) Integer waitMs
     ) {
@@ -105,7 +105,7 @@ public class SystemControlInspector {
         return result;
     }
 
-    @DebugTool(description = "Trigger a heap dump (hprof format) to a temporary file. "
+    @DebugTool(mutating = true, description = "Trigger a heap dump (hprof format) to a temporary file. "
             + "Returns the file path. The dump can be analyzed with MAT, VisualVM, or jhat. "
             + "Warning: may be large and cause a brief JVM pause.")
     public Map<String, Object> dumpHeap(

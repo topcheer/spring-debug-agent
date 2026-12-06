@@ -92,7 +92,7 @@ public class WebInspector implements ApplicationContextAware {
 
     // ==================== Invoke Bean Method ====================
 
-    @DebugTool(description = "Invoke a method on a Spring bean by name. Useful for testing business logic at runtime. Parameters are passed as a JSON array string matching method signature.")
+    @DebugTool(mutating = true, description = "Invoke a method on a Spring bean by name. Useful for testing business logic at runtime. Parameters are passed as a JSON array string matching method signature.")
     public Map<String, Object> invokeBeanMethod(
             @ToolParam(description = "Spring bean name (use get_all_beans to find)") String beanName,
             @ToolParam(description = "Method name to invoke") String methodName,

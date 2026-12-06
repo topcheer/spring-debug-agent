@@ -1,0 +1,80 @@
+package com.debugagent.javaagent;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AgentConfigTest {
+
+    @AfterEach
+    void clearSystemProperties() {
+        for (String key : new String[]{
+                "debug-agent.enabled", "debug-agent.api-key", "debug-agent.cors-origin",
+                "debug-agent.max-sessions", "debug-agent.session-ttl-seconds", "debug-agent.max-history",
+                "debug-agent.max-body-bytes", "debug-agent.rate-limit-per-minute"}) {
+            System.clearProperty(key);
+        }
+    }
+
+    @Test
+    void hardeningDefaultsMatchTheEmbeddedMode() {
+        AgentConfig config = AgentConfig.parse("");
+        assertTrue(config.isEnabled());
+        assertEquals("", config.getAgentApiKey());
+        assertEquals("*", config.getCorsOrigin());
+        assertEquals(200, config.getMaxSessions());
+        assertEquals(3600, config.getSessionTtlSeconds());
+        assertEquals(100, config.getMaxHistory());
+        assertEquals(1048576, config.getMaxBodyBytes());
+        assertEquals(60, config.getRateLimitPerMinute());
+    }
+
+    @Test
+    void agentArgsConfigureHardeningWithoutConfusingTheLlmKey() {
+        AgentConfig config = AgentConfig.parse(
+                "api-key=llm-key,agent-api-key=auth-key,cors-origin=https://ops.example.com,"
+                        + "max-sessions=5,session-ttl-seconds=30,max-history=12,max-body-bytes=2048,rate-limit=3");
+        assertEquals("llm-key", config.getApiKey());            // LLM provider key
+        assertEquals("auth-key", config.getAgentApiKey());      // protects the agent's own endpoints
+        assertEquals("https://ops.example.com", config.getCorsOrigin());
+        assertEquals(5, config.getMaxSessions());
+        assertEquals(30, config.getSessionTtlSeconds());
+        assertEquals(12, config.getMaxHistory());
+        assertEquals(2048, config.getMaxBodyBytes());
+        assertEquals(3, config.getRateLimitPerMinute());
+    }
+
+    @Test
+    void systemPropertiesConfigureHardening() {
+        System.setProperty("debug-agent.api-key", "prop-key");
+        System.setProperty("debug-agent.cors-origin", "https://props.example.com");
+        System.setProperty("debug-agent.max-sessions", "9");
+        System.setProperty("debug-agent.session-ttl-seconds", "0");
+        System.setProperty("debug-agent.max-history", "0");
+        System.setProperty("debug-agent.max-body-bytes", "4096");
+        System.setProperty("debug-agent.rate-limit-per-minute", "2");
+        System.setProperty("debug-agent.enabled", "false");
+
+        AgentConfig config = AgentConfig.parse("");
+        assertFalse(config.isEnabled());
+        assertEquals("prop-key", config.getAgentApiKey());
+        assertEquals("https://props.example.com", config.getCorsOrigin());
+        assertEquals(9, config.getMaxSessions());
+        assertEquals(0, config.getSessionTtlSeconds());
+        assertEquals(0, config.getMaxHistory());
+        assertEquals(4096, config.getMaxBodyBytes());
+        assertEquals(2, config.getRateLimitPerMinute());
+    }
+
+    @Test
+    void unparsableAgentArgsKeepDefaults() {
+        AgentConfig config = AgentConfig.parse("max-sessions=lots,rate-limit=-4,enabled=maybe");
+        assertEquals(200, config.getMaxSessions());
+        // A negative limit disables rate limiting (same as 0); an unparsable bool keeps the default.
+        assertEquals(-4, config.getRateLimitPerMinute());
+        assertTrue(config.isEnabled());
+    }
+}

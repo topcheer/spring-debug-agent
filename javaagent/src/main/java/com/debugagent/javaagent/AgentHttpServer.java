@@ -1,5 +1,6 @@
 package com.debugagent.javaagent;
 
+import com.debugagent.autoconfigure.AgentRequestGuard;
 import com.debugagent.engine.ChatCallback;
 import com.debugagent.engine.DebugAgentEngine;
 import com.debugagent.web.ChatPageHtml;
@@ -11,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -40,6 +42,8 @@ public class AgentHttpServer {
 
     private final DebugAgentEngine engine;
     private final AgentConfig config;
+    /** Same guard as the embedded mode: auth + CORS + body limit + rate limit. */
+    private final AgentRequestGuard guard;
     private final int toolCount;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final com.sun.net.httpserver.HttpServer server;
@@ -49,6 +53,8 @@ public class AgentHttpServer {
         this.engine = engine;
         this.config = config;
         this.toolCount = toolCount;
+        this.guard = new AgentRequestGuard(config.getAgentApiKey(), config.getCorsOrigin(),
+                config.getMaxBodyBytes(), config.getRateLimitPerMinute());
         this.server = com.sun.net.httpserver.HttpServer.create(
                 new InetSocketAddress(config.getPort()), 0);
 
@@ -58,11 +64,8 @@ public class AgentHttpServer {
             return t;
         });
 
-        // Routes
-        server.createContext("/", this::handleRoot);
-        server.createContext("/api/chat", this::handleChat);
-        server.createContext("/api/clear", this::handleClear);
-        server.createContext("/api/health", this::handleHealth);
+        // Single root context: every request passes the guard, then is routed.
+        server.createContext("/", this::handle);
 
         server.setExecutor(executor);
     }
@@ -80,7 +83,104 @@ public class AgentHttpServer {
         }
     }
 
+    /** Port the server is bound to (useful when configured with port 0 in tests). */
+    public int getBoundPort() {
+        return server.getAddress().getPort();
+    }
+
     // ==================== Handlers ====================
+
+    /**
+     * Entry point for every request. CORS headers are applied first, OPTIONS preflights
+     * are answered 204 without credentials, and everything else must pass the API-key
+     * check (401) before being routed.
+     */
+    private void handle(com.sun.net.httpserver.HttpExchange exchange) throws IOException {
+        guard.corsHeaders().forEach(exchange.getResponseHeaders()::set);
+
+        AgentRequestGuard.Decision decision = guard.check(new ExchangeRequest(exchange));
+        if (!decision.allowed()) {
+            if (decision.body() == null) {
+                exchange.sendResponseHeaders(decision.status(), -1);
+                exchange.close();
+            } else {
+                sendResponse(exchange, decision.status(), decision.body());
+            }
+            return;
+        }
+
+        String path = exchange.getRequestURI().getPath();
+        if (path == null || path.isEmpty() || "/".equals(path)) {
+            handleRoot(exchange);
+        } else if ("/api/chat".equals(path)) {
+            handleChat(exchange);
+        } else if ("/api/clear".equals(path)) {
+            handleClear(exchange);
+        } else if ("/api/health".equals(path)) {
+            handleHealth(exchange);
+        } else {
+            sendResponse(exchange, 404, "{\"error\":\"not found\"}");
+        }
+    }
+
+    /** Transport-neutral view of an exchange for {@link AgentRequestGuard}. */
+    private static final class ExchangeRequest implements AgentRequestGuard.Request {
+        private final com.sun.net.httpserver.HttpExchange exchange;
+
+        ExchangeRequest(com.sun.net.httpserver.HttpExchange exchange) {
+            this.exchange = exchange;
+        }
+
+        @Override
+        public String method() {
+            return exchange.getRequestMethod();
+        }
+
+        @Override
+        public String header(String name) {
+            return exchange.getRequestHeaders().getFirst(name);
+        }
+
+        @Override
+        public String queryParameter(String name) {
+            return AgentRequestGuard.queryParameter(exchange.getRequestURI().getRawQuery(), name);
+        }
+
+        @Override
+        public String remoteAddress() {
+            InetAddress address = exchange.getRemoteAddress() != null ? exchange.getRemoteAddress().getAddress() : null;
+            return address != null ? address.getHostAddress() : "";
+        }
+    }
+
+    /** Client IP for rate limiting: first X-Forwarded-For hop, else the remote address. */
+    private static String clientIp(com.sun.net.httpserver.HttpExchange exchange) {
+        return AgentRequestGuard.clientIp(
+                exchange.getRequestHeaders().getFirst("X-Forwarded-For"),
+                new ExchangeRequest(exchange).remoteAddress());
+    }
+
+    /**
+     * Reads the request body with the configured size limit. Returns null after answering
+     * 413 when it is too large.
+     */
+    private String readBoundedBody(com.sun.net.httpserver.HttpExchange exchange) throws IOException {
+        long contentLength = -1;
+        String header = exchange.getRequestHeaders().getFirst("Content-Length");
+        if (header != null && !header.isBlank()) {
+            try {
+                contentLength = Long.parseLong(header.trim());
+            } catch (NumberFormatException ignored) {
+                // unknown length - the bounded read below still applies
+            }
+        }
+        try (InputStream is = exchange.getRequestBody()) {
+            return guard.readBody(is, contentLength);
+        } catch (AgentRequestGuard.BodyTooLargeException e) {
+            sendResponse(exchange, 413, AgentRequestGuard.BODY_TOO_LARGE_BODY);
+            return null;
+        }
+    }
 
     /**
      * Serve the chat UI HTML.
@@ -117,10 +217,15 @@ public class AgentHttpServer {
             return;
         }
 
-        // Parse request body
-        String requestBody;
-        try (InputStream is = exchange.getRequestBody()) {
-            requestBody = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+        // Order: method -> rate limit -> body limit/parse -> engine (same as the embedded mode).
+        if (!guard.tryAcquire(clientIp(exchange))) {
+            sendResponse(exchange, 429, AgentRequestGuard.TOO_MANY_REQUESTS_BODY);
+            return;
+        }
+
+        String requestBody = readBoundedBody(exchange);
+        if (requestBody == null) {
+            return; // 413 already sent
         }
 
         String message;
@@ -130,7 +235,7 @@ public class AgentHttpServer {
             message = node.has("message") ? node.get("message").asText() : "";
             sessionId = node.has("sessionId") ? node.get("sessionId").asText() : "default";
         } catch (Exception e) {
-            sendResponse(exchange, 400, "Invalid JSON: " + e.getMessage());
+            sendResponse(exchange, 400, AgentRequestGuard.INVALID_JSON_BODY);
             return;
         }
 
@@ -263,16 +368,25 @@ public class AgentHttpServer {
             return;
         }
 
-        String requestBody;
-        try (InputStream is = exchange.getRequestBody()) {
-            requestBody = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+        String requestBody = readBoundedBody(exchange);
+        if (requestBody == null) {
+            return; // 413 already sent
         }
 
+        JsonNode node;
         try {
-            JsonNode node = objectMapper.readTree(requestBody);
-            String sessionId = node.has("sessionId") ? node.get("sessionId").asText() : "default";
+            node = objectMapper.readTree(requestBody);
+        } catch (Exception e) {
+            sendResponse(exchange, 400, AgentRequestGuard.INVALID_JSON_BODY);
+            return;
+        }
+
+        String sessionId = node.has("sessionId") ? node.get("sessionId").asText() : "default";
+        try {
             engine.clearSession(sessionId);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            // Clearing is best-effort; never take the request down because of it.
+            log.warn("Failed to clear session {}", sessionId, e);
         }
 
         sendResponse(exchange, 200, "{\"status\":\"cleared\"}");

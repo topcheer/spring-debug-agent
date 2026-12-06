@@ -41,7 +41,7 @@ public class WatchPointManager implements ApplicationContextAware {
 
     // ==================== Watch Point Tools ====================
 
-    @DebugTool(description = "Set a watch point (virtual breakpoint) on a method. When the method is called, its arguments, return value, and timing will be captured automatically. After setting this, ask the user to trigger the method, then use get_watch_results to see captured data.")
+    @DebugTool(mutating = true, description = "Set a watch point (virtual breakpoint) on a method. When the method is called, its arguments, return value, and timing will be captured automatically. After setting this, ask the user to trigger the method, then use get_watch_results to see captured data.")
     public Map<String, Object> addWatchPoint(
             @ToolParam(description = "Fully qualified class name, e.g. 'com.example.service.OrderService'", required = true) String className,
             @ToolParam(description = "Method name to watch, e.g. 'createOrder'", required = true) String methodName
@@ -146,7 +146,7 @@ public class WatchPointManager implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Remove a watch point. The method will no longer be monitored.")
+    @DebugTool(mutating = true, description = "Remove a watch point. The method will no longer be monitored.")
     public Map<String, Object> removeWatchPoint(
             @ToolParam(description = "Fully qualified class name", required = true) String className,
             @ToolParam(description = "Method name", required = true) String methodName
@@ -291,7 +291,7 @@ public class WatchPointManager implements ApplicationContextAware {
         return str;
     }
 
-    @DebugTool(description = "Monitor a specific field on a bean for value changes. Each time the field value changes, the old value, new value, thread, and timestamp are captured. Useful for finding unexpected mutations.")
+    @DebugTool(mutating = true, description = "Monitor a specific field on a bean for value changes. Each time the field value changes, the old value, new value, thread, and timestamp are captured. Useful for finding unexpected mutations.")
     public Map<String, Object> addFieldWatchPoint(
             @ToolParam(description = "Bean name", required = true) String beanName,
             @ToolParam(description = "Field name to monitor", required = true) String fieldName

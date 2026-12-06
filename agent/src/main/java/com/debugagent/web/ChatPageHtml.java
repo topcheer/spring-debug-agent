@@ -262,6 +262,15 @@ public class ChatPageHtml {
 const BASE_PATH = '__BASE_PATH__';
 const sessionId = 'session-' + Math.random().toString(36).substring(2, 11);
 
+// When the agent is protected by an API key, open the UI as /agent?api_key=...
+// The key is read once from the query string and sent as a Bearer header on every /api/* call.
+const AGENT_KEY = new URLSearchParams(location.search).get('api_key') || '';
+function authHeaders(extra) {
+  const h = Object.assign({}, extra || {});
+  if (AGENT_KEY) h['Authorization'] = 'Bearer ' + AGENT_KEY;
+  return h;
+}
+
 const chatMessages = document.getElementById('chat-messages');
 const chatContainer = document.getElementById('chat-container');
 const input = document.getElementById('input');
@@ -285,7 +294,7 @@ clearLink.addEventListener('click', (e) => {
   e.preventDefault();
   if (confirm('Clear conversation history?')) {
     fetch(BASE_PATH + '/api/clear', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
+      method: 'POST', headers: authHeaders({'Content-Type':'application/json'}),
       body: JSON.stringify({sessionId: sessionId})
     }).then(() => {
       chatMessages.innerHTML = '';
@@ -605,7 +614,7 @@ async function sendMessage() {
   try {
     const response = await fetch(BASE_PATH + '/api/chat', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: authHeaders({'Content-Type': 'application/json'}),
       body: JSON.stringify({message: text, sessionId: sessionId})
     });
     if (!response.ok) throw new Error('HTTP ' + response.status);

@@ -89,10 +89,73 @@ public class DebugAgentEngine {
     }
 
     /**
-     * Get or create a session.
+     * Get or create a session. A session idle beyond {@code session-ttl-seconds} starts
+     * over with fresh history; creating a new one evicts the least-recently-active
+     * session once the table exceeds {@code max-sessions} (0 = unlimited).
      */
     public ChatSession getOrCreateSession(String sessionId) {
-        return sessions.computeIfAbsent(sessionId, ChatSession::new);
+        String id = (sessionId == null || sessionId.isBlank()) ? "default" : sessionId;
+        boolean[] created = {false};
+        ChatSession session = sessions.compute(id, (key, existing) -> {
+            if (existing != null && !sessionExpired(existing)) {
+                return existing;
+            }
+            // Idle beyond the TTL (or first use): drop the stale history and start over.
+            created[0] = true;
+            return newSession(key);
+        });
+        if (created[0]) {
+            evictOverflowSessions(id);
+        }
+        return session;
+    }
+
+    /** Number of sessions currently held in memory (for tests/diagnostics). */
+    int sessionCount() {
+        return sessions.size();
+    }
+
+    boolean hasSession(String sessionId) {
+        return sessions.containsKey(sessionId);
+    }
+
+    private ChatSession newSession(String sessionId) {
+        ChatSession session = new ChatSession(sessionId);
+        session.setMaxHistory(properties.getMaxHistoryMessages());
+        return session;
+    }
+
+    private boolean sessionExpired(ChatSession session) {
+        long ttlSeconds = properties.getSessionTtlSeconds();
+        return ttlSeconds > 0
+                && System.currentTimeMillis() - session.getLastActiveAt() > ttlSeconds * 1000L;
+    }
+
+    /**
+     * Keeps the session table within {@code max-sessions} by dropping the
+     * least-recently-active session. 0 disables the cap. The session that triggered the
+     * check is never a candidate: it is by definition the most recently active one.
+     */
+    private void evictOverflowSessions(String justCreatedId) {
+        int max = properties.getMaxSessions();
+        if (max <= 0 || sessions.size() <= max) {
+            return;
+        }
+        String oldestId = null;
+        long oldest = Long.MAX_VALUE;
+        for (Map.Entry<String, ChatSession> entry : sessions.entrySet()) {
+            if (entry.getKey().equals(justCreatedId)) {
+                continue;
+            }
+            long active = entry.getValue().getLastActiveAt();
+            if (active < oldest) {
+                oldestId = entry.getKey();
+                oldest = active;
+            }
+        }
+        if (oldestId != null) {
+            sessions.remove(oldestId);
+        }
     }
 
     // ==================== Core Tool-Calling Loop ====================
