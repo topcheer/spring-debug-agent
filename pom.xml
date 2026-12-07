@@ -11,7 +11,7 @@
     <!-- ============================================================ -->
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent-parent</artifactId>
-    <version>0.11.1</version>
+    <version>0.11.2</version>
     <packaging>pom</packaging>
 
     <name>Spring Debug Agent — Parent</name>

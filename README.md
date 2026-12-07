@@ -67,7 +67,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.11.1</version>
+    <version>0.11.2</version>
 </dependency>
 ```
 
@@ -112,7 +112,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.11.1'
+implementation 'dev.ggcode:spring-debug-agent:0.11.2'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -122,7 +122,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.11.1/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.11.2/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -208,6 +208,11 @@ available by default. After upgrading they are hidden from the model and refused
 with a `disabled` error; calls with `POST`/`PUT`/`PATCH`/`DELETE` through the
 endpoint-testing tools are refused in the same way. Set
 `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true` to restore the previous behaviour.
+
+> **Upgrade note (0.11.2):** embedded mode resolves `debug-agent.llm.*` as
+property -> `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` environment variable -> default,
+so those variables now apply when the YAML leaves a setting out. Tool results are
+sent to the provider with the OpenAI field names (`tool_calls`, `tool_call_id`).
 
 ### Security in production
 
@@ -1244,6 +1249,24 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.11.2 (2026-12-07)
+
+**Fixes, found by following the Quick Start with the published package:**
+
+- Tool results are sent to the LLM with the OpenAI field names: `ChatMessage` serialised
+  `toolCalls` / `toolCallId` instead of `tool_calls` / `tool_call_id`, so OpenAI-compatible
+  providers did not recognise the tool round-trip (embedded and javaagent modes).
+- Embedded mode reads the documented `LLM_BASE_URL` / `LLM_MODEL` environment variables
+  (property -> `LLM_*` -> default). An unexpanded `${LLM_API_KEY}` placeholder counts as
+  unset instead of being sent as the key.
+- The chat UI is served as `text/html` whatever the `Accept` header says, and answers on
+  `/agent` and `/agent/`.
+- Identifiers such as `get_build_info` are no longer rendered as emphasis in the chat UI.
+- javaagent: optional `debug-agent.host` (agent arg `host=`, env `DEBUG_AGENT_HOST`) binds
+  the agent's HTTP server to loopback; the default (all interfaces) is unchanged.
+- README Quick Start: `export LLM_API_KEY`, other providers, the released JAR download and
+  the bind behaviour; javaagent README: download step and the host option.
 
 ### v0.11.1 (2026-12-07)
 
