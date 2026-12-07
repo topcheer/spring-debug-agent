@@ -31,6 +31,9 @@ public class AgentConfig {
 
     private boolean enabled = true;
     private int port = 9900;
+    /** Interface to bind the agent's HTTP server to; null = all interfaces (the default).
+     * Set to 127.0.0.1 to keep the UI and API off the network. */
+    private String host;
     private String baseUrl = "https://api.openai.com/v1";
     private String apiKey = "";
     private String model = "gpt-4o";
@@ -87,6 +90,7 @@ public class AgentConfig {
         switch (key) {
             case "enabled" -> enabled = parseBool(value, enabled);
             case "port" -> port = parseInt(value, port);
+            case "host", "bind", "bind-address" -> host = value;
             case "base-url", "baseurl", "base_url" -> baseUrl = value;
             case "api-key", "apikey", "api_key" -> apiKey = value;
             case "model" -> model = value;
@@ -110,6 +114,7 @@ public class AgentConfig {
 
     private void loadFromSystemProperties() {
         port = getIntProp("debug-agent.port", port);
+        host = getStrProp("debug-agent.host", host);
         baseUrl = getStrProp("debug-agent.llm.base-url",
                 getStrProp("debug-agent.llm.baseurl", baseUrl));
         apiKey = getStrProp("debug-agent.llm.api-key",
@@ -166,6 +171,9 @@ public class AgentConfig {
         maxBodyBytes = getEnvInt("DEBUG_AGENT_MAX_BODY_BYTES", maxBodyBytes, DEFAULT_MAX_BODY_BYTES);
         rateLimitPerMinute = getEnvInt("DEBUG_AGENT_RATE_LIMIT", rateLimitPerMinute, DEFAULT_RATE_LIMIT_PER_MINUTE);
         port = getEnvInt("DEBUG_AGENT_PORT", port, port);
+        if (host == null || host.isBlank()) {
+            host = getEnv("DEBUG_AGENT_HOST", null);
+        }
         // Env vars are the last resort; an unparsable value keeps the safe default (off).
         if (allowMutatingTools == null) {
             allowMutatingTools = getEnvBool("DEBUG_AGENT_ALLOW_MUTATING_TOOLS", false, false);
@@ -178,6 +186,8 @@ public class AgentConfig {
     // ==================== Getters ====================
 
     public int getPort() { return port; }
+    /** Bind address of the agent's HTTP server, or null for all interfaces. */
+    public String getHost() { return host; }
     public String getBaseUrl() { return baseUrl; }
     public String getApiKey() { return apiKey; }
     public String getModel() { return model; }

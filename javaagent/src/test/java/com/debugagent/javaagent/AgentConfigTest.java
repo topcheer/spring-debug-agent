@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AgentConfigTest {
@@ -14,7 +15,7 @@ class AgentConfigTest {
         for (String key : new String[]{
                 "debug-agent.enabled", "debug-agent.api-key", "debug-agent.cors-origin",
                 "debug-agent.max-sessions", "debug-agent.session-ttl-seconds", "debug-agent.max-history",
-                "debug-agent.max-body-bytes", "debug-agent.rate-limit-per-minute"}) {
+                "debug-agent.max-body-bytes", "debug-agent.rate-limit-per-minute", "debug-agent.host"}) {
             System.clearProperty(key);
         }
     }
@@ -76,5 +77,22 @@ class AgentConfigTest {
         // A negative limit disables rate limiting (same as 0); an unparsable bool keeps the default.
         assertEquals(-4, config.getRateLimitPerMinute());
         assertTrue(config.isEnabled());
+    }
+
+
+    @Test
+    void bindHostIsOptIn() {
+        // No host = all interfaces: the existing behaviour that container port
+        // mappings rely on. loopback is an explicit choice.
+        assertNull(AgentConfig.parse("").getHost());
+        assertEquals("127.0.0.1", AgentConfig.parse("host=127.0.0.1").getHost());
+        assertEquals("0.0.0.0", AgentConfig.parse("bind=0.0.0.0").getHost());
+
+        System.setProperty("debug-agent.host", "127.0.0.1");
+        try {
+            assertEquals("127.0.0.1", AgentConfig.parse("").getHost());
+        } finally {
+            System.clearProperty("debug-agent.host");
+        }
     }
 }

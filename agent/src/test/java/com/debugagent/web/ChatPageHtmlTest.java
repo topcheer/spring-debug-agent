@@ -30,6 +30,18 @@ class ChatPageHtmlTest {
         assertTrue(ChatPageHtml.render("/ops/debug").contains("const BASE_PATH = '/ops/debug';"));
     }
 
+    @Test
+    void identifiersWithUnderscoresAreNotRenderedAsEmphasis() {
+        // Tool, metric and env-var names are full of underscores. The renderer used to
+        // turn get_build_info into get<em>build</em>info and __init__ into bold "init".
+        String html = ChatPageHtml.render("/agent");
+        assertTrue(html.contains("t = t.replace(/(?<![\\w>])(__[A-Za-z0-9]+__)(?![\\w<])/g, '<code>$1</code>');"));
+        assertTrue(html.contains("t = t.replace(/(?<![\\w>])__([^_]+)__(?!\\w)/g, '<strong>$1</strong>');"));
+        assertTrue(html.contains("t = t.replace(/(?<![\\w>])_([^_]+)_(?!\\w)/g, '<em>$1</em>');"));
+        assertFalse(html.contains("t = t.replace(/__([^_]+)__/g, '<strong>$1</strong>');"));
+        assertFalse(html.contains("(?<!_)_([^_]+)_(?!_)/g"));
+    }
+
     private static int count(String haystack, String needle) {
         int count = 0;
         for (int i = haystack.indexOf(needle); i >= 0; i = haystack.indexOf(needle, i + 1)) {

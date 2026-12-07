@@ -44,6 +44,14 @@ public class DebugAgentProperties {
     public static final String ENV_RATE_LIMIT = "DEBUG_AGENT_RATE_LIMIT";
     public static final String ENV_ALLOW_MUTATING_TOOLS = "DEBUG_AGENT_ALLOW_MUTATING_TOOLS";
     public static final String ENV_ENDPOINT_ALLOWED_HOSTS = "DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS";
+    // LLM settings follow the same order as every other setting: the property if
+    // set, otherwise the LLM_* environment variable (shared by all six ports),
+    // otherwise the default.
+    public static final String ENV_LLM_API_KEY = "LLM_API_KEY";
+    public static final String ENV_LLM_BASE_URL = "LLM_BASE_URL";
+    public static final String ENV_LLM_MODEL = "LLM_MODEL";
+    public static final String DEFAULT_LLM_BASE_URL = "https://api.openai.com/v1";
+    public static final String DEFAULT_LLM_MODEL = "gpt-4o";
 
     public static final int DEFAULT_MAX_SESSIONS = 200;
     public static final int DEFAULT_SESSION_TTL_SECONDS = 3600;
@@ -244,11 +252,12 @@ public class DebugAgentProperties {
          *   http://localhost:11434/v1   (Ollama)
          *   http://localhost:8000/v1     (vLLM)
          */
-        private String baseUrl = "https://api.openai.com/v1";
+        // null = not configured: the getters resolve property -> LLM_* env -> default.
+        private String baseUrl;
 
-        private String apiKey = "";
+        private String apiKey;
 
-        private String model = "gpt-4o";
+        private String model;
 
         private double temperature = 0.3;
 
@@ -290,14 +299,23 @@ public class DebugAgentProperties {
          */
         private int contextWindowTokens = 100000;
 
-        public String getBaseUrl() { return baseUrl; }
+        public String getBaseUrl() { return resolveString(baseUrl, ENV_LLM_BASE_URL, DEFAULT_LLM_BASE_URL); }
         public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
 
-        public String getApiKey() { return apiKey; }
+        /** Empty when neither the property nor LLM_API_KEY is set; an unexpanded
+         * {@code ${LLM_API_KEY}} placeholder (variable not defined) counts as unset. */
+        public String getApiKey() {
+            String key = resolveString(isUnresolved(apiKey) ? null : apiKey, ENV_LLM_API_KEY, "");
+            return isUnresolved(key) ? "" : key;
+        }
         public void setApiKey(String apiKey) { this.apiKey = apiKey; }
 
-        public String getModel() { return model; }
+        public String getModel() { return resolveString(model, ENV_LLM_MODEL, DEFAULT_LLM_MODEL); }
         public void setModel(String model) { this.model = model; }
+
+        private static boolean isUnresolved(String value) {
+            return value == null || value.isBlank() || (value.startsWith("${") && value.endsWith("}"));
+        }
 
         public double getTemperature() { return temperature; }
         public void setTemperature(double temperature) { this.temperature = temperature; }

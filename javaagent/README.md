@@ -10,9 +10,15 @@ The agent starts on a **separate port** (default 9900) and never interferes with
 
 ## Quick Start
 
-### 1. Build the javaagent JAR
+### 1. Get the javaagent JAR
+
+Download the released JAR (attached to every GitHub release), or build it from source:
 
 ```bash
+curl -L -o spring-debug-agent-javaagent.jar \
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.11.1/spring-debug-agent-javaagent.jar
+
+# or build from source
 cd spring-debug-agent
 mvn install -pl agent -Dgpg.skip=true -DskipTests -q
 mvn package -pl javaagent -Dgpg.skip=true -DskipTests -q
@@ -49,6 +55,7 @@ All settings can be provided via agent args, system properties (`-D`), or enviro
 |---------|----------------|---------|---------|
 | Agent enabled | `debug-agent.enabled` | `DEBUG_AGENT_ENABLED` | `true` |
 | Agent HTTP port | `debug-agent.port` | `DEBUG_AGENT_PORT` | `9900` |
+| Agent HTTP bind address (empty = all interfaces; `127.0.0.1` = loopback only) | `debug-agent.host` | `DEBUG_AGENT_HOST` | *(all interfaces)* |
 | LLM API key | `debug-agent.llm.api-key` | `LLM_API_KEY` or `OPENAI_API_KEY` | — |
 | LLM base URL | `debug-agent.llm.base-url` | `LLM_BASE_URL` | `https://api.openai.com/v1` |
 | LLM model | `debug-agent.llm.model` | `LLM_MODEL` | `gpt-4o` |

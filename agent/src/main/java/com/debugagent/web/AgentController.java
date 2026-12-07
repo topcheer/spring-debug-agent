@@ -39,7 +39,9 @@ public class AgentController {
     /**
      * Serve the embedded chat UI.
      */
-    @GetMapping
+    // Served as text/html whatever the Accept header says, and on the base path
+    // with and without a trailing slash like the other ports.
+    @GetMapping(value = {"", "/"}, produces = MediaType.TEXT_HTML_VALUE)
     public String chatPage(HttpServletRequest request) {
         String contextPath = request.getContextPath();
         String base = (contextPath + basePath).replaceAll("/+", "/");

@@ -78,9 +78,9 @@ debug-agent:
   enabled: true
   base-path: /agent
   llm:
-    base-url: https://api.openai.com/v1    # Any OpenAI-compatible endpoint
+    base-url: ${LLM_BASE_URL:https://api.openai.com/v1}    # any OpenAI-compatible endpoint
     api-key: ${LLM_API_KEY}
-    model: gpt-4o
+    model: ${LLM_MODEL:gpt-4o}
     temperature: 0.3
     max-tokens: 4096
     max-tool-rounds: 10
@@ -92,11 +92,22 @@ debug-agent:
 
 #### 3. Run your app and open the chat UI
 
+```bash
+export LLM_API_KEY=sk-...        # required - the api-key line above reads it
+mvn spring-boot:run              # or: java -jar target/your-app.jar
+```
+
 ```
 http://localhost:8080/agent
 ```
 
 That's it. The agent auto-configures via Spring Boot Starter — no code changes needed.
+Tools that need an optional library (Redis, Elasticsearch, ...) register only when that
+library is on the classpath, so a minimal web app offers a subset of the tools listed below.
+
+To use another OpenAI-compatible provider, change `base-url` and `model` in the YAML (for
+example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
+`LLM_BASE_URL` and `LLM_MODEL`.
 
 #### Gradle
 
@@ -109,7 +120,10 @@ implementation 'dev.ggcode:spring-debug-agent:0.11.1'
 Best for production debugging — attach to any Spring Boot app without modifying the codebase.
 
 ```bash
-# Download or build the javaagent JAR
+# Download the released javaagent JAR (attached to every GitHub release), or build it from source
+curl -L -o spring-debug-agent-javaagent.jar \
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.11.1/spring-debug-agent-javaagent.jar
+
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
   -Ddebug-agent.llm.model=gpt-4o \
@@ -120,6 +134,11 @@ The agent starts on a **separate port** (default 9900) and never interferes with
 
 - **Chat UI**: http://localhost:9900
 - **Health**: http://localhost:9900/api/health
+
+The agent's own HTTP server listens on **all interfaces** by default (container port
+mappings rely on it). Protect it with `DEBUG_AGENT_API_KEY` (or `-Ddebug-agent.api-key=...`)
+whenever that port is reachable from other machines, or keep it on loopback with
+`-Ddebug-agent.host=127.0.0.1` (agent arg `host=127.0.0.1`, env `DEBUG_AGENT_HOST`).
 
 Configuration via agent args, system properties, or env vars:
 

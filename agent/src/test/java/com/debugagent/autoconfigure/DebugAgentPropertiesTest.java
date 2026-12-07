@@ -177,4 +177,52 @@ class DebugAgentPropertiesTest {
         assertThrows(AgentRequestGuard.BodyTooLargeException.class,
                 () -> guard.readBody(new java.io.ByteArrayInputStream(new byte[0]), 100));
     }
+
+    // ==================== LLM settings: property -> LLM_* env -> default ====================
+    // The README documents LLM_API_KEY / LLM_BASE_URL / LLM_MODEL for embedded mode;
+    // they used to be ignored (only the YAML was read).
+
+    @Test
+    void llmDefaultsAreUnchangedWithoutPropertyAndEnvironment() {
+        env(Map.of());
+        DebugAgentProperties.Llm llm = new DebugAgentProperties.Llm();
+        assertEquals("https://api.openai.com/v1", llm.getBaseUrl());
+        assertEquals("", llm.getApiKey());
+        assertEquals("gpt-4o", llm.getModel());
+    }
+
+    @Test
+    void llmSettingsFallBackToTheDocumentedEnvironmentVariables() {
+        env(Map.of("LLM_BASE_URL", "http://127.0.0.1:18080/v1", "LLM_API_KEY", "env-key", "LLM_MODEL", "env-model"));
+        DebugAgentProperties.Llm llm = new DebugAgentProperties.Llm();
+        assertEquals("http://127.0.0.1:18080/v1", llm.getBaseUrl());
+        assertEquals("env-key", llm.getApiKey());
+        assertEquals("env-model", llm.getModel());
+    }
+
+    @Test
+    void llmPropertyWinsOverTheEnvironment() {
+        env(Map.of("LLM_BASE_URL", "http://127.0.0.1:18080/v1", "LLM_MODEL", "env-model", "LLM_API_KEY", "env-key"));
+        DebugAgentProperties props = bind(Map.of(
+                "debug-agent.llm.base-url", "https://prop.example/v1",
+                "debug-agent.llm.model", "prop-model",
+                "debug-agent.llm.api-key", "prop-key"));
+        assertEquals("https://prop.example/v1", props.getLlm().getBaseUrl());
+        assertEquals("prop-model", props.getLlm().getModel());
+        assertEquals("prop-key", props.getLlm().getApiKey());
+    }
+
+    @Test
+    void unexpandedApiKeyPlaceholderIsTreatedAsUnset() {
+        // application.yml ships `api-key: ${LLM_API_KEY}`. When the variable is not
+        // defined Spring leaves the literal placeholder, which used to be sent as the key.
+        env(Map.of());
+        DebugAgentProperties.Llm llm = new DebugAgentProperties.Llm();
+        llm.setApiKey("${LLM_API_KEY}");
+        assertEquals("", llm.getApiKey());
+
+        env(Map.of("LLM_API_KEY", "env-key"));
+        assertEquals("env-key", llm.getApiKey());
+    }
 }
+

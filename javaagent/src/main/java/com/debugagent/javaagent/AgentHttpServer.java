@@ -55,8 +55,14 @@ public class AgentHttpServer {
         this.toolCount = toolCount;
         this.guard = new AgentRequestGuard(config.getAgentApiKey(), config.getCorsOrigin(),
                 config.getMaxBodyBytes(), config.getRateLimitPerMinute());
-        this.server = com.sun.net.httpserver.HttpServer.create(
-                new InetSocketAddress(config.getPort()), 0);
+        // Default: all interfaces (container port mappings rely on it). Set
+        // debug-agent.host=127.0.0.1 (agent arg host=..., env DEBUG_AGENT_HOST) to keep the
+        // UI and API off the network.
+        String bindHost = config.getHost();
+        InetSocketAddress address = (bindHost == null || bindHost.isBlank())
+                ? new InetSocketAddress(config.getPort())
+                : new InetSocketAddress(bindHost.trim(), config.getPort());
+        this.server = com.sun.net.httpserver.HttpServer.create(address, 0);
 
         Executor executor = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "spring-debug-agent-http");
