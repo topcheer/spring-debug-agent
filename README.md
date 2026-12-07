@@ -45,7 +45,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.10.0</version>
+    <version>0.11.0</version>
 </dependency>
 ```
 
@@ -79,7 +79,7 @@ That's it. The agent auto-configures via Spring Boot Starter — no code changes
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.10.0'
+implementation 'dev.ggcode:spring-debug-agent:0.11.0'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -1203,6 +1203,22 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.11.0 (2026-12-07)
+
+**New tools** (read-only, embedded and javaagent modes): `get_resource_limits`, `get_tcp_connection_states`
+and `get_active_requests` for incident triage (container CPU/memory limits and throttling, TCP socket states,
+HTTP requests in flight); `get_http_client_config` and `get_dns_info` for outbound client defaults and DNS
+resolver diagnostics. README tool tables were reconciled with the registry (250 -> 255 tools).
+
+**Fixes:**
+- javaagent mode never injected the Spring ApplicationContext into the Event, BeanGraph, ThreadPool, Tls,
+  OpenApi and WatchPoint inspectors, so every context-backed tool failed inside a real Spring app.
+- ToolExecutor answers `x is required` instead of throwing a NullPointerException for missing required
+  parameters, and tools no longer leak Java exception class names (79 sites).
+- LogInspector loads without Logback on the classpath.
+- The launcher prints the bound port (`port=0` used to show `0`) and an actionable message when the port is taken.
+- An offered-tools smoke test now executes every tool the way the engine does.
 
 ### v0.10.0 (2026-12-06)
 
