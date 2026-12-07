@@ -95,7 +95,7 @@ public class ElasticsearchInspector implements ApplicationContextAware {
                         "Add nodes or reduce replica count.");
             }
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
             result.put("configuredUri", resolveBaseUri());
             result.put("hint", "Ensure Elasticsearch is reachable at the configured URI " +
                     "(spring.elasticsearch.uris).");
@@ -130,7 +130,7 @@ public class ElasticsearchInspector implements ApplicationContextAware {
             }
         } catch (Exception e) {
             indices.add(Map.of(
-                    "error", e.getClass().getSimpleName() + ": " + e.getMessage(),
+                    "error", ReflectionHelper.describe(e),
                     "configuredUri", resolveBaseUri()
             ));
         }
@@ -157,7 +157,7 @@ public class ElasticsearchInspector implements ApplicationContextAware {
                         "or index.indexing.slowlog.threshold to enable.");
             }
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
             result.put("configuredUri", resolveBaseUri());
         }
 

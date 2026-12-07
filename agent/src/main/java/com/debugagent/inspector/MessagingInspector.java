@@ -88,7 +88,7 @@ public class MessagingInspector implements ApplicationContextAware {
         } catch (ClassNotFoundException e) {
             consumers.add(Map.of("error", "Spring Kafka not on classpath"));
         } catch (Exception e) {
-            consumers.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            consumers.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         return consumers;

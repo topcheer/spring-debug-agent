@@ -44,7 +44,7 @@ public class WebSocketInspector implements ApplicationContextAware {
         } catch (Exception e) {
             Map<String, Object> err = new LinkedHashMap<>();
             err.put("error", "Failed to discover live sessions: "
-                    + e.getClass().getSimpleName() + ": " + e.getMessage());
+                    + ReflectionHelper.describe(e));
             sessions.add(err);
         }
 
@@ -238,7 +238,7 @@ public class WebSocketInspector implements ApplicationContextAware {
                     session.getPrincipal() != null ? session.getPrincipal().getName() : null);
             info.put("acceptedProtocol", session.getAcceptedProtocol());
         } catch (Exception e) {
-            info.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            info.put("error", ReflectionHelper.describe(e));
         }
         return info;
     }

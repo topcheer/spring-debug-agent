@@ -85,7 +85,7 @@ public class MongoDbInspector implements ApplicationContextAware {
                 result.put("serverStatus", info);
             }
         } catch (Exception e) {
-            result.put("serverStatusError", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("serverStatusError", ReflectionHelper.describe(e));
             result.put("hint", "serverStatus may require admin privileges; try getMongoCollections instead.");
         }
 
@@ -163,7 +163,7 @@ public class MongoDbInspector implements ApplicationContextAware {
                         }
                     }
                 } catch (Exception e) {
-                    info.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+                    info.put("error", ReflectionHelper.describe(e));
                 }
                 collections.add(info);
             }
@@ -172,7 +172,7 @@ public class MongoDbInspector implements ApplicationContextAware {
                 collections.add(Map.of("note", "No collections found in the configured database."));
             }
         } catch (Exception e) {
-            collections.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            collections.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         return collections;
@@ -269,7 +269,7 @@ public class MongoDbInspector implements ApplicationContextAware {
             } catch (Exception e) {
                 Map<String, Object> err = new LinkedHashMap<>();
                 err.put("collection", name);
-                err.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+                err.put("error", ReflectionHelper.describe(e));
                 result.add(err);
             }
         }

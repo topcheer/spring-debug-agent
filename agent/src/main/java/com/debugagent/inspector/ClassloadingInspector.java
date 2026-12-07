@@ -52,7 +52,8 @@ public class ClassloadingInspector {
 
     @DebugTool(description = "Find where a class is loaded from (JAR file path). Useful for detecting class conflicts or duplicate libraries on classpath.")
     public Map<String, Object> findClassLocation(
-            @ToolParam(description = "Fully qualified class name, e.g. org.springframework.context.ApplicationContext") String className
+            @ToolParam(description = "Fully qualified class name, e.g. org.springframework.context.ApplicationContext",
+                    required = true) String className
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationContext;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.*;
 
@@ -212,6 +213,36 @@ public final class ReflectionHelper {
             } catch (Throwable ignored) {}
         }
         return false;
+    }
+
+    /**
+     * Plain-language description of a failure for a tool result. Never includes the exception
+     * class name: a diagnostic tool answers "No qualifying bean of type 'X' available" or
+     * "com.x.Y is not on the classpath", not "NoSuchBeanDefinitionException: ..." - the LLM
+     * (and the user) needs the dependency or validation message, not Java's taxonomy.
+     */
+    public static String describe(Throwable t) {
+        if (t == null) {
+            return "unknown error";
+        }
+        if (t instanceof ClassNotFoundException || t instanceof NoClassDefFoundError) {
+            String name = t.getMessage();
+            return name != null && !name.isBlank() ? name + " is not on the classpath" : "class is not on the classpath";
+        }
+        if (t instanceof InvocationTargetException && t.getCause() != null) {
+            return describe(t.getCause());
+        }
+        if (t instanceof NullPointerException) {
+            return "a required value was null - the tool needs a parameter or a dependency that is not available";
+        }
+        String message = t.getMessage();
+        return message != null && !message.isBlank() ? message : t.getClass().getSimpleName();
+    }
+
+    /** Error map for a tool that needs the Spring context while the agent runs without one. */
+    public static Map<String, Object> noSpringContext() {
+        return Map.of("error", "Spring ApplicationContext not available: the javaagent started without a "
+                + "Spring context (JVM-only mode), so Spring bean/config tools cannot run here");
     }
 
     /**

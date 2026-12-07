@@ -144,7 +144,7 @@ public class SeataInspector implements ApplicationContextAware {
             result.put("undoLogSerialization", undoLogSerialization);
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -190,7 +190,7 @@ public class SeataInspector implements ApplicationContextAware {
             result.put("defaultGlobalTransactionTimeoutMs", timeout);
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -252,7 +252,7 @@ public class SeataInspector implements ApplicationContextAware {
             if (!transport.isEmpty()) result.put("transportConfig", transport);
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;

@@ -77,7 +77,9 @@ public class StateMachineInspector implements ApplicationContextAware {
             }
         }
         if (target == null) {
-            transitions.add(Map.of("error", "No state machine matched machineId=" + machineId));
+            transitions.add(machineId == null || machineId.isBlank()
+                    ? Map.of("error", "No StateMachine beans found. Add spring-statemachine-core.")
+                    : Map.of("error", "No state machine matched machineId=" + machineId));
             return transitions;
         }
 

@@ -140,7 +140,7 @@ public class SystemControlInspector {
                 result.put("error", "HotSpotDiagnosticMXBean not available on this JVM");
             }
         } catch (Exception e) {
-            result.put("error", "Failed to dump heap: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", "Failed to dump heap: " + ReflectionHelper.describe(e));
         }
 
         return result;

@@ -87,7 +87,7 @@ public class SqlInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -150,7 +150,7 @@ public class SqlInspector implements ApplicationContextAware {
                     (Long) a.getOrDefault("avgTimeMs", 0L)));
 
         } catch (Exception e) {
-            slowQueries.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            slowQueries.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         return slowQueries.size() > 50 ? slowQueries.subList(0, 50) : slowQueries;
@@ -227,7 +227,7 @@ public class SqlInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;

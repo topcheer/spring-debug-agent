@@ -201,7 +201,7 @@ public class MigrationInspector implements ApplicationContextAware {
             } catch (Exception ignored) {}
 
         } catch (Exception e) {
-            pending.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            pending.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         if (pending.isEmpty()) {

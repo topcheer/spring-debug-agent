@@ -49,7 +49,7 @@ class DebugAgentAutoConfigurationGateTest {
 
     private static ToolRegistry registryFor(DebugAgentAutoConfiguration auto, DebugAgentProperties props) {
         return auto.toolRegistry(new StaticApplicationContext(), props,
-                new JvmInspector(), new SpringInspector(), new WatchPointManager(), new LogInspector(),
+                new JvmInspector(), new SpringInspector(), new WatchPointManager(),
                 new EnvironmentInspector(), new ClassloadingInspector(), new SystemControlInspector(),
                 new MBeanInspector(), new CompilationInspector(), new EventInspector(),
                 new BeanGraphInspector());

@@ -79,7 +79,7 @@ public class ZookeeperInspector implements ApplicationContextAware {
                             "curatorType", curator.getClass().getName()));
                 }
             } catch (Exception e) {
-                result.add(Map.of("error", "Curator: " + e.getClass().getSimpleName() + ": " + e.getMessage()));
+                result.add(Map.of("error", "Curator: " + ReflectionHelper.describe(e)));
                 return result;
             }
         } else {
@@ -97,7 +97,7 @@ public class ZookeeperInspector implements ApplicationContextAware {
                         }
                     }
                 } catch (Exception e) {
-                    result.add(Map.of("error", "ZooKeeper: " + e.getClass().getSimpleName() + ": " + e.getMessage()));
+                    result.add(Map.of("error", "ZooKeeper: " + ReflectionHelper.describe(e)));
                     return result;
                 }
             }
@@ -146,7 +146,7 @@ public class ZookeeperInspector implements ApplicationContextAware {
                     result.putAll(extractZkStat(stat));
                 }
             } catch (Exception e) {
-                result.put("error", "Curator: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                result.put("error", "Curator: " + ReflectionHelper.describe(e));
             }
             return result;
         }
@@ -166,7 +166,7 @@ public class ZookeeperInspector implements ApplicationContextAware {
                 }
                 result.putAll(extractZkStat(stat));
             } catch (Exception e) {
-                result.put("error", "ZooKeeper: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                result.put("error", "ZooKeeper: " + ReflectionHelper.describe(e));
             }
             return result;
         }
@@ -220,7 +220,7 @@ public class ZookeeperInspector implements ApplicationContextAware {
             result.put("state", state != null ? state.toString() : "unknown");
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         // Curator listener info
@@ -300,7 +300,7 @@ public class ZookeeperInspector implements ApplicationContextAware {
                     if (localAddress != null) result.put("localAddress", localAddress.toString());
                 }
             } catch (Exception e) {
-                result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+                result.put("error", ReflectionHelper.describe(e));
             }
         }
 
@@ -330,7 +330,7 @@ public class ZookeeperInspector implements ApplicationContextAware {
                 Object namespace = ReflectionHelper.invokeMethod(curator, "getNamespace");
                 if (namespace != null) result.put("namespace", namespace);
             } catch (Exception e) {
-                result.put("curatorError", e.getClass().getSimpleName() + ": " + e.getMessage());
+                result.put("curatorError", ReflectionHelper.describe(e));
             }
         }
 

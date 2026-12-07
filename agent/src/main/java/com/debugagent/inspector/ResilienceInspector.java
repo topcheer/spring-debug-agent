@@ -96,7 +96,7 @@ public class ResilienceInspector implements ApplicationContextAware {
             result.add(Map.of("error", "Resilience4j not on classpath. " +
                     "Add spring-cloud-starter-circuitbreaker-resilience4j to enable."));
         } catch (Exception e) {
-            result.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            result.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         return result;
@@ -154,7 +154,7 @@ public class ResilienceInspector implements ApplicationContextAware {
         } catch (ClassNotFoundException e) {
             result.add(Map.of("error", "Resilience4j not on classpath"));
         } catch (Exception e) {
-            result.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            result.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         return result;
@@ -214,7 +214,7 @@ public class ResilienceInspector implements ApplicationContextAware {
         } catch (ClassNotFoundException e) {
             result.add(Map.of("error", "Resilience4j not on classpath"));
         } catch (Exception e) {
-            result.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            result.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         return result;
@@ -266,7 +266,7 @@ public class ResilienceInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            result.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            result.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         return result;

@@ -246,7 +246,7 @@ public class WebInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            result.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            result.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         return result;

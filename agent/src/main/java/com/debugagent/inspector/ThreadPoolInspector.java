@@ -32,6 +32,9 @@ public class ThreadPoolInspector implements ApplicationContextAware {
     @DebugTool(description = "List all registered ThreadPoolTaskExecutor and ThreadPoolExecutor beans with their configuration: core/max pool size, queue capacity, keep-alive, and rejection policy.")
     public List<Map<String, Object>> getThreadPools() {
         List<Map<String, Object>> results = new ArrayList<>();
+        if (ctx == null) {
+            return List.of(ReflectionHelper.noSpringContext()); // javaagent JVM-only mode
+        }
 
         // ThreadPoolTaskExecutor beans
         Map<String, ThreadPoolTaskExecutor> taskExecutors = ctx.getBeansOfType(ThreadPoolTaskExecutor.class);
@@ -91,6 +94,9 @@ public class ThreadPoolInspector implements ApplicationContextAware {
             info.put("error", "poolName is required");
             return info;
         }
+        if (ctx == null) {
+            return ReflectionHelper.noSpringContext(); // javaagent JVM-only mode
+        }
         if (!ctx.containsBean(poolName)) {
             info.put("error", "No bean named '" + poolName + "' found");
             return info;
@@ -133,6 +139,9 @@ public class ThreadPoolInspector implements ApplicationContextAware {
     @DebugTool(description = "Return aggregated rejected task counts across all monitored thread pools. Wraps each pool's RejectedExecutionHandler on first call so counts accumulate from then on.")
     public List<Map<String, Object>> getRejectedTasks() {
         List<Map<String, Object>> results = new ArrayList<>();
+        if (ctx == null) {
+            return List.of(ReflectionHelper.noSpringContext()); // javaagent JVM-only mode
+        }
 
         installWrappers();
 

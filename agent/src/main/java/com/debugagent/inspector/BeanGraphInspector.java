@@ -30,6 +30,9 @@ public class BeanGraphInspector implements ApplicationContextAware {
             @ToolParam(description = "Filter by bean name prefix or type. Leave empty for all.") String filter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
+        if (ctx == null) {
+            return ReflectionHelper.noSpringContext(); // javaagent JVM-only mode
+        }
         try {
             String[] names = ctx.getBeanDefinitionNames();
             List<Map<String, Object>> beans = new ArrayList<>();
@@ -66,6 +69,9 @@ public class BeanGraphInspector implements ApplicationContextAware {
     @DebugTool(description = "Detect potential circular dependencies in the Spring container. Traverses bean dependency graph and reports any cycles found.")
     public Map<String, Object> getCircularReferences() {
         Map<String, Object> result = new LinkedHashMap<>();
+        if (ctx == null) {
+            return ReflectionHelper.noSpringContext(); // javaagent JVM-only mode
+        }
         try {
             ConfigurableListableBeanFactory factory =
                     (ConfigurableListableBeanFactory) ctx.getAutowireCapableBeanFactory();
@@ -105,6 +111,9 @@ public class BeanGraphInspector implements ApplicationContextAware {
     @DebugTool(description = "List all lazy-initialized beans (@Lazy) and beans that have not yet been instantiated (prototype beans or lazy beans not yet requested).")
     public Map<String, Object> getLazyBeans() {
         Map<String, Object> result = new LinkedHashMap<>();
+        if (ctx == null) {
+            return ReflectionHelper.noSpringContext(); // javaagent JVM-only mode
+        }
         try {
             List<Map<String, Object>> lazyBeans = new ArrayList<>();
             List<Map<String, Object>> notInstantiated = new ArrayList<>();

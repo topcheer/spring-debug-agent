@@ -114,7 +114,7 @@ public class KerberosInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         // Check kerberos system properties
@@ -227,7 +227,7 @@ public class KerberosInspector implements ApplicationContextAware {
                     + "File exists and is readable. Use 'klist -kt " + path + "' for detailed contents.");
         } catch (Exception e) {
             result.put("status", "parse_error");
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -324,7 +324,7 @@ public class KerberosInspector implements ApplicationContextAware {
             }
         } catch (Exception e) {
             result.put("status", "failed");
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;

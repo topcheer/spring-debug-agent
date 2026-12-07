@@ -96,7 +96,7 @@ public class RedisInspector implements ApplicationContextAware {
             } catch (Exception ignored) {}
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
             result.put("hint", "Ensure Redis is running and spring-data-redis is on classpath.");
         }
 
@@ -152,7 +152,7 @@ public class RedisInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            slowlog.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            slowlog.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         return slowlog;
@@ -232,7 +232,7 @@ public class RedisInspector implements ApplicationContextAware {
             } catch (Exception ignored) {}
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;

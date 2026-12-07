@@ -154,7 +154,7 @@ public class DataSourceInspector implements ApplicationContextAware {
                 } catch (Exception e) {
                     info.put("status", "FAILED");
                     info.put("latencyMs", System.currentTimeMillis() - start);
-                    info.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+                    info.put("error", ReflectionHelper.describe(e));
                 }
                 results.add(info);
             }
@@ -175,7 +175,12 @@ public class DataSourceInspector implements ApplicationContextAware {
     ) {
         List<Map<String, Object>> results = new ArrayList<>();
         try {
-            DataSource ds = ctx.getBeansOfType(DataSource.class).values().iterator().next();
+            var candidates = ctx.getBeansOfType(DataSource.class);
+            if (candidates.isEmpty()) {
+                results.add(Map.of("error", "No DataSource beans found in context"));
+                return results;
+            }
+            DataSource ds = candidates.values().iterator().next();
             try (var conn = ds.getConnection()) {
                 var metaData = conn.getMetaData();
                 try (var rs = metaData.getTables(null, null, tablePattern, types)) {

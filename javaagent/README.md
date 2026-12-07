@@ -131,7 +131,7 @@ JVM Startup
   └─ Watcher thread (once context ready)
       ├─ Create AgentClassLoader          Child-first CL for isolation
       ├─ AgentLauncher.init()             Load agent classes via child CL
-      │   ├─ StandaloneInspectorFactory   Create all 253 tools from context
+      │   ├─ StandaloneInspectorFactory   Create all 255 tools from context
       │   └─ AgentHttpServer              Start JDK HttpServer on port 9900
       └─ Log "Ready!" message
 ```

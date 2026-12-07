@@ -108,7 +108,7 @@ public class SecurityInspector implements ApplicationContextAware {
             result.put("securityEnabled", !chains.isEmpty());
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -165,7 +165,7 @@ public class SecurityInspector implements ApplicationContextAware {
         } catch (ClassNotFoundException e) {
             result.put("error", "Spring Security not on classpath");
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -222,7 +222,7 @@ public class SecurityInspector implements ApplicationContextAware {
         } catch (ClassNotFoundException e) {
             result.put("error", "Spring Security not on classpath");
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -265,7 +265,7 @@ public class SecurityInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            events.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            events.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         return events;

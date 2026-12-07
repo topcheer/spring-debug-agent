@@ -49,7 +49,7 @@ public class DistributedCacheInspector implements ApplicationContextAware {
                 }
                 if (!members.isEmpty()) return members;
             } catch (Exception e) {
-                members.add(Map.of("error", "Hazelcast: " + e.getClass().getSimpleName() + ": " + e.getMessage()));
+                members.add(Map.of("error", "Hazelcast: " + ReflectionHelper.describe(e)));
             }
         }
 
@@ -75,7 +75,7 @@ public class DistributedCacheInspector implements ApplicationContextAware {
                 }
                 if (!members.isEmpty()) return members;
             } catch (Exception e) {
-                members.add(Map.of("error", "Infinispan: " + e.getClass().getSimpleName() + ": " + e.getMessage()));
+                members.add(Map.of("error", "Infinispan: " + ReflectionHelper.describe(e)));
             }
         }
 
@@ -135,7 +135,7 @@ public class DistributedCacheInspector implements ApplicationContextAware {
                 result.put("distributedObjectCount", objList.size());
                 return result;
             } catch (Exception e) {
-                result.put("error", "Hazelcast: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                result.put("error", "Hazelcast: " + ReflectionHelper.describe(e));
                 return result;
             }
         }
@@ -175,7 +175,7 @@ public class DistributedCacheInspector implements ApplicationContextAware {
                 result.put("cacheCount", cacheList.size());
                 return result;
             } catch (Exception e) {
-                result.put("error", "Infinispan: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                result.put("error", "Infinispan: " + ReflectionHelper.describe(e));
                 return result;
             }
         }

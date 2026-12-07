@@ -73,7 +73,7 @@ public class ReactiveInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -150,7 +150,7 @@ public class ReactiveInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;

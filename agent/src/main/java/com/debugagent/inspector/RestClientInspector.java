@@ -123,7 +123,7 @@ public class RestClientInspector implements ApplicationContextAware {
                             entry.put("durationMs", duration);
                             entry.put("host", request.getURI().getHost());
                             entry.put("result", "EXCEPTION");
-                            entry.put("exception", e.getClass().getSimpleName() + ": " + e.getMessage());
+                            entry.put("exception", ReflectionHelper.describe(e));
                             addEntry(entry);
                             throw e;
                         }

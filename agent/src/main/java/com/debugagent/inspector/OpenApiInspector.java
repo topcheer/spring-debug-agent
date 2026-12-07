@@ -25,6 +25,9 @@ public class OpenApiInspector implements ApplicationContextAware {
     @DebugTool(description = "Generate and return the OpenAPI specification overview: paths, components/schemas, and security schemes. Useful for auditing what the API exposes.")
     public Map<String, Object> getOpenapiSpec() {
         Map<String, Object> result = new LinkedHashMap<>();
+        if (ctx == null) {
+            return ReflectionHelper.noSpringContext(); // javaagent JVM-only mode
+        }
 
         // Try HTTP endpoint first (most reliable for springdoc 2.x)
         Map<String, Object> httpResult = fetchOpenApiViaHttp();
@@ -120,7 +123,7 @@ public class OpenApiInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -129,6 +132,9 @@ public class OpenApiInspector implements ApplicationContextAware {
     @DebugTool(description = "Validate the OpenAPI spec: check for missing responses, undocumented parameters, circular schema references, and deprecated operations. Returns a list of warnings/issues.")
     public List<Map<String, Object>> validateOpenapi() {
         List<Map<String, Object>> issues = new ArrayList<>();
+        if (ctx == null) {
+            return List.of(ReflectionHelper.noSpringContext()); // javaagent JVM-only mode
+        }
 
         Object openApi = findOpenApi();
         if (openApi == null) {
@@ -220,6 +226,9 @@ public class OpenApiInspector implements ApplicationContextAware {
     @DebugTool(description = "Detect drift between the live Spring MVC endpoints and the OpenAPI spec. Reports endpoints that exist in code but are not documented, and documented paths that don't have a matching endpoint.")
     public Map<String, Object> getApiChangelog() {
         Map<String, Object> result = new LinkedHashMap<>();
+        if (ctx == null) {
+            return ReflectionHelper.noSpringContext(); // javaagent JVM-only mode
+        }
 
         Set<String> documentedPaths = new TreeSet<>();
         Object openApi = findOpenApi();

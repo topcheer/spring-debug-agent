@@ -5,7 +5,7 @@ An AI-powered debugging agent for Spring Boot applications with two integration 
 - **Embedded mode** — Add one Maven dependency, configure an LLM key, and chat with your live application at `/agent` to inspect threads, memory, Spring beans, JMX MBeans, HTTP requests, metrics, and set runtime watch points — no external process, no agent attach, no IDE plugin required.
 - **Javaagent mode** *(new in v0.9.0)* — Attach to **any** Spring Boot app with zero code changes: `java -javaagent:agent.jar -jar app.jar`. The agent runs on a separate port (default 9900) and never interferes with the host application.
 
-> **253 diagnostic tools** across **68 inspectors** (243 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
+> **255 diagnostic tools** across **69 inspectors** (245 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
 
 ## Why?
 
@@ -213,7 +213,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 
 ---
 
-## Diagnostic Tools (253 total)
+## Diagnostic Tools (255 total)
 
 ### JVM Diagnostics (`JvmInspector` — 14 tools)
 
@@ -859,6 +859,16 @@ try {
 
 `get_resource_limits` reads `/proc/self/cgroup` and the cgroup files directly (no shell), so it works inside containers without `exec` access. Off Linux, or outside a cgroup, it reports `available: false` with a reason instead of guessing. `get_tcp_connection_states` reads `/proc/net/tcp{,6}` on Linux and runs a fixed `netstat -an -p tcp` (2 s timeout) on macOS/Windows; if netstat returns no sockets at all it reports `available: false` rather than "0 connections".
 
+### Network Config (`NetworkConfigInspector` — 2 tools)
+*Always available — no classpath requirements, no Spring context needed: registered in the embedded and the javaagent mode.*
+
+| Tool | Description |
+|------|-------------|
+| `get_http_client_config` | Effective defaults of the JDK's default outbound HTTP client (HttpURLConnection): connect/read timeouts, keep-alive and idle-connection limits, proxy, redirects, TLS minimum version — with warnings when a hung downstream can block the caller forever |
+| `get_dns_info` | DNS resolver info and a real lookup of a hostname (no connection is made): resolved IPs, resolution time, nameservers, search domains, ndots/timeout/attempts from `/etc/resolv.conf`; warns about slow resolution and Kubernetes-style ndots settings |
+
+Both answer the two network questions behind most "why is everything slow?" incidents. `get_http_client_config` reads the JDK system-property defaults (`sun.net.client.defaultConnectTimeout`/`defaultReadTimeout`, `http.keepAlive`, `http.maxConnections`, `http.proxyHost`/`https.proxyHost`/`http.nonProxyHosts`, `jdk.tls.client.protocols`/`https.protocols`) and performs no network I/O; `0`/unset timeouts are reported as `null` (infinite) and trigger the warnings. The per-bean pools of `RestTemplate`/`WebClient`/`RestClient` are not the default client and are not covered. `get_dns_info` (parameter `hostname`, default `localhost`) bounds the lookup to 5 s and reports a failure as `error`, never as a crash.
+
 ---
 
 ## Architecture
@@ -876,7 +886,7 @@ try {
 │  │  └──────────┘     └────┬─────┘     └─────────────┘     │ │
 │  │                         │                                │ │
 │  │    ┌────────────────────┼────────────────────────┐      │ │
-│  │    │        68 Inspectors (253 tools)            │      │ │
+│  │    │        69 Inspectors (255 tools)            │      │ │
 │  │    │                    │                        │      │ │
 │  │  ┌─▼──┐ ┌────┐ ┌──────┐ ┌─────┐ ┌─────┐ ┌─────┐ │      │ │
 │  │  │JVM │ │Spng│ │Watch │ │ JMX │ │Reqs │ │Metrc│ │      │ │
@@ -909,7 +919,7 @@ try {
 | Decision | Rationale |
 |----------|-----------|
 | **Embedded** (not external attach) | Zero friction — works in any IDE, no JVM attach permissions |
-| **253 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
+| **255 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
 | **Custom HTTP client** (not Spring AI) | Minimal dependencies, works with any OpenAI-compatible endpoint |
 | **ByteBuddy** (not JDI) | Runtime bytecode enhancement, no separate agent process |
 | **Self-contained UI** (no CDN) | Works in enterprise environments with no internet access |
@@ -935,9 +945,10 @@ spring-debug-agent/
 │       │   ├── annotation/          # @DebugTool, @ToolParam
 │       │   ├── ToolRegistry.java    # Discovers and registers tools
 │       │   └── ToolExecutor.java    # Invokes tools, marshals args
-│       ├── inspector/               # 68 diagnostic inspectors (253 tools)
+│       ├── inspector/               # 69 diagnostic inspectors (255 tools)
 │       │   ├── JvmInspector.java        # Threads, memory, GC, heap, process info
 │       │   ├── ResourceLimitsInspector.java # cgroup CPU/memory/pids limits + TCP socket states
+│       │   ├── NetworkConfigInspector.java # Default HTTP client timeouts/pool/proxy/TLS + DNS resolver info
 │       │   ├── SpringInspector.java      # Beans, config, annotations, methods
 │       │   ├── MBeanInspector.java       # JMX MBean browsing
 │       │   ├── RequestInspector.java     # HTTP request tracing + error search

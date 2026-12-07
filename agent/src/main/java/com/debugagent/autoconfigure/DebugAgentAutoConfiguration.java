@@ -55,6 +55,7 @@ public class DebugAgentAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnClass(name = "ch.qos.logback.classic.Logger")
     public LogInspector logInspector() {
         return new LogInspector();
     }
@@ -98,6 +99,12 @@ public class DebugAgentAutoConfiguration {
     @Bean
     public ResourceLimitsInspector resourceLimitsInspector() {
         return new ResourceLimitsInspector();
+    }
+
+    // Network: default outbound HTTP client timeouts/pool/proxy/TLS + DNS resolver info (no classpath requirements)
+    @Bean
+    public NetworkConfigInspector networkConfigInspector() {
+        return new NetworkConfigInspector();
     }
 
     // ================================================================
@@ -484,7 +491,6 @@ public class DebugAgentAutoConfiguration {
                                      JvmInspector jvmInspector,
                                      SpringInspector springInspector,
                                      WatchPointManager watchPointManager,
-                                     LogInspector logInspector,
                                      EnvironmentInspector environmentInspector,
                                      ClassloadingInspector classloadingInspector,
                                      SystemControlInspector systemControlInspector,
@@ -501,7 +507,6 @@ public class DebugAgentAutoConfiguration {
         inspectors.add(jvmInspector);
         inspectors.add(springInspector);
         inspectors.add(watchPointManager);
-        inspectors.add(logInspector);
         inspectors.add(environmentInspector);
         inspectors.add(classloadingInspector);
         inspectors.add(systemControlInspector);
@@ -510,6 +515,9 @@ public class DebugAgentAutoConfiguration {
         inspectors.add(eventInspector);
         inspectors.add(beanGraphInspector);
         addIfExists(ctx, ResourceLimitsInspector.class, inspectors);
+        addIfExists(ctx, NetworkConfigInspector.class, inspectors);
+        // LogInspector only exists when Logback is on the classpath (see logInspector()).
+        addIfExists(ctx, LogInspector.class, inspectors);
 
         // Conditionally add optional inspectors (only if beans exist)
         addIfExists(ctx, DataSourceInspector.class, inspectors);

@@ -59,7 +59,7 @@ class StartupWarningsWiringTest {
         anonymous.setApiKey("");
         ToolRegistry first = auto.toolRegistry(new StaticApplicationContext(), anonymous,
                 new com.debugagent.inspector.JvmInspector(), new com.debugagent.inspector.SpringInspector(),
-                new com.debugagent.inspector.WatchPointManager(), new com.debugagent.inspector.LogInspector(),
+                new com.debugagent.inspector.WatchPointManager(),
                 new com.debugagent.inspector.EnvironmentInspector(), new com.debugagent.inspector.ClassloadingInspector(),
                 new com.debugagent.inspector.SystemControlInspector(), new com.debugagent.inspector.MBeanInspector(),
                 new com.debugagent.inspector.CompilationInspector(), new com.debugagent.inspector.EventInspector(),
@@ -72,7 +72,7 @@ class StartupWarningsWiringTest {
         authenticated.setApiKey("agent-secret");
         ToolRegistry second = auto.toolRegistry(new StaticApplicationContext(), authenticated,
                 new com.debugagent.inspector.JvmInspector(), new com.debugagent.inspector.SpringInspector(),
-                new com.debugagent.inspector.WatchPointManager(), new com.debugagent.inspector.LogInspector(),
+                new com.debugagent.inspector.WatchPointManager(),
                 new com.debugagent.inspector.EnvironmentInspector(), new com.debugagent.inspector.ClassloadingInspector(),
                 new com.debugagent.inspector.SystemControlInspector(), new com.debugagent.inspector.MBeanInspector(),
                 new com.debugagent.inspector.CompilationInspector(), new com.debugagent.inspector.EventInspector(),
@@ -93,7 +93,7 @@ class StartupWarningsWiringTest {
         authenticated.setApiKey("agent-secret");
         ToolRegistry registry = auto.toolRegistry(new StaticApplicationContext(), authenticated,
                 new com.debugagent.inspector.JvmInspector(), new com.debugagent.inspector.SpringInspector(),
-                new com.debugagent.inspector.WatchPointManager(), new com.debugagent.inspector.LogInspector(),
+                new com.debugagent.inspector.WatchPointManager(),
                 new com.debugagent.inspector.EnvironmentInspector(), new com.debugagent.inspector.ClassloadingInspector(),
                 new com.debugagent.inspector.SystemControlInspector(), new com.debugagent.inspector.MBeanInspector(),
                 new com.debugagent.inspector.CompilationInspector(), new com.debugagent.inspector.EventInspector(),

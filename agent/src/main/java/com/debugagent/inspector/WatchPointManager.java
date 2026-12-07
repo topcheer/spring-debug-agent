@@ -299,6 +299,9 @@ public class WatchPointManager implements ApplicationContextAware {
         Map<String, Object> result = new LinkedHashMap<>();
 
         try {
+            if (ctx == null) {
+                return ReflectionHelper.noSpringContext(); // javaagent JVM-only mode
+            }
             Object bean = ctx.getBean(beanName);
             if (bean == null) {
                 return Map.of("error", "Bean not found: " + beanName);
@@ -334,7 +337,7 @@ public class WatchPointManager implements ApplicationContextAware {
                     "Note: field values are polled on each get_watch_results call.");
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;

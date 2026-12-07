@@ -2,6 +2,7 @@ package com.debugagent.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.debugagent.tool.annotation.ToolParam;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,6 +63,15 @@ public class ToolExecutor {
                 Parameter param = params[i];
                 String paramName = camelToSnake(param.getName());
                 JsonNode valueNode = argsNode.get(paramName);
+
+                // A required parameter the model omitted (or sent empty) is a validation answer, never a
+                // null the tool body has to survive ("Bean not found: null", NullPointerException on
+                // keyword.toLowerCase(), ...). Same contract as the other ports.
+                ToolParam meta = param.getAnnotation(ToolParam.class);
+                boolean blank = valueNode != null && valueNode.isTextual() && valueNode.asText().isBlank();
+                if (meta != null && meta.required() && (valueNode == null || valueNode.isNull() || blank)) {
+                    return errorJson(paramName + " is required");
+                }
 
                 if (valueNode != null && !valueNode.isNull()) {
                     args[i] = convertValue(valueNode, param.getType());

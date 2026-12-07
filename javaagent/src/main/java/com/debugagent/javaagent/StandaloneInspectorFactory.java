@@ -139,16 +139,20 @@ public class StandaloneInspectorFactory {
         addInspector(inspectors, new ClassloadingInspector());
         addInspector(inspectors, new SystemControlInspector());
         addInspector(inspectors, new MBeanInspector());
-        addInspector(inspectors, new EventInspector());
-        addInspector(inspectors, new BeanGraphInspector());
+        // EventInspector, BeanGraphInspector, ThreadPoolInspector, TlsInspector, OpenApiInspector and
+        // WatchPointManager read the Spring context: in javaagent mode inside a Spring app it must be
+        // injected exactly as for the conditional inspectors below, otherwise every ctx-backed tool NPEs.
+        addInspector(inspectors, createContextAware(new EventInspector()));
+        addInspector(inspectors, createContextAware(new BeanGraphInspector()));
         addInspector(inspectors, new ProfilingInspector());
-        addInspector(inspectors, new ThreadPoolInspector());
-        addInspector(inspectors, new TlsInspector());
-        addInspector(inspectors, new OpenApiInspector());
+        addInspector(inspectors, createContextAware(new ThreadPoolInspector()));
+        addInspector(inspectors, createContextAware(new TlsInspector()));
+        addInspector(inspectors, createContextAware(new OpenApiInspector()));
         addInspector(inspectors, new ResourceLimitsInspector());
+        addInspector(inspectors, new NetworkConfigInspector());
 
         // WatchPointManager — inject pre-existing Instrumentation
-        WatchPointManager wpm = new WatchPointManager();
+        WatchPointManager wpm = createContextAware(new WatchPointManager());
         injectInstrumentation(wpm);
         addInspector(inspectors, wpm);
 
@@ -157,7 +161,11 @@ public class StandaloneInspectorFactory {
             // These need ApplicationContext to be useful
             addInspector(inspectors, createContextAware(new SpringInspector()));
             addInspector(inspectors, createContextAware(new EnvironmentInspector()));
-            addInspector(inspectors, createContextAware(new LogInspector()));
+            // LogInspector's class references Logback types directly: without Logback on the host
+            // classpath loading the class fails with NoClassDefFoundError and would abort the whole
+            // agent, so it is only created when Logback is present.
+            addIfClassPresent(inspectors, "ch.qos.logback.classic.Logger",
+                    () -> createContextAware(new LogInspector()));
 
             // === Conditional inspectors (check classpath) ===
             addIfClassPresent(inspectors, "javax.sql.DataSource", () -> {

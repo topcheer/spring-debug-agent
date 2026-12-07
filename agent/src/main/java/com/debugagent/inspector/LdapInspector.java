@@ -224,12 +224,12 @@ public class LdapInspector implements ApplicationContextAware {
 
         } catch (Exception e) {
             result.put("status", "failed");
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
 
             // Root cause analysis
             Throwable cause = e.getCause();
             if (cause != null) {
-                result.put("rootCause", cause.getClass().getSimpleName() + ": " + cause.getMessage());
+                result.put("rootCause", ReflectionHelper.describe(cause));
 
                 String msg = cause.getMessage();
                 if (msg != null) {
@@ -447,7 +447,7 @@ public class LdapInspector implements ApplicationContextAware {
 
         } catch (Exception e) {
             Map<String, Object> err = new LinkedHashMap<>();
-            err.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            err.put("error", ReflectionHelper.describe(e));
             if (e.getCause() != null) {
                 err.put("rootCause", e.getCause().getMessage());
             }

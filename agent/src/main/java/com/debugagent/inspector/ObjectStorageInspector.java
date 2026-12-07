@@ -60,7 +60,7 @@ public class ObjectStorageInspector implements ApplicationContextAware {
                     }
                 }
             } catch (Exception e) {
-                buckets.add(Map.of("error", "AWS S3: " + e.getClass().getSimpleName() + ": " + e.getMessage()));
+                buckets.add(Map.of("error", "AWS S3: " + ReflectionHelper.describe(e)));
                 return buckets;
             }
         }
@@ -85,7 +85,7 @@ public class ObjectStorageInspector implements ApplicationContextAware {
                     return buckets;
                 }
             } catch (Exception e) {
-                buckets.add(Map.of("error", "MinIO: " + e.getClass().getSimpleName() + ": " + e.getMessage()));
+                buckets.add(Map.of("error", "MinIO: " + ReflectionHelper.describe(e)));
                 return buckets;
             }
         }
@@ -129,7 +129,7 @@ public class ObjectStorageInspector implements ApplicationContextAware {
                     }
                 }
             } catch (Exception e) {
-                result.put("error", "AWS S3: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                result.put("error", "AWS S3: " + ReflectionHelper.describe(e));
             }
             return result;
         }
@@ -156,7 +156,7 @@ public class ObjectStorageInspector implements ApplicationContextAware {
                     result.put("eTag", ReflectionHelper.invokeMethod(response, "etag"));
                 }
             } catch (Exception e) {
-                result.put("error", "MinIO: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                result.put("error", "MinIO: " + ReflectionHelper.describe(e));
             }
             return result;
         }

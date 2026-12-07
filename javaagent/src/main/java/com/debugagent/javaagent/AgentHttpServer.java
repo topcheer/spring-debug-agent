@@ -73,7 +73,7 @@ public class AgentHttpServer {
     public void start() {
         if (started.compareAndSet(false, true)) {
             server.start();
-            log.info("Agent HTTP server started on port {}", config.getPort());
+            log.info("Agent HTTP server started on port {} (configured {})", getBoundPort(), config.getPort());
         }
     }
 

@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationContext;
 
 import java.lang.instrument.Instrumentation;
+import java.net.BindException;
 
 /**
  * Entry point for agent initialization, loaded by the {@link AgentClassLoader}
@@ -60,19 +61,39 @@ public class AgentLauncher {
             DebugAgentEngine engine = (DebugAgentEngine) result[0];
             int toolCount = (Integer) result[1];
 
-            // Start HTTP server
+            // Start HTTP server (port=0 is supported: report the port actually bound)
             AgentHttpServer server = new AgentHttpServer(engine, config, toolCount);
             server.start();
 
-            log.info("Spring Debug Agent javaagent ready on port {}", config.getPort());
-            System.err.println("[spring-debug-agent] Ready! Chat UI: http://localhost:" + config.getPort());
-            System.err.println("[spring-debug-agent] Health: http://localhost:" + config.getPort() + "/api/health");
+            int boundPort = server.getBoundPort();
+            log.info("Spring Debug Agent javaagent ready on port {}", boundPort);
+            System.err.println("[spring-debug-agent] Ready! Chat UI: http://localhost:" + boundPort);
+            System.err.println("[spring-debug-agent] Health: http://localhost:" + boundPort + "/api/health");
 
         } catch (Throwable t) {
             // SWALLOW — must never affect the host application
             log.error("Agent initialization failed (suppressed)", t);
-            System.err.println("[spring-debug-agent] Initialization failed (suppressed): " + t.getMessage());
+            System.err.println("[spring-debug-agent] Initialization failed (suppressed): "
+                    + failureMessage(t, config));
             t.printStackTrace(System.err);
         }
+    }
+
+    /** The bind failure gets the fix spelled out; everything else keeps its raw message. */
+    static String failureMessage(Throwable t, AgentConfig config) {
+        if (hasCause(t, BindException.class)) {
+            return "port " + config.getPort() + " is already in use (set port=<free port> via agent args, "
+                    + "-Ddebug-agent.port or DEBUG_AGENT_PORT)";
+        }
+        return t.getMessage() != null ? t.getMessage() : t.toString();
+    }
+
+    private static boolean hasCause(Throwable t, Class<? extends Throwable> type) {
+        for (Throwable cause = t; cause != null; cause = cause.getCause()) {
+            if (type.isInstance(cause)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -86,7 +86,7 @@ public class CassandraInspector implements ApplicationContextAware {
             result.put("keyspace", keyspace != null ? ReflectionHelper.safeToString(keyspace) : null);
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         // Spring properties
@@ -210,7 +210,7 @@ public class CassandraInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         // Request configuration from Spring properties
@@ -319,7 +319,7 @@ public class CassandraInspector implements ApplicationContextAware {
                 result.put("returnedRows", count);
             }
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;

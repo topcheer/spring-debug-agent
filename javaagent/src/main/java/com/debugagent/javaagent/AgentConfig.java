@@ -15,6 +15,8 @@ package com.debugagent.javaagent;
  * The read-only-by-default gate follows it too: {@code allow-mutating-tools=true} (agent arg),
  * -Ddebug-agent.allow-mutating-tools=true or DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true, and
  * {@code endpoint-allowed-hosts=a;b} / -Ddebug-agent.endpoint-allowed-hosts=a,b / DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS=a,b.
+ * The HTTP port follows the same chain: {@code port=9900} (agent arg), -Ddebug-agent.port=9900 or
+ * DEBUG_AGENT_PORT=9900.
  *
  * This class has NO Spring references — safe to load in System ClassLoader.
  */
@@ -163,6 +165,7 @@ public class AgentConfig {
         maxHistory = getEnvInt("DEBUG_AGENT_MAX_HISTORY", maxHistory, DEFAULT_MAX_HISTORY);
         maxBodyBytes = getEnvInt("DEBUG_AGENT_MAX_BODY_BYTES", maxBodyBytes, DEFAULT_MAX_BODY_BYTES);
         rateLimitPerMinute = getEnvInt("DEBUG_AGENT_RATE_LIMIT", rateLimitPerMinute, DEFAULT_RATE_LIMIT_PER_MINUTE);
+        port = getEnvInt("DEBUG_AGENT_PORT", port, port);
         // Env vars are the last resort; an unparsable value keeps the safe default (off).
         if (allowMutatingTools == null) {
             allowMutatingTools = getEnvBool("DEBUG_AGENT_ALLOW_MUTATING_TOOLS", false, false);

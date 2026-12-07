@@ -146,7 +146,7 @@ public class FeatureFlagInspector implements ApplicationContextAware {
     @DebugTool(description = "Search auto-configuration classes by keyword. Returns match status, reasons, "
             + "and conditions. Useful for finding why a specific auto-configuration was enabled or disabled.")
     public Map<String, Object> searchAutoConfigurations(
-            @ToolParam(description = "Keyword to search (e.g. 'Redis', 'Kafka', 'Security')") String keyword
+            @ToolParam(description = "Keyword to search (e.g. 'Redis', 'Kafka', 'Security')", required = true) String keyword
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

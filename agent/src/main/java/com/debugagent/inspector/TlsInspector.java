@@ -42,6 +42,9 @@ public class TlsInspector implements ApplicationContextAware {
                     + "if omitted, uses server.ssl.key-store-password from config") String password
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
+        if (ctx == null) {
+            return ReflectionHelper.noSpringContext(); // javaagent JVM-only mode
+        }
         Environment env = ctx.getEnvironment();
 
         String ksPath = env.getProperty("server.ssl.key-store");
@@ -113,6 +116,9 @@ public class TlsInspector implements ApplicationContextAware {
             @ToolParam(description = "Keystore password (optional, uses config default if omitted)") String password
     ) {
         List<Map<String, Object>> certs = new ArrayList<>();
+        if (ctx == null) {
+            return List.of(ReflectionHelper.noSpringContext()); // javaagent JVM-only mode
+        }
         Environment env = ctx.getEnvironment();
         String ksPassword = password != null && !password.isBlank() ? password
                 : env.getProperty("server.ssl.key-store-password");
@@ -211,7 +217,7 @@ public class TlsInspector implements ApplicationContextAware {
             result.put("status", "failed");
             result.put("host", host);
             result.put("port", port);
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
 
             // Common error hints
             String msg = e.getMessage();
@@ -252,26 +258,28 @@ public class TlsInspector implements ApplicationContextAware {
             result.put("defaultCipherSuites", Arrays.asList(socket.getEnabledCipherSuites()));
             result.put("supportedCipherSuites", Arrays.asList(socket.getSupportedCipherSuites()));
 
-            // Spring Boot TLS config
-            Environment env = ctx.getEnvironment();
-            String[] tlsProps = {
-                    "server.ssl.enabled-protocols", "server.ssl.ciphers",
-                    "server.ssl.protocol", "server.ssl.enabled"
-            };
-            Map<String, String> springTls = new LinkedHashMap<>();
-            for (String prop : tlsProps) {
-                String val = env.getProperty(prop);
-                if (val != null) {
-                    springTls.put(prop, val);
+            // Spring Boot TLS config (optional: absent in javaagent JVM-only mode)
+            if (ctx != null) {
+                Environment env = ctx.getEnvironment();
+                String[] tlsProps = {
+                        "server.ssl.enabled-protocols", "server.ssl.ciphers",
+                        "server.ssl.protocol", "server.ssl.enabled"
+                };
+                Map<String, String> springTls = new LinkedHashMap<>();
+                for (String prop : tlsProps) {
+                    String val = env.getProperty(prop);
+                    if (val != null) {
+                        springTls.put(prop, val);
+                    }
                 }
-            }
-            if (!springTls.isEmpty()) {
-                result.put("springBootTlsConfig", springTls);
+                if (!springTls.isEmpty()) {
+                    result.put("springBootTlsConfig", springTls);
+                }
             }
 
             socket.close();
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -327,7 +335,7 @@ public class TlsInspector implements ApplicationContextAware {
             } catch (Exception ignored) {}
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -386,7 +394,7 @@ public class TlsInspector implements ApplicationContextAware {
 
         } catch (Exception e) {
             info.put("status", "error");
-            info.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            info.put("error", ReflectionHelper.describe(e));
         }
 
         return info;

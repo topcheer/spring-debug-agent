@@ -72,7 +72,7 @@ public class SentinelInspector implements ApplicationContextAware {
                 }
             }
         } catch (Exception e) {
-            result.add(Map.of("error", "Sentinel not available: " + e.getMessage()));
+            result.add(Map.of("error", "Sentinel not available: " + ReflectionHelper.describe(e)));
         }
 
         if (result.isEmpty()) {
@@ -121,7 +121,7 @@ public class SentinelInspector implements ApplicationContextAware {
                 }
             }
         } catch (Exception e) {
-            result.add(Map.of("error", "Sentinel not available: " + e.getMessage()));
+            result.add(Map.of("error", "Sentinel not available: " + ReflectionHelper.describe(e)));
         }
 
         if (result.isEmpty()) {
@@ -192,7 +192,7 @@ public class SentinelInspector implements ApplicationContextAware {
                 }
             }
         } catch (Exception e) {
-            result.put("error", "Sentinel not available: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", "Sentinel not available: " + ReflectionHelper.describe(e));
         }
 
         return result;

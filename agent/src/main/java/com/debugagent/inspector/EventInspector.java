@@ -100,6 +100,9 @@ public class EventInspector implements ApplicationContextAware {
             @ToolParam(description = "Filter by event type name. Leave empty for all.") String typeFilter
     ) {
         List<Map<String, Object>> result = new ArrayList<>();
+        if (ctx == null) {
+            return List.of(ReflectionHelper.noSpringContext()); // javaagent JVM-only mode
+        }
         try {
             // Access the application event multicaster
             Object multicaster = getEventMulticaster();

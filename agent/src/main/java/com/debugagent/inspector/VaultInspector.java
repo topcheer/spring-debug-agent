@@ -64,7 +64,7 @@ public class VaultInspector implements ApplicationContextAware {
                 engines.add(Map.of("note", "No secret engines reported by Vault."));
             }
         } catch (Exception e) {
-            engines.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            engines.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         return engines;
@@ -145,7 +145,7 @@ public class VaultInspector implements ApplicationContextAware {
             result.put("note", "No metadata at " + metadataPath
                     + ". Path may not be versioned KV; falling back to direct read.");
         } catch (Exception e) {
-            result.put("metadataError", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("metadataError", ReflectionHelper.describe(e));
         }
 
         // Fallback: direct read of the path
@@ -166,7 +166,7 @@ public class VaultInspector implements ApplicationContextAware {
                 result.put("found", false);
             }
         } catch (Exception e) {
-            result.put("error", "Read failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", "Read failed: " + ReflectionHelper.describe(e));
         }
 
         return result;

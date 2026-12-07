@@ -141,7 +141,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
         } catch (Exception e) {
             result.put("method", method);
             result.put("url", url);
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -249,7 +249,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
 
                     } catch (Exception e) {
                         testResult.put("status", -1);
-                        testResult.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+                        testResult.put("error", ReflectionHelper.describe(e));
                     }
 
                     results.add(testResult);
@@ -326,7 +326,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
 
         } catch (Exception e) {
             result.put("url", url);
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;
@@ -512,7 +512,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            result.put("error", ReflectionHelper.describe(e));
         }
 
         return result;

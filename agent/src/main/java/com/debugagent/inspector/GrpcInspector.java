@@ -62,7 +62,7 @@ public class GrpcInspector implements ApplicationContextAware {
                 }
             }
         } catch (Exception e) {
-            channels.add(Map.of("error", e.getClass().getSimpleName() + ": " + e.getMessage()));
+            channels.add(Map.of("error", ReflectionHelper.describe(e)));
         }
 
         if (channels.isEmpty()) {
@@ -139,7 +139,7 @@ public class GrpcInspector implements ApplicationContextAware {
             }
         } catch (Exception e) {
             services.add(Map.of("error", "BindableService scan failed: "
-                    + e.getClass().getSimpleName() + ": " + e.getMessage()));
+                    + ReflectionHelper.describe(e)));
         }
 
         // Server beans (running gRPC servers)

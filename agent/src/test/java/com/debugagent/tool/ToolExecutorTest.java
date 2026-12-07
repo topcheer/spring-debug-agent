@@ -1,6 +1,7 @@
 package com.debugagent.tool;
 
 import com.debugagent.tool.annotation.DebugTool;
+import com.debugagent.tool.annotation.ToolParam;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,11 @@ class ToolExecutorTest {
         @DebugTool(description = "ok")
         public String ok() {
             return "fine";
+        }
+
+        @DebugTool(description = "needs a keyword")
+        public String needsKeyword(@ToolParam(description = "kw", required = true) String keyword) {
+            return "got " + keyword;
         }
     }
 
@@ -67,6 +73,14 @@ class ToolExecutorTest {
     void malformedArgumentsAreReportedAsErrorMap() throws Exception {
         JsonNode node = JSON.readTree(executor().execute("ok", "{not json"));
         assertTrue(node.has("error"));
+    }
+
+    @Test
+    void omittedRequiredParameterIsAValidationErrorNeverAToolCrash() throws Exception {
+        // {} and a blank value are both "omitted": the body used to receive null and die on keyword.toLowerCase()
+        assertEquals("{\"error\":\"keyword is required\"}", executor().execute("needs_keyword", "{}"));
+        assertEquals("{\"error\":\"keyword is required\"}", executor().execute("needs_keyword", "{\"keyword\": \"  \"}"));
+        assertEquals("\"got x\"", executor().execute("needs_keyword", "{\"keyword\":\"x\"}"));
     }
 
     @Test
