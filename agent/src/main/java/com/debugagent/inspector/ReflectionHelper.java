@@ -235,8 +235,35 @@ public final class ReflectionHelper {
         if (t instanceof NullPointerException) {
             return "a required value was null - the tool needs a parameter or a dependency that is not available";
         }
-        String message = t.getMessage();
-        return message != null && !message.isBlank() ? message : t.getClass().getSimpleName();
+        // Many network failures carry no message of their own (java.net.ConnectException
+        // is the classic): look down the cause chain before giving up.
+        for (Throwable c = t; c != null; c = c.getCause()) {
+            String message = c.getMessage();
+            if (message != null && !message.isBlank()) {
+                return message;
+            }
+        }
+        if (t instanceof java.net.ConnectException) {
+            return "connection refused - the service is not reachable on the configured host and port";
+        }
+        if (t instanceof java.net.SocketTimeoutException) {
+            return "the connection timed out";
+        }
+        if (t instanceof java.net.UnknownHostException) {
+            return "unknown host";
+        }
+        if (t instanceof java.net.BindException) {
+            return "the port is already in use";
+        }
+        if (t instanceof IllegalStateException) {
+            return "the tool cannot run in the current state (not initialized or not configured)";
+        }
+        if (t instanceof UnsupportedOperationException) {
+            return "not supported on this runtime";
+        }
+        // Last resort: never surface Java's taxonomy (the "...Exception" suffix).
+        String type = t.getClass().getSimpleName().replaceAll("(Exception|Error)$", "");
+        return type.isBlank() ? "the operation failed" : "the operation failed (" + type + ")";
     }
 
     /** Error map for a tool that needs the Spring context while the agent runs without one. */
