@@ -33,6 +33,28 @@ Automated recordings of real multi-turn AI debugging sessions (click to watch):
 
 > All recordings were captured automatically via Playwright. See `demo-record.js` to record your own.
 
+## Add it with an AI coding agent
+
+Paste the prompt below into your coding agent (Claude Code, Codex, Cursor, ggcode, Copilot, ...).
+It is self-contained: the agent detects your framework, mounts the debug agent, keeps secrets in the
+environment, verifies the build and reports back.
+
+```text
+Integrate the Spring Boot debug agent (dev.ggcode:spring-debug-agent) into this repository. Full docs: https://github.com/topcheer/spring-debug-agent#quick-start
+
+Steps:
+1. Detect the build tool (Maven or Gradle), the Spring Boot version and the configuration files (application.yml / application.properties).
+2. Preferred - embedded mode: add the starter dependency dev.ggcode:spring-debug-agent with the latest release from Maven Central (https://github.com/topcheer/spring-debug-agent/releases). No code changes are needed: it auto-configures through Spring Boot.
+3. Add the debug-agent.llm configuration: api-key: ${LLM_API_KEY}, base-url and model for an OpenAI-compatible endpoint (defaults: https://api.openai.com/v1 and gpt-4o). Keep the key in the environment.
+4. If the project must not be modified (or for attaching to a running app), describe javaagent mode instead: download the fat JAR from https://github.com/topcheer/spring-debug-agent/releases/latest/download/spring-debug-agent-javaagent.jar and attach it with -javaagent:spring-debug-agent-javaagent.jar -Ddebug-agent.llm.api-key=... (separate port, default 9900). Do not add it to production startup scripts unless I ask.
+Constraints:
+- Configuration comes from environment variables only. Never hard-code keys and never commit secrets.
+- Do not change application behaviour, existing routes or middleware order beyond mounting the agent.
+- The agent has no authentication by default; that is only acceptable on localhost. Document debug-agent.api-key (DEBUG_AGENT_API_KEY) and debug-agent.enabled=false for any reachable environment and do not weaken either.
+- Leave DEBUG_AGENT_ALLOW_MUTATING_TOOLS off: troubleshooting stays read-only unless I opt in.
+Finish by running the project's build and tests, then report: the files you changed, the environment variables I must set (names only), and the chat UI URL.
+```
+
 ## Quick Start
 
 ### Mode A: Embedded (Maven dependency)
