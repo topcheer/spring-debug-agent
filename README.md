@@ -67,7 +67,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.11.0</version>
+    <version>0.11.1</version>
 </dependency>
 ```
 
@@ -101,7 +101,7 @@ That's it. The agent auto-configures via Spring Boot Starter — no code changes
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.11.0'
+implementation 'dev.ggcode:spring-debug-agent:0.11.1'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -1225,6 +1225,15 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.11.1 (2026-12-07)
+
+**Documentation only - no code changes.**
+
+- README: new **Add it with an AI coding agent** section. It contains a self-contained prompt to paste
+  into Claude Code, Codex, Cursor, ggcode, Copilot, ... so the agent integrates the debug agent into
+  your own project (embedded starter mode first; javaagent mode as the no-code-change alternative).
+- Install snippets updated to 0.11.1.
 
 ### v0.11.0 (2026-12-07)
 
