@@ -5,6 +5,7 @@ import com.debugagent.engine.DebugAgentEngine;
 import com.debugagent.engine.StartupWarnings;
 import com.debugagent.inspector.*;
 import com.debugagent.llm.OpenAiClient;
+import com.debugagent.metrics.MetricRecorder;
 import com.debugagent.tool.ToolExecutor;
 import com.debugagent.tool.ToolRegistry;
 import org.slf4j.Logger;
@@ -85,6 +86,10 @@ public class StandaloneInspectorFactory {
         // 3-4. Create inspectors and register them (applies the read-only gate from the config first)
         ToolRegistry registry = buildRegistry(config);
 
+        // Flight recorder: JavaAgentBootstrap already started it at premain (first start wins); this covers
+        // the paths that build the engine without the bootstrap (tests, a launcher used on its own).
+        MetricRecorder.getInstance().start(config.getMetricsIntervalSeconds());
+
         // 5. Create executor
         ToolExecutor executor = new ToolExecutor(registry);
 
@@ -150,6 +155,9 @@ public class StandaloneInspectorFactory {
         addInspector(inspectors, createContextAware(new OpenApiInspector()));
         addInspector(inspectors, new ResourceLimitsInspector());
         addInspector(inspectors, new NetworkConfigInspector());
+        // Flight recorder tools over the samples JavaAgentBootstrap's recorder takes (JVM metrics, ERROR log
+        // rate with Logback; the host's filter chain is not wrapped here, so its request metrics stay unavailable).
+        addInspector(inspectors, new MetricHistoryInspector(false));
 
         // WatchPointManager — inject pre-existing Instrumentation
         WatchPointManager wpm = createContextAware(new WatchPointManager());

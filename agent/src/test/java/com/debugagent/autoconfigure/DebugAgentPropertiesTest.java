@@ -58,6 +58,7 @@ class DebugAgentPropertiesTest {
         assertEquals(100, props.getMaxHistoryMessages());
         assertEquals(1048576, props.getMaxBodyBytes());
         assertEquals(60, props.getRateLimitPerMinute());
+        assertEquals(10, props.getMetricsIntervalSeconds());
     }
 
     @Test
@@ -148,6 +149,28 @@ class DebugAgentPropertiesTest {
         assertEquals(0, props.getMaxHistoryMessages());
         assertEquals(0, props.getMaxBodyBytes());
         assertEquals(0, props.getRateLimitPerMinute());
+    }
+
+    // ==================== Flight recorder: property -> DEBUG_AGENT_METRICS_INTERVAL_SECONDS -> default ====================
+
+    @Test
+    void metricsIntervalResolvesPropertyThenEnvironmentThenDefault() {
+        env(Map.of());
+        assertEquals(10, new DebugAgentProperties().getMetricsIntervalSeconds(), "default cadence is 10 s");
+
+        env(Map.of("DEBUG_AGENT_METRICS_INTERVAL_SECONDS", "5"));
+        assertEquals(5, new DebugAgentProperties().getMetricsIntervalSeconds());
+
+        env(Map.of("DEBUG_AGENT_METRICS_INTERVAL_SECONDS", "0"));
+        assertEquals(0, new DebugAgentProperties().getMetricsIntervalSeconds(), "0 is an explicit disable, not a default");
+
+        env(Map.of("DEBUG_AGENT_METRICS_INTERVAL_SECONDS", "soon"));
+        assertEquals(10, new DebugAgentProperties().getMetricsIntervalSeconds(), "an unparsable value falls back");
+
+        env(Map.of("DEBUG_AGENT_METRICS_INTERVAL_SECONDS", "5"));
+        assertEquals(30, bind(Map.of("debug-agent.metrics-interval-seconds", "30")).getMetricsIntervalSeconds(),
+                "the property wins over the env var");
+        assertEquals(0, bind(Map.of("debug-agent.metrics-interval-seconds", "0")).getMetricsIntervalSeconds());
     }
 
     @Test

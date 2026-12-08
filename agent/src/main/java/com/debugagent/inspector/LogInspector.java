@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -10,6 +11,7 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.atomic.LongAdder;
 
 /**
  * In-memory log capture via a real Logback appender.
@@ -21,8 +23,15 @@ import java.util.*;
 public class LogInspector {
 
     private static final int MAX_ENTRIES = 500;
+    /** Flight recorder: ERROR events that reached this ring buffer, cumulative (the buffer itself keeps only the last 500). */
+    private static final LongAdder errorCountTotal = new LongAdder();
     private final List<Map<String, Object>> ringBuffer = Collections.synchronizedList(new LinkedList<>());
     private boolean appenderRegistered = false;
+
+    /** ERROR log events captured by the appender, cumulative since the appender attached. */
+    public static long errorCountTotal() {
+        return errorCountTotal.sum();
+    }
 
     public LogInspector() {
         tryRegisterAppender();
@@ -57,6 +66,9 @@ public class LogInspector {
                 entry.put("logger", event.getLoggerName());
                 entry.put("thread", event.getThreadName());
                 entry.put("message", event.getFormattedMessage());
+                if (event.getLevel() != null && event.getLevel().isGreaterOrEqual(Level.ERROR)) {
+                    errorCountTotal.increment();
+                }
 
                 if (event.getThrowableProxy() != null) {
                     entry.put("exception", event.getThrowableProxy().getClassName()

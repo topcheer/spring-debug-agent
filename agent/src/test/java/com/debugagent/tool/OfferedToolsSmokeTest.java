@@ -68,11 +68,11 @@ class OfferedToolsSmokeTest {
             // Java-specific exception text that does not contain the word "Exception"
             "cannot be cast", "because \"this.", "is null");
 
-    /** Tool count registered today (255 = 253 before the network-config tools + 2 new ones). */
-    private static final int MIN_REGISTERED_TOOLS = 255;
+    /** Tool count registered today (257 = 255 before the flight-recorder tools + 2 new ones). */
+    private static final int MIN_REGISTERED_TOOLS = 257;
 
-    /** Offered = registered minus the mutating tools hidden while the gate is off (245 today). */
-    private static final int MIN_OFFERED_TOOLS = 245;
+    /** Offered = registered minus the mutating tools hidden while the gate is off (247 today). */
+    private static final int MIN_OFFERED_TOOLS = 247;
 
     private static final long TOOL_TIMEOUT_SECONDS = 30;
 
@@ -81,7 +81,7 @@ class OfferedToolsSmokeTest {
             "JvmInspector", "CompilationInspector", "ClassloadingInspector", "SystemControlInspector",
             "MBeanInspector", "EventInspector", "BeanGraphInspector", "ProfilingInspector",
             "ThreadPoolInspector", "TlsInspector", "OpenApiInspector", "ResourceLimitsInspector",
-            "NetworkConfigInspector", "WatchPointManager");
+            "NetworkConfigInspector", "MetricHistoryInspector", "WatchPointManager");
 
     @Test
     void everyOfferedToolSurvivesEmptyArgumentsWithAnEmptySpringContext() throws Exception {

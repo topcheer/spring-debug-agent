@@ -16,7 +16,9 @@ package com.debugagent.javaagent;
  * -Ddebug-agent.allow-mutating-tools=true or DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true, and
  * {@code endpoint-allowed-hosts=a;b} / -Ddebug-agent.endpoint-allowed-hosts=a,b / DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS=a,b.
  * The HTTP port follows the same chain: {@code port=9900} (agent arg), -Ddebug-agent.port=9900 or
- * DEBUG_AGENT_PORT=9900.
+ * DEBUG_AGENT_PORT=9900. The flight-recorder cadence follows it too: {@code metrics-interval-seconds=5}
+ * (agent arg), -Ddebug-agent.metrics-interval-seconds=5 or DEBUG_AGENT_METRICS_INTERVAL_SECONDS=5
+ * (0 disables; the recorder normalises anything else outside 1..3600 to the default 10).
  *
  * This class has NO Spring references — safe to load in System ClassLoader.
  */
@@ -28,6 +30,7 @@ public class AgentConfig {
     static final int DEFAULT_MAX_HISTORY = 100;
     static final int DEFAULT_MAX_BODY_BYTES = 1 << 20;
     static final int DEFAULT_RATE_LIMIT_PER_MINUTE = 60;
+    static final int DEFAULT_METRICS_INTERVAL_SECONDS = 10;
 
     private boolean enabled = true;
     private int port = 9900;
@@ -51,6 +54,9 @@ public class AgentConfig {
     private int maxHistory = DEFAULT_MAX_HISTORY;
     private int maxBodyBytes = DEFAULT_MAX_BODY_BYTES;
     private int rateLimitPerMinute = DEFAULT_RATE_LIMIT_PER_MINUTE;
+
+    // ---- Flight recorder (mirrors debug-agent.metrics-interval-seconds / DEBUG_AGENT_METRICS_INTERVAL_SECONDS) ----
+    private int metricsIntervalSeconds = DEFAULT_METRICS_INTERVAL_SECONDS;
 
     // ---- Read-only-by-default gate (mirrors debug-agent.allow-mutating-tools / endpoint-allowed-hosts) ----
     /** null = not set by agent args or -D; the env var is consulted last. */
@@ -107,6 +113,7 @@ public class AgentConfig {
             case "max-history", "maxhistory" -> maxHistory = parseInt(value, maxHistory);
             case "max-body-bytes", "maxbodybytes" -> maxBodyBytes = parseInt(value, maxBodyBytes);
             case "rate-limit", "ratelimit", "rate-limit-per-minute" -> rateLimitPerMinute = parseInt(value, rateLimitPerMinute);
+            case "metrics-interval-seconds", "metricsinterval", "metricsintervalseconds" -> metricsIntervalSeconds = parseInt(value, metricsIntervalSeconds);
             case "allow-mutating-tools", "allowmutatingtools" -> allowMutatingTools = parseBool(value, false);
             case "endpoint-allowed-hosts", "endpointallowedhosts" -> endpointAllowedHosts = value;
         }
@@ -133,6 +140,7 @@ public class AgentConfig {
         maxHistory = getIntProp("debug-agent.max-history", maxHistory);
         maxBodyBytes = getIntProp("debug-agent.max-body-bytes", maxBodyBytes);
         rateLimitPerMinute = getIntProp("debug-agent.rate-limit-per-minute", rateLimitPerMinute);
+        metricsIntervalSeconds = getIntProp("debug-agent.metrics-interval-seconds", metricsIntervalSeconds);
         // Agent args win: -D only fills what the args did not set. An unparsable value keeps the
         // safe default (off).
         if (allowMutatingTools == null) {
@@ -170,6 +178,7 @@ public class AgentConfig {
         maxHistory = getEnvInt("DEBUG_AGENT_MAX_HISTORY", maxHistory, DEFAULT_MAX_HISTORY);
         maxBodyBytes = getEnvInt("DEBUG_AGENT_MAX_BODY_BYTES", maxBodyBytes, DEFAULT_MAX_BODY_BYTES);
         rateLimitPerMinute = getEnvInt("DEBUG_AGENT_RATE_LIMIT", rateLimitPerMinute, DEFAULT_RATE_LIMIT_PER_MINUTE);
+        metricsIntervalSeconds = getEnvInt("DEBUG_AGENT_METRICS_INTERVAL_SECONDS", metricsIntervalSeconds, DEFAULT_METRICS_INTERVAL_SECONDS);
         port = getEnvInt("DEBUG_AGENT_PORT", port, port);
         if (host == null || host.isBlank()) {
             host = getEnv("DEBUG_AGENT_HOST", null);
@@ -209,6 +218,9 @@ public class AgentConfig {
     public int getMaxHistory() { return maxHistory; }
     public int getMaxBodyBytes() { return maxBodyBytes; }
     public int getRateLimitPerMinute() { return rateLimitPerMinute; }
+
+    /** Seconds between flight-recorder samples (raw configured value; 0 disables, the recorder normalises the rest). */
+    public int getMetricsIntervalSeconds() { return metricsIntervalSeconds; }
 
     // ---- Read-only-by-default gate ----
 

@@ -24,6 +24,12 @@ import java.net.URLClassLoader;
  * ByteBuddy, Jackson, SLF4J etc. should be shared with the System CL to avoid
  * having two incompatible copies. Using parent-first delegation ensures a single
  * class identity for library classes.
+ *
+ * <h3>The flight recorder is deliberately not relocated</h3>
+ * {@code com.debugagent.metrics.*} stays un-relocated and is therefore parent-first here: the
+ * {@link JavaAgentBootstrap} starts {@code MetricRecorder} at premain through the System
+ * ClassLoader, and the inspector classes this loader loads later resolve the same class (one
+ * ring buffer) instead of a private copy. The package is JDK-only for that reason.
  */
 public class AgentClassLoader extends URLClassLoader {
 

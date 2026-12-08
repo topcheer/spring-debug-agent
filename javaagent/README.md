@@ -71,10 +71,21 @@ All settings can be provided via agent args, system properties (`-D`), or enviro
 | `POST /api/chat` per client IP per minute (`0` = unlimited) | `debug-agent.rate-limit-per-minute` | `DEBUG_AGENT_RATE_LIMIT` | `60` |
 | Allow tools that change state (watch points, GC, cache eviction, bean/MBean invocation, ...) | `debug-agent.allow-mutating-tools` | `DEBUG_AGENT_ALLOW_MUTATING_TOOLS` | `false` |
 | Extra hosts `compare_endpoints` may call besides loopback (comma-separated, exact match) | `debug-agent.endpoint-allowed-hosts` | `DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS` | *(empty = loopback only)* |
+| Seconds between flight-recorder samples for `get_metric_trends` / `get_metric_history` (720 kept; `0` disables, other values outside `1..3600` mean `10`) | `debug-agent.metrics-interval-seconds` | `DEBUG_AGENT_METRICS_INTERVAL_SECONDS` | `10` |
 
 Agent args for the same two settings: `allow-mutating-tools=true` and
 `endpoint-allowed-hosts=staging.example.com;10.0.0.5` (agent args are comma-tokenised, so the host
-list uses `;` there; the `-D` and env forms take a comma list).
+list uses `;` there; the `-D` and env forms take a comma list). The flight-recorder cadence as an agent
+arg is `metrics-interval-seconds=5`.
+
+### Flight recorder
+
+The flight recorder (`get_metric_trends`, `get_metric_history` — see the
+[main README](../README.md#metric-history--flight-recorder-metrichistoryinspector--2-tools)) starts at
+`premain`, before the host application boots, so the JVM start-up is in the history too; its daemon
+sampler thread and ring buffer are shared with the tools the launcher registers later. The host's
+requests do not pass through `RequestCaptureFilter` in this mode, so the request metrics are reported as
+`unavailable_metrics`; JVM metrics, the GC counters and the ERROR log rate (Logback) are measured.
 
 ### Troubleshooting is read-only by default
 
@@ -132,20 +143,21 @@ java -javaagent:agent.jar=port=9900,api-key=sk-xxx,model=gpt-4o -jar app.jar
 JVM Startup
   │
   ├─ premain()                          ByteBuddy intercepts SpringApplication.run()
+  │   ├─ Start flight recorder            MetricRecorder samples every metrics-interval-seconds (daemon thread)
   │   ├─ Install SpringRunAdvice         Capture ApplicationContext return value
   │   └─ Start watcher thread (daemon)   Poll for context availability
   │
   └─ Watcher thread (once context ready)
       ├─ Create AgentClassLoader          Child-first CL for isolation
       ├─ AgentLauncher.init()             Load agent classes via child CL
-      │   ├─ StandaloneInspectorFactory   Create all 255 tools from context
+      │   ├─ StandaloneInspectorFactory   Create all 257 tools from context
       │   └─ AgentHttpServer              Start JDK HttpServer on port 9900
       └─ Log "Ready!" message
 ```
 
 ### Isolation Guarantees
 
-1. **Package relocation** — All agent classes relocated to `com.debugagent.internal.*` in the fat JAR. Zero classpath pollution.
+1. **Package relocation** — All agent classes relocated to `com.debugagent.internal.*` in the fat JAR. Zero classpath pollution. The one exception is the JDK-only flight-recorder core (`com.debugagent.metrics`), which stays un-relocated so that the recorder started at `premain` and the tools share one class and one buffer.
 2. **Child-first ClassLoader** — Agent classes loaded from isolated CL; Spring/app types resolve through the parent (app) CL.
 3. **No logging implementation** — Fat JAR excludes SLF4J implementations. Agent logs go through the host app's Logback/Log4j.
 4. **Daemon threads** — All agent threads are daemon; JVM shutdown is never blocked.

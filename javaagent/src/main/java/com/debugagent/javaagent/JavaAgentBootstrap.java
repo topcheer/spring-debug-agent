@@ -19,6 +19,7 @@ import net.bytebuddy.asm.Advice;
  * <ol>
  *   <li>{@code premain()} or {@code agentmain()} is called</li>
  *   <li>Saves {@link Instrumentation} and {@link AgentConfig}</li>
+ *   <li>Starts the flight recorder ({@code get_metric_history} / {@code get_metric_trends}; first sample immediately)</li>
  *   <li>Installs ByteBuddy {@link SpringRunAdvice} on {@code SpringApplication.run()}</li>
  *   <li>Starts a daemon watcher thread</li>
  * </ol>
@@ -86,6 +87,10 @@ public class JavaAgentBootstrap {
             // Install ByteBuddy transformer to capture Spring context
             installSpringContextInterceptor();
 
+            // Flight recorder: sampling starts at premain, not when the Spring context shows up, so the
+            // start-up phase is in the history too. Safe to do before anything else: it only observes.
+            startFlightRecorder(config.getMetricsIntervalSeconds());
+
             // Start watcher thread (daemon, won't block JVM shutdown)
             startWatcherThread();
 
@@ -98,6 +103,27 @@ public class JavaAgentBootstrap {
             // SWALLOW — must never affect the host application
             System.err.println("[spring-debug-agent] FATAL: Bootstrap failed (suppressed): " + t.getMessage());
             t.printStackTrace(System.err);
+        }
+    }
+
+    /**
+     * Starts the flight recorder the way premain does, through the system class loader. The recorder lives in
+     * {@code com.debugagent.metrics}, which the shade leaves un-relocated, so the tools the agent's child-first
+     * {@link AgentClassLoader} loads later resolve the very same class (parent-first) and read this buffer.
+     * Idempotent: the first start wins, {@code 0} disables. Never affects the host application.
+     * Package-visible for tests.
+     */
+    static void startFlightRecorder(int intervalSeconds) {
+        try {
+            Class<?> recorder = Class.forName("com.debugagent.metrics.MetricRecorder");
+            Object instance = recorder.getMethod("getInstance").invoke(null);
+            recorder.getMethod("start", int.class).invoke(instance, intervalSeconds);
+            int effective = (Integer) recorder.getMethod("intervalSeconds").invoke(instance);
+            String cadence = effective == 0 ? "disabled" : "sampling every " + effective + " s";
+            System.err.println("[spring-debug-agent] Flight recorder started (" + cadence
+                    + "; DEBUG_AGENT_METRICS_INTERVAL_SECONDS=" + intervalSeconds + ", 720 samples kept)");
+        } catch (Throwable t) {
+            System.err.println("[spring-debug-agent] Flight recorder not started (suppressed): " + t);
         }
     }
 

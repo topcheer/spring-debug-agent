@@ -24,6 +24,7 @@ import java.util.function.Function;
  *     rate-limit-per-minute: 60
  *     allow-mutating-tools: false         # opt in to watch points, GC, cache eviction, ... (read-only by default)
  *     endpoint-allowed-hosts: ""           # extra hosts compare_endpoints may call besides loopback
+ *     metrics-interval-seconds: 10         # flight recorder cadence (720 samples kept = 2 h); 0 disables metric history
  *
  * <p>Production-hardening properties resolve their value in a fixed order:
  * the bound property if set, otherwise the documented environment variable,
@@ -44,6 +45,7 @@ public class DebugAgentProperties {
     public static final String ENV_RATE_LIMIT = "DEBUG_AGENT_RATE_LIMIT";
     public static final String ENV_ALLOW_MUTATING_TOOLS = "DEBUG_AGENT_ALLOW_MUTATING_TOOLS";
     public static final String ENV_ENDPOINT_ALLOWED_HOSTS = "DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS";
+    public static final String ENV_METRICS_INTERVAL_SECONDS = "DEBUG_AGENT_METRICS_INTERVAL_SECONDS";
     // LLM settings follow the same order as every other setting: the property if
     // set, otherwise the LLM_* environment variable (shared by all six ports),
     // otherwise the default.
@@ -59,6 +61,8 @@ public class DebugAgentProperties {
     public static final int DEFAULT_MAX_BODY_BYTES = 1 << 20; // 1 MiB
     public static final int DEFAULT_RATE_LIMIT_PER_MINUTE = 60;
     public static final String DEFAULT_CORS_ORIGIN = "*";
+    /** Seconds between flight-recorder samples; 0 disables, anything else outside 1..3600 falls back to this. */
+    public static final int DEFAULT_METRICS_INTERVAL_SECONDS = 10;
 
     /**
      * Reads the process environment. Package-visible so tests can substitute a
@@ -128,6 +132,13 @@ public class DebugAgentProperties {
      */
     private String endpointAllowedHosts;
 
+    /**
+     * Seconds between flight-recorder samples ({@code get_metric_history} / {@code get_metric_trends}); 720 samples
+     * are kept regardless. {@code 0} disables metric history, any other value outside {@code 1..3600} falls back to
+     * the default (normalised by {@code MetricRecorder} when it starts).
+     */
+    private Integer metricsIntervalSeconds;
+
     private Llm llm = new Llm();
 
     public boolean isEnabled() {
@@ -182,6 +193,12 @@ public class DebugAgentProperties {
         return resolveString(endpointAllowedHosts, ENV_ENDPOINT_ALLOWED_HOSTS, "");
     }
     public void setEndpointAllowedHosts(String endpointAllowedHosts) { this.endpointAllowedHosts = endpointAllowedHosts; }
+
+    /** Resolved interval (property -> env -> default), not yet normalised; {@code 0} is an explicit disable. */
+    public int getMetricsIntervalSeconds() {
+        return resolveInt(metricsIntervalSeconds, ENV_METRICS_INTERVAL_SECONDS, DEFAULT_METRICS_INTERVAL_SECONDS);
+    }
+    public void setMetricsIntervalSeconds(int metricsIntervalSeconds) { this.metricsIntervalSeconds = metricsIntervalSeconds; }
 
     public Llm getLlm() { return llm; }
     public void setLlm(Llm llm) { this.llm = llm; }

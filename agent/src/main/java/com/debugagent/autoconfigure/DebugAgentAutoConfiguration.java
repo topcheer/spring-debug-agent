@@ -107,6 +107,21 @@ public class DebugAgentAutoConfiguration {
         return new NetworkConfigInspector();
     }
 
+    // Flight recorder: get_metric_trends / get_metric_history over the samples MetricSamplerLifecycle takes (no classpath requirements)
+    @Bean
+    public MetricHistoryInspector metricHistoryInspector() {
+        return new MetricHistoryInspector();
+    }
+
+    /**
+     * Starts the flight recorder with the application and stops it on context close (first sample immediately,
+     * then every {@code debug-agent.metrics-interval-seconds}; {@code 0} disables).
+     */
+    @Bean
+    public MetricSamplerLifecycle metricSamplerLifecycle(DebugAgentProperties props) {
+        return new MetricSamplerLifecycle(props.getMetricsIntervalSeconds());
+    }
+
     // ================================================================
     //  Inspectors — conditional on Spring Web MVC
     // ================================================================
@@ -516,6 +531,7 @@ public class DebugAgentAutoConfiguration {
         inspectors.add(beanGraphInspector);
         addIfExists(ctx, ResourceLimitsInspector.class, inspectors);
         addIfExists(ctx, NetworkConfigInspector.class, inspectors);
+        addIfExists(ctx, MetricHistoryInspector.class, inspectors);
         // LogInspector only exists when Logback is on the classpath (see logInspector()).
         addIfExists(ctx, LogInspector.class, inspectors);
 

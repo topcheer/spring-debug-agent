@@ -1,6 +1,7 @@
 package com.debugagent.autoconfigure;
 
 import com.debugagent.inspector.RequestCaptureFilter;
+import com.debugagent.metrics.MetricRecorder;
 import com.debugagent.tool.ToolExecutor;
 import com.debugagent.tool.ToolRegistry;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -167,6 +168,62 @@ class DebugAgentAutoConfigurationContextTest {
             assertEquals(0, finished.get("total").asInt(), "ended request still in flight: " + finished);
             assertEquals(0, finished.get("requests").size(), finished.toString());
         });
+    }
+
+    // ==================== Flight recorder lifecycle (embedded mode) ====================
+
+    private static void detachRecorder() {
+        MetricRecorder recorder = MetricRecorder.getInstance();
+        recorder.stop(); // started = false: the next context decides, whatever an earlier test left behind
+        recorder.clear();
+        recorder.resetClock();
+        recorder.resetCollector();
+    }
+
+    @Test
+    void realContextStartsTheFlightRecorderAndStopsItOnClose() throws Exception {
+        detachRecorder();
+        MetricRecorder recorder = MetricRecorder.getInstance();
+        runner("debug-agent.llm.api-key=llm-test-key", "debug-agent.metrics-interval-seconds=3600").run(context -> {
+            assertNull(context.getStartupFailure());
+            assertTrue(context.containsBean("metricSamplerLifecycle"), "the lifecycle bean is part of the auto-configuration");
+            assertTrue(recorder.isStarted(), "the context must start the recorder");
+            assertEquals(3600, recorder.intervalSeconds(), "the bound property reaches the recorder");
+            assertTrue(recorder.sampleCount() >= 1, "the first sample is taken when the context starts");
+
+            assertTrue(names(context.getBean(ToolRegistry.class)).containsAll(Set.of("get_metric_history", "get_metric_trends")));
+            ToolExecutor executor = context.getBean(ToolExecutor.class);
+            ObjectMapper json = new ObjectMapper();
+            JsonNode trends = json.readTree(executor.execute("get_metric_trends", "{}"));
+            assertFalse(trends.has("error"), trends.toString());
+            assertTrue(trends.get("total_samples").asInt() >= 1, trends.toString());
+            assertTrue(trends.get("trends").size() >= 3, "heap, threads and classes are always measurable: " + trends);
+            JsonNode history = json.readTree(executor.execute("get_metric_history",
+                    "{\"metric\":\"heap_used_bytes\"}"));
+            assertFalse(history.has("error"), history.toString());
+            assertTrue(history.get("available").asBoolean(), history.toString());
+            assertTrue(history.get("points").size() >= 1, history.toString());
+        });
+        assertFalse(recorder.isStarted(), "closing the context must stop the recorder");
+    }
+
+    @Test
+    void metricsIntervalBindsFromTheEnvironmentVariableAndZeroDisablesTheTools() {
+        detachRecorder();
+        MetricRecorder recorder = MetricRecorder.getInstance();
+        withEnvironmentVariable("DEBUG_AGENT_METRICS_INTERVAL_SECONDS", "0").run(context -> {
+            assertNull(context.getStartupFailure());
+            assertTrue(recorder.isStarted(), "a disabled recorder is still started (explicitly)");
+            assertFalse(recorder.isSampling(), "no sampler loop while disabled");
+            assertEquals(0, recorder.intervalSeconds(), "DEBUG_AGENT_METRICS_INTERVAL_SECONDS binds like the other settings");
+
+            String history = context.getBean(ToolExecutor.class)
+                    .execute("get_metric_history", "{\"metric\":\"heap_used_bytes\"}");
+            assertTrue(history.contains("metric history is disabled: DEBUG_AGENT_METRICS_INTERVAL_SECONDS=0"), history);
+            String trends = context.getBean(ToolExecutor.class).execute("get_metric_trends", "{}");
+            assertTrue(trends.contains("metric history is disabled: DEBUG_AGENT_METRICS_INTERVAL_SECONDS=0"), trends);
+        });
+        assertFalse(recorder.isStarted());
     }
 
     @Test

@@ -5,7 +5,7 @@ An AI-powered debugging agent for Spring Boot applications with two integration 
 - **Embedded mode** — Add one Maven dependency, configure an LLM key, and chat with your live application at `/agent` to inspect threads, memory, Spring beans, JMX MBeans, HTTP requests, metrics, and set runtime watch points — no external process, no agent attach, no IDE plugin required.
 - **Javaagent mode** *(new in v0.9.0)* — Attach to **any** Spring Boot app with zero code changes: `java -javaagent:agent.jar -jar app.jar`. The agent runs on a separate port (default 9900) and never interferes with the host application.
 
-> **255 diagnostic tools** across **69 inspectors** (245 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
+> **257 diagnostic tools** across **70 inspectors** (247 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
 
 ## Why?
 
@@ -186,6 +186,7 @@ system properties (`-Ddebug-agent.api-key=...`) or the env vars.
 | `rate-limit-per-minute` | `DEBUG_AGENT_RATE_LIMIT` | `60` | `POST /api/chat` requests per client IP per minute (429 beyond); `0` = unlimited |
 | `allow-mutating-tools` | `DEBUG_AGENT_ALLOW_MUTATING_TOOLS` | `false` | Opt in to tools that change state (watch points, `trigger_gc`, `dump_heap`, `evict_cache`, `invoke_bean_method`, `invoke_mbean_operation`, `invalidate_session`, `test_cassandra_query`). Off: hidden from the LLM and refused with a `disabled` error |
 | `endpoint-allowed-hosts` | `DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS` | *(empty = loopback only)* | Comma-separated extra hostnames `compare_endpoints` may call besides loopback (exact, case-insensitive). As a javaagent agent arg use `;` (`endpoint-allowed-hosts=a;b`) because agent args are comma-tokenised |
+| `metrics-interval-seconds` | `DEBUG_AGENT_METRICS_INTERVAL_SECONDS` | `10` | Seconds between flight-recorder samples for `get_metric_trends` / `get_metric_history` (720 samples kept = 2 h at the default); `0` disables metric history, any other value outside `1..3600` falls back to `10`. As a javaagent agent arg: `metrics-interval-seconds=5` |
 | `llm.*` | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | — | LLM provider settings (see Quick Start) |
 
 ### Troubleshooting is read-only by default
@@ -259,7 +260,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 
 ---
 
-## Diagnostic Tools (255 total)
+## Diagnostic Tools (257 total)
 
 ### JVM Diagnostics (`JvmInspector` — 14 tools)
 
@@ -915,6 +916,59 @@ try {
 
 Both answer the two network questions behind most "why is everything slow?" incidents. `get_http_client_config` reads the JDK system-property defaults (`sun.net.client.defaultConnectTimeout`/`defaultReadTimeout`, `http.keepAlive`, `http.maxConnections`, `http.proxyHost`/`https.proxyHost`/`http.nonProxyHosts`, `jdk.tls.client.protocols`/`https.protocols`) and performs no network I/O; `0`/unset timeouts are reported as `null` (infinite) and trigger the warnings. The per-bean pools of `RestTemplate`/`WebClient`/`RestClient` are not the default client and are not covered. `get_dns_info` (parameter `hostname`, default `localhost`) bounds the lookup to 5 s and reports a failure as `error`, never as a crash.
 
+### Metric History — flight recorder (`MetricHistoryInspector` — 2 tools)
+*Always available — no classpath requirements, no Spring context needed: registered in the embedded and the javaagent mode. Read-only.*
+
+Every other inspector reports the present. The flight recorder samples a fixed set of process metrics every
+`DEBUG_AGENT_METRICS_INTERVAL_SECONDS` (default 10 s) from the moment the agent is mounted — with the
+application context in the embedded mode, at `-javaagent` premain in the javaagent mode — keeps the last
+**720 samples** in a bounded ring buffer (2 h at the default cadence; `retention_minutes = interval × 720 / 60`)
+and serves them through two tools, so the model can answer "is it growing", "when did it start" and "is it
+getting worse" instead of only "how is it right now". It only observes: one daemon thread, a fixed-size
+buffer, no process spawn, a collector that throws has its sample dropped, and it stops when the context closes.
+
+| Tool | Description |
+|------|-------------|
+| `get_metric_trends` | Trends of every sampled metric over a window (`last_minutes`, default 10, capped at the retention): `current`, `first`, `last`, `min`, `max`, `avg`, `change_percent` and `trend` (`rising` / `falling` at 10%, `flat`), most changed first, plus `unavailable_metrics`. Start here |
+| `get_metric_history` | Time series of one metric (`metric`, required): `points` as `[ts_unix_ms, value]` oldest first (averaged into `max_points` buckets, default 60, max 300) and a `summary` with the same trend rule; `available: false` names a metric this runtime cannot measure |
+
+| Metric | Kind | Unit | Source on the JVM |
+|---|---|---|---|
+| `rss_bytes` | gauge | bytes | `/proc/self/statm` on Linux; **null on macOS/Windows** (no cheap source without spawning `ps`) |
+| `heap_used_bytes` | gauge | bytes | `Runtime.totalMemory() - Runtime.freeMemory()` |
+| `cpu_percent` | per_interval | percent_of_one_core | `com.sun.management.OperatingSystemMXBean.getProcessCpuTime()` deltas (user+system); 100 = one full core; null on JVMs without that bean |
+| `thread_count` | gauge | count | OS threads (`/proc/self/task`) on Linux, otherwise `ThreadMXBean.getThreadCount()` (JVM threads incl. daemons) |
+| `open_fds` | gauge | count | `/proc/self/fd` on Linux, `/dev/fd` on macOS (the calling process's descriptors, listing's own included); **null on Windows** |
+| `active_requests` | gauge | count | in-flight table of `RequestCaptureFilter` (embedded mode with the filter registered); **null in javaagent mode** and without the servlet API |
+| `request_rate` | per_interval | per_second | cumulative request counter of `RequestCaptureFilter`; **null in javaagent mode** |
+| `request_latency_ms` | per_interval | ms | average duration of the requests completed in the interval; `null` when none completed; **null in javaagent mode** |
+| `response_5xx_rate`, `response_4xx_rate` | per_interval | per_second | cumulative 5xx / 4xx counters of `RequestCaptureFilter`; **null in javaagent mode** |
+| `error_rate` | per_interval | per_second | ERROR log events captured by `LogInspector`'s Logback appender (not 5xx responses); **null without Logback** |
+| `gc_pause_ms` | per_interval | ms | `GarbageCollectorMXBean.getCollectionTime()` summed over all collectors |
+| `gc_count` | gauge | count | GC cycles since the agent was mounted (`GarbageCollectorMXBean.getCollectionCount()`, all collectors) |
+| `loaded_classes` | gauge | count | `ClassLoadingMXBean.getLoadedClassCount()` (JVM-specific extra) |
+
+The first thirteen names, kinds, units and meanings are the cross-port contract shared with every
+debug-agent port. `per_interval` values describe the interval that ended at the sample
+(`(counter - previous) / seconds`); the first sample has none. The javaagent cannot insert
+`RequestCaptureFilter` into the host's filter chain, so its request metrics are reported as unavailable
+(`unavailable_metrics`) instead of reading as "no traffic".
+
+**Trend rule** (identical in both tools): take the non-null values of the window in order, `k = n / 3`, and
+compare the mean of the first `k` values with the mean of the last `k` (with `k == 0` the first and the last
+value). Both zero → `flat`, change 0. First mean zero → `rising` with `change_percent: null` and the row note
+"was zero at the start of the window". Otherwise `change_percent = (lastMean - firstMean) / |firstMean| × 100`:
+`>= 10` → `rising`, `<= -10` → `falling`, else `flat`; no value → `unknown`.
+
+The `note` field joins these with `"; "` when several apply:
+
+- fewer than three samples in the window: `only N sample(s) in the window: trends become meaningful after a few minutes`
+- the oldest retained sample is younger than 120 s: `history covers only N s since the agent was mounted: start-up effects can dominate trends`
+- `get_metric_history` only, no value in the window: `no value in the window: <description>`
+
+`DEBUG_AGENT_METRICS_INTERVAL_SECONDS=0` disables sampling; both tools then answer with
+`error: "metric history is disabled: DEBUG_AGENT_METRICS_INTERVAL_SECONDS=0"`.
+
 ---
 
 ## Architecture
@@ -932,7 +986,7 @@ Both answer the two network questions behind most "why is everything slow?" inci
 │  │  └──────────┘     └────┬─────┘     └─────────────┘     │ │
 │  │                         │                                │ │
 │  │    ┌────────────────────┼────────────────────────┐      │ │
-│  │    │        69 Inspectors (255 tools)            │      │ │
+│  │    │        70 Inspectors (257 tools)            │      │ │
 │  │    │                    │                        │      │ │
 │  │  ┌─▼──┐ ┌────┐ ┌──────┐ ┌─────┐ ┌─────┐ ┌─────┐ │      │ │
 │  │  │JVM │ │Spng│ │Watch │ │ JMX │ │Reqs │ │Metrc│ │      │ │
@@ -965,7 +1019,7 @@ Both answer the two network questions behind most "why is everything slow?" inci
 | Decision | Rationale |
 |----------|-----------|
 | **Embedded** (not external attach) | Zero friction — works in any IDE, no JVM attach permissions |
-| **255 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
+| **257 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
 | **Custom HTTP client** (not Spring AI) | Minimal dependencies, works with any OpenAI-compatible endpoint |
 | **ByteBuddy** (not JDI) | Runtime bytecode enhancement, no separate agent process |
 | **Self-contained UI** (no CDN) | Works in enterprise environments with no internet access |
@@ -983,7 +1037,8 @@ spring-debug-agent/
 │   └── src/main/java/com/debugagent/
 │       ├── autoconfigure/           # Spring Boot auto-configuration
 │       │   ├── DebugAgentAutoConfiguration.java
-│       │   └── DebugAgentProperties.java
+│       │   ├── DebugAgentProperties.java
+│       │   └── MetricSamplerLifecycle.java # Starts the flight recorder with the context, stops it on close
 │       ├── llm/                     # LLM client layer
 │       │   ├── OpenAiClient.java    # HTTP client with retry + streaming
 │       │   └── model/               # ChatMessage, ToolCall, ChatRequest...
@@ -991,10 +1046,12 @@ spring-debug-agent/
 │       │   ├── annotation/          # @DebugTool, @ToolParam
 │       │   ├── ToolRegistry.java    # Discovers and registers tools
 │       │   └── ToolExecutor.java    # Invokes tools, marshals args
-│       ├── inspector/               # 69 diagnostic inspectors (255 tools)
+│       ├── inspector/               # 70 diagnostic inspectors (257 tools)
 │       │   ├── JvmInspector.java        # Threads, memory, GC, heap, process info
 │       │   ├── ResourceLimitsInspector.java # cgroup CPU/memory/pids limits + TCP socket states
 │       │   ├── NetworkConfigInspector.java # Default HTTP client timeouts/pool/proxy/TLS + DNS resolver info
+│       │   ├── MetricHistoryInspector.java # Flight recorder: get_metric_trends / get_metric_history
+│       ├── metrics/                  # Flight recorder core (MetricRecorder ring buffer, MetricSample, MetricDef)
 │       │   ├── SpringInspector.java      # Beans, config, annotations, methods
 │       │   ├── MBeanInspector.java       # JMX MBean browsing
 │       │   ├── RequestInspector.java     # HTTP request tracing + error search
@@ -1249,6 +1306,15 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### Unreleased
+
+**New tools** (read-only, embedded and javaagent modes): `get_metric_trends` and `get_metric_history`, the
+flight recorder over process metrics (heap, CPU, threads, GC, request and error rates, loaded classes)
+sampled every `DEBUG_AGENT_METRICS_INTERVAL_SECONDS` with the last 720 samples kept (2 h at the default),
+trend detection and downsampling. Embedded mode starts it with the application context (`SmartLifecycle`),
+the javaagent at premain; `RequestCaptureFilter` and `LogInspector` now keep cumulative request and
+ERROR counters next to their ring buffers. README tool tables were reconciled with the registry (255 -> 257 tools).
 
 ### v0.11.2 (2026-12-07)
 

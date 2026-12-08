@@ -16,6 +16,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.DoubleAdder;
+import java.util.concurrent.atomic.LongAdder;
 
 /**
  * HTTP filter that captures request metadata into an in-memory ring buffer
@@ -40,6 +42,34 @@ public class RequestCaptureFilter implements Filter {
     /** In-flight requests keyed by {@link InFlightRequest#id}. */
     static final ConcurrentHashMap<Long, InFlightRequest> inFlight = new ConcurrentHashMap<>();
     private static final AtomicLong inFlightSequence = new AtomicLong();
+
+    // Flight recorder: cumulative counters next to the ring buffer, so rates (get_metric_history /
+    // get_metric_trends) do not depend on the buffer's capacity. Advanced exactly where a request is recorded.
+    private static final LongAdder requestCountTotal = new LongAdder();
+    private static final DoubleAdder requestDurationMsTotal = new DoubleAdder();
+    private static final LongAdder response5xxTotal = new LongAdder();
+    private static final LongAdder response4xxTotal = new LongAdder();
+
+    /** Requests recorded by this filter and {@link #beginRequest}, cumulative. */
+    public static long requestCountTotal() { return requestCountTotal.sum(); }
+    /** Their total duration in milliseconds, cumulative. */
+    public static double requestDurationMsTotal() { return requestDurationMsTotal.sum(); }
+    /** Recorded responses with status >= 500, cumulative. */
+    public static long response5xxTotal() { return response5xxTotal.sum(); }
+    /** Recorded responses with status 400..499, cumulative. */
+    public static long response4xxTotal() { return response4xxTotal.sum(); }
+    /** Requests in flight right now. */
+    public static int inFlightCount() { return inFlight.size(); }
+
+    private static void countRequest(int status, double durationMs) {
+        requestCountTotal.increment();
+        requestDurationMsTotal.add(durationMs);
+        if (status >= 500) {
+            response5xxTotal.increment();
+        } else if (status >= 400 && status <= 499) {
+            response4xxTotal.increment();
+        }
+    }
 
     /** Callback returned by {@link #beginRequest}; call it once with the response status. */
     @FunctionalInterface
@@ -127,6 +157,7 @@ public class RequestCaptureFilter implements Filter {
         entry.put("status", status);
         entry.put("durationMs", Math.round(durationMs * 1000.0) / 1000.0);
         entry.put("clientIp", client);
+        countRequest(status, durationMs);
         addRecent(entry);
     }
 
@@ -195,6 +226,7 @@ public class RequestCaptureFilter implements Filter {
                     entry.put("slow", true);
                 }
 
+                countRequest(resp.getStatus(), durationMs);
                 addRecent(entry);
             } catch (Exception e) {
                 log.debug("Failed to capture request info: {}", e.getMessage());
