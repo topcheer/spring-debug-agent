@@ -550,4 +550,26 @@ class MetricHistoryInspectorTest {
         assertTrue(logInspector.errorCountTotal() >= 1, "the appender did not count the ERROR event");
         assertNull(ok("get_metric_history", "{\"metric\":\"request_rate\",\"last_minutes\":1}").get("error"));
     }
+
+    @Test
+    void errorCounterCountsEachEventOnceHoweverManyAppendersAreAttached() {
+        resetHistory(10);
+        recorder.resetCollector();
+        // Earlier contexts in this JVM left their appenders attached (several contexts, a devtools
+        // restart, other tests). Each of them still receives every event; only the newest one counts.
+        for (int i = 0; i < 5; i++) {
+            new LogInspector();
+        }
+        new LogInspector(); // the newest appender feeds the recorder's ERROR counter
+
+        recorder.sampleOnce();
+        MetricSample before = recorder.snapshot().samples().get(0);
+        LoggerFactory.getLogger("com.debugagent.inspector.flightrecorder.test").error("captured once");
+        recorder.sampleOnce();
+        MetricSample after = recorder.snapshot().samples().get(1);
+
+        assertNotNull(after.errorCount);
+        assertEquals(1, after.errorCount - before.errorCount, 1e-9,
+                "one ERROR event is counted once, whatever the number of attached appenders");
+    }
 }

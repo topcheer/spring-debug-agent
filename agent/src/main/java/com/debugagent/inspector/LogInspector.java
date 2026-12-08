@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
@@ -25,6 +26,13 @@ public class LogInspector {
     private static final int MAX_ENTRIES = 500;
     /** Flight recorder: ERROR events that reached this ring buffer, cumulative (the buffer itself keeps only the last 500). */
     private static final LongAdder errorCountTotal = new LongAdder();
+    /**
+     * The appender that currently feeds {@link #errorCountTotal}: the newest one. Every LogInspector attaches
+     * its own appender to the root logger, and several instances can live in one JVM (several contexts, a
+     * devtools restart, tests); with every appender counting, one ERROR event would be counted once per
+     * attached appender and the flight recorder's error_rate would read that many times too high.
+     */
+    private static final AtomicReference<InMemoryAppender> countingAppender = new AtomicReference<>();
     private final List<Map<String, Object>> ringBuffer = Collections.synchronizedList(new LinkedList<>());
     private boolean appenderRegistered = false;
 
@@ -46,6 +54,8 @@ public class LogInspector {
             appender.setContext(logbackLogger.getLoggerContext());
             appender.setName("DEBUG_AGENT_IN_MEMORY");
             appender.start();
+            // Newest appender counts: set before attaching so no ERROR event slips between the two.
+            countingAppender.set(appender);
             logbackLogger.addAppender(appender);
             appenderRegistered = true;
         } catch (Throwable e) {
@@ -66,7 +76,8 @@ public class LogInspector {
                 entry.put("logger", event.getLoggerName());
                 entry.put("thread", event.getThreadName());
                 entry.put("message", event.getFormattedMessage());
-                if (event.getLevel() != null && event.getLevel().isGreaterOrEqual(Level.ERROR)) {
+                if (event.getLevel() != null && event.getLevel().isGreaterOrEqual(Level.ERROR)
+                        && countingAppender.get() == this) {
                     errorCountTotal.increment();
                 }
 
