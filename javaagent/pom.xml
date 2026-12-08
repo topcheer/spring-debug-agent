@@ -12,7 +12,7 @@
     <parent>
         <groupId>dev.ggcode</groupId>
         <artifactId>spring-debug-agent-parent</artifactId>
-        <version>0.11.2</version>
+        <version>0.12.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -36,7 +36,7 @@
             <groupId>dev.ggcode</groupId>
             <artifactId>spring-debug-agent</artifactId>
             <!-- Reactor wiring: track the workspace agent so javaagent compiles against its current classes. -->
-            <version>0.11.3-SNAPSHOT</version>
+            <version>0.12.0</version>
             <exclusions>
                 <!-- Exclude provided-scope Spring deps — they come from the host app at runtime -->
                 <exclusion>

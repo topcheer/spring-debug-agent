@@ -67,7 +67,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.11.2</version>
+    <version>0.12.0</version>
 </dependency>
 ```
 
@@ -112,7 +112,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.11.2'
+implementation 'dev.ggcode:spring-debug-agent:0.12.0'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -122,7 +122,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.11.2/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.12.0/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1307,14 +1307,15 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 
 ## Changelog
 
-### Unreleased
+### v0.12.0 (2026-12-08)
 
 **New tools** (read-only, embedded and javaagent modes): `get_metric_trends` and `get_metric_history`, the
 flight recorder over process metrics (heap, CPU, threads, GC, request and error rates, loaded classes)
 sampled every `DEBUG_AGENT_METRICS_INTERVAL_SECONDS` with the last 720 samples kept (2 h at the default),
 trend detection and downsampling. Embedded mode starts it with the application context (`SmartLifecycle`),
 the javaagent at premain; `RequestCaptureFilter` and `LogInspector` now keep cumulative request and
-ERROR counters next to their ring buffers. README tool tables were reconciled with the registry (255 -> 257 tools).
+ERROR counters next to their ring buffers. README tool tables were reconciled with the registry (255 -> 257 tools). The flight recorder's ERROR
+counter counts each event once even when several `LogInspector` instances live in one JVM.
 
 ### v0.11.2 (2026-12-07)
 
