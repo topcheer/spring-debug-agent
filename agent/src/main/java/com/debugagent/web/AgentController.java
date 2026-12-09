@@ -12,6 +12,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import com.debugagent.engine.ChatCallback;
 import com.debugagent.engine.DebugAgentEngine;
 import com.debugagent.RuntimeSwitch;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -64,8 +66,12 @@ public class AgentController {
      * Sends events: content, tool_start, tool_result, done, error
      */
     @PostMapping(value = "/api/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter chat(@RequestBody ChatRequestDto request, HttpServletResponse response) throws IOException {
+    public SseEmitter chat(@RequestBody(required = false) String body, HttpServletResponse response) throws IOException {
         if (switchedOff(response)) {
+            return null;
+        }
+        ChatRequestDto request = read(body, ChatRequestDto.class, response);
+        if (request == null) {
             return null;
         }
         SseEmitter emitter = new SseEmitter(300_000L); // 5 min timeout
@@ -173,8 +179,12 @@ public class AgentController {
      * Clear conversation history for a session.
      */
     @PostMapping("/api/clear")
-    public String clear(@RequestBody ClearRequestDto request, HttpServletResponse response) throws IOException {
+    public String clear(@RequestBody(required = false) String body, HttpServletResponse response) throws IOException {
         if (switchedOff(response)) {
+            return null;
+        }
+        ClearRequestDto request = read(body, ClearRequestDto.class, response);
+        if (request == null) {
             return null;
         }
         String sessionId = request.sessionId();
@@ -205,6 +215,29 @@ public class AgentController {
         }
         response.sendError(HttpServletResponse.SC_NOT_FOUND);
         return true;
+    }
+
+    /**
+     * Parses a JSON body after the runtime gate. The POST endpoints take the raw body rather than a
+     * bound parameter on purpose: Spring resolves a bound parameter before the method runs, so a
+     * malformed body was answered with 400 - and a missing content type with 415 - even while the
+     * agent was switched off. With the raw body a switched-off agent answers 404 to every request,
+     * whatever it carries; the same bodies are still refused with 400 while it is open. Unknown
+     * properties are ignored, exactly as Spring MVC's message converter does.
+     */
+    private <T> T read(String body, Class<T> type, HttpServletResponse response) throws IOException {
+        T parsed = null;
+        try {
+            parsed = body == null || body.isBlank() ? null
+                    : objectMapper.readerFor(type).without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                            .readValue(body);
+        } catch (JsonProcessingException e) {
+            parsed = null;
+        }
+        if (parsed == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        }
+        return parsed;
     }
 
     // ==================== DTOs ====================

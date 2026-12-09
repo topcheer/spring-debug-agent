@@ -367,11 +367,12 @@ class RuntimeSwitchEmbeddedTest {
         MockHttpServletResponse page = new MockHttpServletResponse();
         assertNull(controller.chatPage(request("GET", "/agent", null), page));
         assertEquals(404, page.getStatus());
+        // The POST endpoints take the raw body and look at it only after the gate.
         MockHttpServletResponse chat = new MockHttpServletResponse();
-        assertNull(controller.chat(new AgentController.ChatRequestDto("hi", null), chat));
+        assertNull(controller.chat("{\"message\":", chat), "chat answered while the agent is switched off");
         assertEquals(404, chat.getStatus());
         MockHttpServletResponse clear = new MockHttpServletResponse();
-        assertNull(controller.clear(new AgentController.ClearRequestDto("default"), clear));
+        assertNull(controller.clear("{\"sessionId\":\"default\"}", clear));
         assertEquals(404, clear.getStatus());
 
         assertTrue(RuntimeSwitch.setEnabled(true));

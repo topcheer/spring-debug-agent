@@ -259,7 +259,9 @@ The two modes differ only in who produces the 404:
   travels through your application's own filter chain and your application answers the same 404 it
   answers for any unknown path (through its `/error` handling). `OPTIONS` requests (preflights
   included) get a bare 404 from the agent's filter instead, because Spring MVC's default resource
-  handler would otherwise answer every `OPTIONS` with 200.
+  handler would otherwise answer every `OPTIONS` with 200. The request body is not even looked
+  at while switched off: a malformed or empty body, which the agent refuses with 400 while it is
+  open, gets the same 404 as any other request.
 - **Javaagent** - the agent's own HTTP server answers `404` on its port.
 
 `debug-agent.enabled=false` stays a hard-off: without the toggle nothing is created (javaagent:

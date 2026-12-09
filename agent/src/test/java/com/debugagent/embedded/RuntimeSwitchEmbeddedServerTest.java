@@ -66,6 +66,42 @@ class RuntimeSwitchEmbeddedServerTest {
         RuntimeSwitch.resetForTest();
     }
 
+    /**
+     * While switched off the body is not even looked at: a malformed body, an empty body or a missing
+     * content type all answer the host's 404. (Spring binds a request-body parameter before the
+     * controller method runs, which used to answer 400 here and revealed an agent endpoint.)
+     */
+    @Test
+    void switchedOffAgentAnswers404WhateverTheRequestCarries() throws Exception {
+        // Open: the agent itself refuses a malformed or empty body.
+        assertEquals(400, post("/agent/api/chat", "{\"message\":", "application/json").statusCode());
+        assertEquals(400, post("/agent/api/chat", "", "application/json").statusCode());
+
+        assertTrue(RuntimeSwitch.setEnabled(false));
+        for (String path : new String[]{"/agent/api/chat", "/agent/api/clear"}) {
+            for (String body : new String[]{"{\"message\":", "", "{\"message\":\"hi\"}"}) {
+                for (String contentType : new String[]{"application/json", null}) {
+                    assertEquals(404, post(path, body, contentType).statusCode(),
+                            "closed: " + path + " body=<" + body + "> content type=" + contentType);
+                }
+            }
+        }
+        // Back on: malformed bodies are refused again, a valid one is served.
+        assertTrue(RuntimeSwitch.setEnabled(true));
+        assertEquals(400, post("/agent/api/chat", "{\"message\":", "application/json").statusCode());
+        assertEquals(200, post("/agent/api/chat", "{\"message\":\"hi\"}", "application/json").statusCode());
+    }
+
+    private HttpResponse<String> post(String path, String body, String contentType) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("X-API-Key", "secret")
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (contentType != null) {
+            request.header("Content-Type", contentType);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     @Configuration
     @Import({DebugAgentAutoConfiguration.class,
             ServletWebServerFactoryAutoConfiguration.class,
