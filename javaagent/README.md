@@ -55,7 +55,7 @@ All settings can be provided via agent args, system properties (`-D`), or enviro
 |---------|----------------|---------|---------|
 | Agent enabled | `debug-agent.enabled` | `DEBUG_AGENT_ENABLED` | `true` |
 | Runtime switch (opt in to switching the agent on and off while it runs) | `debug-agent.runtime-toggle` | `DEBUG_AGENT_RUNTIME_TOGGLE` | `false` |
-| Switch file polled once a second with the runtime toggle on (`true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off`; empty = none) | `debug-agent.enabled-file` | `DEBUG_AGENT_ENABLED_FILE` | *(empty)* |
+| Switch file polled once a second with the runtime toggle on (trimmed, case-insensitive `true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off`, `enabled`/`disabled`; a missing or unparsable file keeps the last state; empty = none) | `debug-agent.enabled-file` | `DEBUG_AGENT_ENABLED_FILE` | *(empty)* |
 | Agent HTTP port | `debug-agent.port` | `DEBUG_AGENT_PORT` | `9900` |
 | Agent HTTP bind address (empty = all interfaces; `127.0.0.1` = loopback only) | `debug-agent.host` | `DEBUG_AGENT_HOST` | *(all interfaces)* |
 | LLM API key | `debug-agent.llm.api-key` | `LLM_API_KEY` or `OPENAI_API_KEY` | — |
@@ -130,8 +130,10 @@ CORS becomes same-origin only unless `debug-agent.cors-origin` names an explicit
 `POST /api/chat` is rate-limited per client IP (first `X-Forwarded-For` hop when behind a
 proxy — only trust it behind one you control), request bodies are capped at 1 MiB, and the
 in-memory session table is bounded. `DEBUG_AGENT_ENABLED=false` (or `-Ddebug-agent.enabled=false`)
-starts nothing at all - unless `runtime-toggle=true` is set too, in which case the server starts behind a
-closed gate and answers 404.
+starts nothing at all. Do not combine it with `runtime-toggle=true`: the server would then start behind
+a closed gate that cannot be reopened (it answers 404 for good). To start switched off, leave `enabled`
+at its default and create the switch file with `false` before starting (see
+[Switching the agent on and off at runtime](../README.md#switching-the-agent-on-and-off-at-runtime)).
 
 Compact form for `-javaagent:`:
 

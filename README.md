@@ -52,6 +52,7 @@ Constraints:
 - Do not change application behaviour, existing routes or middleware order beyond mounting the agent.
 - The agent has no authentication by default; that is only acceptable on localhost. Document debug-agent.api-key (DEBUG_AGENT_API_KEY) and debug-agent.enabled=false for any reachable environment and do not weaken either.
 - Leave DEBUG_AGENT_ALLOW_MUTATING_TOOLS off: troubleshooting stays read-only unless I opt in.
+- Leave the runtime switch alone unless I ask for it: debug-agent.runtime-toggle (DEBUG_AGENT_RUNTIME_TOGGLE) opts into the switch (com.debugagent.RuntimeSwitch.setEnabled(false) from the application, or a switch file at debug-agent.enabled-file / DEBUG_AGENT_ENABLED_FILE). The switch has no HTTP endpoint - do not add one.
 Finish by running the project's build and tests, then report: the files you changed, the environment variables I must set (names only), and the chat UI URL.
 ```
 
