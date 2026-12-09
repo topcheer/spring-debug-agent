@@ -29,7 +29,8 @@ import java.net.URLClassLoader;
  * {@code com.debugagent.metrics.*} stays un-relocated and is therefore parent-first here: the
  * {@link JavaAgentBootstrap} starts {@code MetricRecorder} at premain through the System
  * ClassLoader, and the inspector classes this loader loads later resolve the same class (one
- * ring buffer) instead of a private copy. The package is JDK-only for that reason.
+ * ring buffer) instead of a private copy. The package is JDK-only for that reason. The runtime
+ * switch ({@code com.debugagent.RuntimeSwitch}) is shared the same way for the same reason.
  */
 public class AgentClassLoader extends URLClassLoader {
 
@@ -66,6 +67,11 @@ public class AgentClassLoader extends URLClassLoader {
             //      - JavaAgentBootstrap, AgentConfig, AgentClassLoader, SpringRunAdvice
             //    Note: AgentConfig MUST stay parent-first so it's the same Class object
             //    in both system CL and child CL (passed as parameter across CLs).
+            //
+            //    Un-relocated JDK-only classes take the parent-first road (rule 3) and are therefore
+            //    shared between the child CL and the system CL: com.debugagent.metrics.MetricRecorder
+            //    (one ring buffer) and com.debugagent.RuntimeSwitch (one on/off gate for the HTTP server
+            //    and the sampler).
             if (name.startsWith("com.debugagent.internal.") ||
                 (name.startsWith("com.debugagent.javaagent.") &&
                  !name.startsWith("com.debugagent.javaagent.JavaAgentBootstrap") &&

@@ -1,6 +1,7 @@
 package com.debugagent.javaagent;
 
 import com.debugagent.autoconfigure.AgentRequestGuard;
+import com.debugagent.RuntimeSwitch;
 import com.debugagent.engine.ChatCallback;
 import com.debugagent.engine.DebugAgentEngine;
 import com.debugagent.web.ChatPageHtml;
@@ -44,6 +45,8 @@ public class AgentHttpServer {
     private final AgentConfig config;
     /** Same guard as the embedded mode: auth + CORS + body limit + rate limit. */
     private final AgentRequestGuard guard;
+    /** {@code enabled=false}: a hard-off agent answers 404 whatever the runtime switch says. */
+    private final boolean enabled;
     private final int toolCount;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final com.sun.net.httpserver.HttpServer server;
@@ -53,6 +56,7 @@ public class AgentHttpServer {
         this.engine = engine;
         this.config = config;
         this.toolCount = toolCount;
+        this.enabled = config.isEnabled();
         this.guard = new AgentRequestGuard(config.getAgentApiKey(), config.getCorsOrigin(),
                 config.getMaxBodyBytes(), config.getRateLimitPerMinute());
         // Default: all interfaces (container port mappings rely on it). Set
@@ -97,11 +101,16 @@ public class AgentHttpServer {
     // ==================== Handlers ====================
 
     /**
-     * Entry point for every request. CORS headers are applied first, OPTIONS preflights
-     * are answered 204 without credentials, and everything else must pass the API-key
-     * check (401) before being routed.
+     * Entry point for every request. The runtime switch comes first: while the agent is switched off the
+     * server answers 404 before CORS, auth or anything else of the agent is visible. Then CORS headers are
+     * applied, OPTIONS preflights are answered 204 without credentials, and everything else must pass the
+     * API-key check (401) before being routed.
      */
     private void handle(com.sun.net.httpserver.HttpExchange exchange) throws IOException {
+        if (!enabled || !RuntimeSwitch.isEnabled()) {
+            sendResponse(exchange, 404, "{\"error\":\"not found\"}");
+            return;
+        }
         guard.corsHeaders().forEach(exchange.getResponseHeaders()::set);
 
         AgentRequestGuard.Decision decision = guard.check(new ExchangeRequest(exchange));

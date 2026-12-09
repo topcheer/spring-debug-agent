@@ -19,6 +19,7 @@ import net.bytebuddy.asm.Advice;
  * <ol>
  *   <li>{@code premain()} or {@code agentmain()} is called</li>
  *   <li>Saves {@link Instrumentation} and {@link AgentConfig}</li>
+ *   <li>Configures the runtime switch (the process-wide on/off gate)</li>
  *   <li>Starts the flight recorder ({@code get_metric_history} / {@code get_metric_trends}; first sample immediately)</li>
  *   <li>Installs ByteBuddy {@link SpringRunAdvice} on {@code SpringApplication.run()}</li>
  *   <li>Starts a daemon watcher thread</li>
@@ -78,10 +79,18 @@ public class JavaAgentBootstrap {
             agentJarUrl = JavaAgentBootstrap.class.getProtectionDomain()
                     .getCodeSource().getLocation();
 
-            if (!config.isEnabled()) {
-                // DEBUG_AGENT_ENABLED=false / -Ddebug-agent.enabled=false: the agent is fully off.
+            if (isDisabledByConfiguration(config)) {
+                // DEBUG_AGENT_ENABLED=false / -Ddebug-agent.enabled=false without the runtime toggle: fully off.
                 System.err.println("[spring-debug-agent] Disabled by configuration (debug-agent.enabled=false). Nothing will be started.");
                 return;
+            }
+
+            // Runtime switch: configured before anything observes the gate, so a closed one also skips the
+            // recorder's first sample. Same opt-in as the embedded mode's debug-agent.runtime-toggle.
+            configureRuntimeSwitch(config);
+            if (!config.isEnabled()) {
+                System.err.println("[spring-debug-agent] debug-agent.enabled=false with the runtime toggle on: "
+                        + "the agent starts switched off and every request answers 404.");
             }
 
             // Install ByteBuddy transformer to capture Spring context
@@ -124,6 +133,31 @@ public class JavaAgentBootstrap {
                     + "; DEBUG_AGENT_METRICS_INTERVAL_SECONDS=" + intervalSeconds + ", 720 samples kept)");
         } catch (Throwable t) {
             System.err.println("[spring-debug-agent] Flight recorder not started (suppressed): " + t);
+        }
+    }
+
+    /**
+     * {@code enabled=false} without the runtime toggle: nothing is started at all (hard-off). With the
+     * toggle on the agent is started behind a closed gate instead. Package-visible for tests.
+     */
+    static boolean isDisabledByConfiguration(AgentConfig config) {
+        return !config.isEnabled() && !config.isRuntimeToggle();
+    }
+
+    /**
+     * Configures the runtime switch the way premain does, through the system class loader: {@code enabled=false}
+     * closes the gate for good, the opt-in makes it toggleable and the switch file is polled once a second.
+     * {@code com.debugagent.RuntimeSwitch} is deliberately un-relocated, like the recorder, so the sampler
+     * started here and the HTTP server the launcher starts later read the very same gate. Never affects the
+     * host application. Package-visible for tests.
+     */
+    static void configureRuntimeSwitch(AgentConfig config) {
+        try {
+            Class<?> gate = Class.forName("com.debugagent.RuntimeSwitch");
+            gate.getMethod("configure", boolean.class, boolean.class, String.class)
+                    .invoke(null, config.isEnabled(), config.isRuntimeToggle(), config.getEnabledFile());
+        } catch (Throwable t) {
+            System.err.println("[spring-debug-agent] Runtime switch not configured (suppressed): " + t);
         }
     }
 

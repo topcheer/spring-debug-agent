@@ -1,5 +1,6 @@
 package com.debugagent.autoconfigure;
 
+import com.debugagent.RuntimeSwitch;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -26,6 +27,7 @@ import java.nio.charset.StandardCharsets;
  * requests pass through untouched.
  *
  * <p>Order of checks, mirroring the reference implementation:
+ * runtime switch (closed: the request is not handled, the host answers its own 404) ->
  * CORS headers -> OPTIONS preflight (204) -> auth (401) -> for POST {@code /api/*}:
  * rate limit on {@code /api/chat} (429) -> body limit (413) -> JSON validity (400)
  * -> the rest of the chain (which performs method routing and runs the engine).
@@ -36,9 +38,16 @@ public class AgentRequestFilter extends OncePerRequestFilter {
     private final String basePath;
     private final String apiPrefix;
     private final String chatPath;
+    /** {@code debug-agent.enabled}: a hard-off agent never handles a request, whatever the runtime switch says. */
+    private final boolean enabled;
 
     public AgentRequestFilter(AgentRequestGuard guard, String basePath) {
+        this(guard, basePath, true);
+    }
+
+    public AgentRequestFilter(AgentRequestGuard guard, String basePath, boolean enabled) {
         this.guard = guard;
+        this.enabled = enabled;
         this.basePath = normalizeBasePath(basePath);
         this.apiPrefix = this.basePath + "/api/";
         this.chatPath = this.basePath + "/api/chat";
@@ -66,6 +75,22 @@ public class AgentRequestFilter extends OncePerRequestFilter {
         String path = requestPath(request);
         if (!isGuarded(path)) {
             chain.doFilter(request, response);
+            return;
+        }
+
+        // Runtime switch: the very first check, before CORS, auth, rate limiting and body limits. While the
+        // agent is switched off the filter leaves the request untouched and the rest of the chain (the host's
+        // own filters and its not-found handling) answers; AgentController declines for the same reason.
+        // The one exception is OPTIONS: Spring MVC's default /** resource handler answers every OPTIONS with
+        // 200, and the host's /error handling rejects a real preflight as a CORS request (403). The filter
+        // therefore answers it with a bare 404 - no body, no header, nothing of the agent - which is what a
+        // switched-off agent must look like.
+        if (!enabled || !RuntimeSwitch.isEnabled()) {
+            if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            } else {
+                chain.doFilter(request, response);
+            }
             return;
         }
 

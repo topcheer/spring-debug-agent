@@ -121,7 +121,7 @@ class DebugAgentPropertiesTest {
         assertEquals("", props.getApiKey());
     }
 
-    /** The auto-configuration is gated by @ConditionalOnProperty(debug-agent.enabled); prove the env fallback resolves. */
+    /** The auto-configuration loads when debug-agent.enabled is true (or the runtime toggle is on); prove the env fallback resolves. */
     @Test
     void enabledIsReadableFromEnvironmentVariableBySpring() {
         SystemEnvironmentPropertySource source = new SystemEnvironmentPropertySource(

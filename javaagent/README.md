@@ -54,6 +54,8 @@ All settings can be provided via agent args, system properties (`-D`), or enviro
 | Setting | System Property | Env Var | Default |
 |---------|----------------|---------|---------|
 | Agent enabled | `debug-agent.enabled` | `DEBUG_AGENT_ENABLED` | `true` |
+| Runtime switch (opt in to switching the agent on and off while it runs) | `debug-agent.runtime-toggle` | `DEBUG_AGENT_RUNTIME_TOGGLE` | `false` |
+| Switch file polled once a second with the runtime toggle on (`true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off`; empty = none) | `debug-agent.enabled-file` | `DEBUG_AGENT_ENABLED_FILE` | *(empty)* |
 | Agent HTTP port | `debug-agent.port` | `DEBUG_AGENT_PORT` | `9900` |
 | Agent HTTP bind address (empty = all interfaces; `127.0.0.1` = loopback only) | `debug-agent.host` | `DEBUG_AGENT_HOST` | *(all interfaces)* |
 | LLM API key | `debug-agent.llm.api-key` | `LLM_API_KEY` or `OPENAI_API_KEY` | — |
@@ -76,7 +78,8 @@ All settings can be provided via agent args, system properties (`-D`), or enviro
 Agent args for the same two settings: `allow-mutating-tools=true` and
 `endpoint-allowed-hosts=staging.example.com;10.0.0.5` (agent args are comma-tokenised, so the host
 list uses `;` there; the `-D` and env forms take a comma list). The flight-recorder cadence as an agent
-arg is `metrics-interval-seconds=5`.
+arg is `metrics-interval-seconds=5`; the runtime switch as agent args is `runtime-toggle=true,enabled-file=/etc/myapp/debug-agent.enabled`
+(see [Switching the agent on and off at runtime](../README.md#switching-the-agent-on-and-off-at-runtime)).
 
 ### Flight recorder
 
@@ -127,7 +130,8 @@ CORS becomes same-origin only unless `debug-agent.cors-origin` names an explicit
 `POST /api/chat` is rate-limited per client IP (first `X-Forwarded-For` hop when behind a
 proxy — only trust it behind one you control), request bodies are capped at 1 MiB, and the
 in-memory session table is bounded. `DEBUG_AGENT_ENABLED=false` (or `-Ddebug-agent.enabled=false`)
-starts nothing at all.
+starts nothing at all - unless `runtime-toggle=true` is set too, in which case the server starts behind a
+closed gate and answers 404.
 
 Compact form for `-javaagent:`:
 
@@ -157,7 +161,7 @@ JVM Startup
 
 ### Isolation Guarantees
 
-1. **Package relocation** — All agent classes relocated to `com.debugagent.internal.*` in the fat JAR. Zero classpath pollution. The one exception is the JDK-only flight-recorder core (`com.debugagent.metrics`), which stays un-relocated so that the recorder started at `premain` and the tools share one class and one buffer.
+1. **Package relocation** — All agent classes relocated to `com.debugagent.internal.*` in the fat JAR. Zero classpath pollution. The exceptions are the JDK-only flight-recorder core (`com.debugagent.metrics`) and the runtime switch (`com.debugagent.RuntimeSwitch`), which stay un-relocated so that the recorder and the gate configured at `premain` and the tools and HTTP server the launcher starts later share one class, one buffer and one gate.
 2. **Child-first ClassLoader** — Agent classes loaded from isolated CL; Spring/app types resolve through the parent (app) CL.
 3. **No logging implementation** — Fat JAR excludes SLF4J implementations. Agent logs go through the host app's Logback/Log4j.
 4. **Daemon threads** — All agent threads are daemon; JVM shutdown is never blocked.

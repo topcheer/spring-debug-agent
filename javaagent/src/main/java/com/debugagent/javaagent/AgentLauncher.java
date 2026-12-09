@@ -1,6 +1,7 @@
 package com.debugagent.javaagent;
 
 import com.debugagent.engine.DebugAgentEngine;
+import com.debugagent.RuntimeSwitch;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationContext;
@@ -53,6 +54,11 @@ public class AgentLauncher {
             log.info("AgentLauncher initializing. Spring context: {}, LLM configured: {}",
                     springContext != null ? "available" : "null",
                     config.isLlmConfigured());
+
+            // Runtime switch: the same opt-in premain applied. This loader resolves the very same process-wide
+            // class (parent-first), so after premain the first configuration wins; on its own (tests, a
+            // launcher used without the bootstrap) this is the configuration.
+            RuntimeSwitch.configure(config.isEnabled(), config.isRuntimeToggle(), config.getEnabledFile());
 
             // Create inspector factory and build engine
             StandaloneInspectorFactory factory =

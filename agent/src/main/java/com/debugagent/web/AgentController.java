@@ -11,8 +11,11 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.debugagent.engine.ChatCallback;
 import com.debugagent.engine.DebugAgentEngine;
+import com.debugagent.RuntimeSwitch;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletResponse;
 
+import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -21,6 +24,10 @@ import java.util.concurrent.Executors;
  * REST controller for the embedded debug agent chat UI.
  *
  * Serves a chat page at /agent and provides SSE streaming endpoints.
+ *
+ * <p>When the runtime switch ({@link RuntimeSwitch}) is closed every mapping declines with
+ * {@code sendError(404)}, so the host application's own not-found handling answers and nothing
+ * of the agent is visible. The agent's request filter already lets the request pass in that state.
  */
 @RestController
 @RequestMapping("${debug-agent.base-path:/agent}")
@@ -42,7 +49,10 @@ public class AgentController {
     // Served as text/html whatever the Accept header says, and on the base path
     // with and without a trailing slash like the other ports.
     @GetMapping(value = {"", "/"}, produces = MediaType.TEXT_HTML_VALUE)
-    public String chatPage(HttpServletRequest request) {
+    public String chatPage(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (switchedOff(response)) {
+            return null;
+        }
         String contextPath = request.getContextPath();
         String base = (contextPath + basePath).replaceAll("/+", "/");
         return ChatPageHtml.render(base);
@@ -54,7 +64,10 @@ public class AgentController {
      * Sends events: content, tool_start, tool_result, done, error
      */
     @PostMapping(value = "/api/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter chat(@RequestBody ChatRequestDto request) {
+    public SseEmitter chat(@RequestBody ChatRequestDto request, HttpServletResponse response) throws IOException {
+        if (switchedOff(response)) {
+            return null;
+        }
         SseEmitter emitter = new SseEmitter(300_000L); // 5 min timeout
 
         String sessionId = request.sessionId() != null && !request.sessionId().isBlank()
@@ -160,7 +173,10 @@ public class AgentController {
      * Clear conversation history for a session.
      */
     @PostMapping("/api/clear")
-    public String clear(@RequestBody ClearRequestDto request) {
+    public String clear(@RequestBody ClearRequestDto request, HttpServletResponse response) throws IOException {
+        if (switchedOff(response)) {
+            return null;
+        }
         String sessionId = request.sessionId();
         if (sessionId != null) {
             engine.clearSession(sessionId);
@@ -172,8 +188,23 @@ public class AgentController {
      * Health check endpoint.
      */
     @GetMapping("/api/health")
-    public String health() {
+    public String health(HttpServletResponse response) throws IOException {
+        if (switchedOff(response)) {
+            return null;
+        }
         return "{\"status\":\"ok\",\"agent\":\"spring-debug-agent\"}";
+    }
+
+    /**
+     * Runtime switch: while the agent is switched off this mapping does not answer. It hands the
+     * request back with {@code 404}, which the container turns into the host's own not-found page.
+     */
+    private static boolean switchedOff(HttpServletResponse response) throws IOException {
+        if (RuntimeSwitch.isEnabled()) {
+            return false;
+        }
+        response.sendError(HttpServletResponse.SC_NOT_FOUND);
+        return true;
     }
 
     // ==================== DTOs ====================

@@ -175,7 +175,9 @@ system properties (`-Ddebug-agent.api-key=...`) or the env vars.
 
 | Property (`debug-agent.`) | Env var | Default | Description |
 |---------------------------|---------|---------|-------------|
-| `enabled` | `DEBUG_AGENT_ENABLED` | `true` | `false` disables the agent entirely (embedded: no endpoints are registered; javaagent: nothing is started) |
+| `enabled` | `DEBUG_AGENT_ENABLED` | `true` | `false` disables the agent entirely (embedded: no endpoints are registered; javaagent: nothing is started) - unless `runtime-toggle` is on, see below |
+| `runtime-toggle` | `DEBUG_AGENT_RUNTIME_TOGGLE` | `false` | Opt in to switching the agent on and off while it runs (`RuntimeSwitch.setEnabled`, or a switch file). Without it `enabled` is read once at start-up. Javaagent agent arg: `runtime-toggle=true` |
+| `enabled-file` | `DEBUG_AGENT_ENABLED_FILE` | *(empty)* | With the runtime toggle on: a file polled once a second whose content (`true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off`, `enabled`/`disabled`) is the agent's on/off state; a missing or unparsable file keeps the last state. Javaagent agent arg: `enabled-file=/etc/myapp/debug-agent.enabled` |
 | `base-path` | — | `/agent` | Mount path of the embedded chat UI |
 | `api-key` | `DEBUG_AGENT_API_KEY` | *(empty = no auth)* | When set, the chat UI and all `/api/*` endpoints require this key |
 | `cors-origin` | `DEBUG_AGENT_CORS_ORIGIN` | `*` | `Access-Control-Allow-Origin`; with `api-key` set, `*` means same-origin only |
@@ -214,6 +216,58 @@ endpoint-testing tools are refused in the same way. Set
 property -> `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` environment variable -> default,
 so those variables now apply when the YAML leaves a setting out. Tool results are
 sent to the provider with the OpenAI field names (`tool_calls`, `tool_call_id`).
+
+### Switching the agent on and off at runtime
+
+`debug-agent.enabled` (`DEBUG_AGENT_ENABLED`) is read once, at start-up. To switch a running process, opt in explicitly:
+
+```bash
+export DEBUG_AGENT_RUNTIME_TOGGLE=true
+export DEBUG_AGENT_ENABLED_FILE=/etc/myapp/debug-agent.enabled   # optional
+```
+
+```yaml
+debug-agent:
+  runtime-toggle: true
+  enabled-file: /etc/myapp/debug-agent.enabled   # optional
+```
+
+In javaagent mode the same two settings come as agent args
+(`-javaagent:agent.jar=runtime-toggle=true,enabled-file=/etc/myapp/debug-agent.enabled`), as
+`-Ddebug-agent.runtime-toggle=true` / `-Ddebug-agent.enabled-file=...`, or as the env vars above.
+
+With the opt-in the agent has a process-wide on/off gate with two sources:
+
+- **Switch file** - polled once a second. Content is `true`/`false` (also `1`/`0`,
+  `yes`/`no`, `on`/`off`, `enabled`/`disabled`); a missing or unparsable file keeps the
+  last state. The file also decides the initial state, so create it with `false` before
+  starting to start switched off. In a container, mount it from a ConfigMap or run
+  `kubectl exec <pod> -- sh -c 'echo false > /etc/myapp/debug-agent.enabled'`.
+- **From the application** - `com.debugagent.RuntimeSwitch.setEnabled(false)` / `RuntimeSwitch.isEnabled()`
+  (static; the embedded auto-configuration also registers a `RuntimeSwitch` bean for injection).
+  `setEnabled` reports whether it had an effect; the result stays until the file content
+  changes. Use it to wire the switch to your own admin UI or config centre - authentication
+  is then the host's job.
+
+While the agent is switched off every agent endpoint answers 404 - before CORS, auth and
+rate limiting, so nothing of the agent is visible - and the flight recorder pauses (its
+history is kept for when the agent is switched back on). A request that already passed the
+gate, such as a streaming answer, finishes. Sessions, history and the ring buffers are kept.
+The two modes differ only in who produces the 404:
+
+- **Embedded** - the agent's filter steps aside and its controller mappings decline, so the request
+  travels through your application's own filter chain and your application answers the same 404 it
+  answers for any unknown path (through its `/error` handling). `OPTIONS` requests (preflights
+  included) get a bare 404 from the agent's filter instead, because Spring MVC's default resource
+  handler would otherwise answer every `OPTIONS` with 200.
+- **Javaagent** - the agent's own HTTP server answers `404` on its port.
+
+`debug-agent.enabled=false` stays a hard-off: without the toggle nothing is created (javaagent:
+nothing is started) and `RuntimeSwitch.setEnabled(true)` returns `false`. With `runtime-toggle=true`
+alongside it the components are created behind a gate that starts closed and cannot be opened from
+inside the process (javaagent: the server starts and answers 404). Without `DEBUG_AGENT_RUNTIME_TOGGLE`
+the switch is inert as well (`setEnabled` returns `false` and changes nothing). There is
+deliberately no HTTP endpoint for the switch: a switched-off agent must offer nothing to probe.
 
 ### Security in production
 
@@ -1306,6 +1360,17 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### Unreleased
+
+**Runtime switch** (embedded and javaagent modes): opt in with `debug-agent.runtime-toggle=true`
+(`DEBUG_AGENT_RUNTIME_TOGGLE`; javaagent agent arg `runtime-toggle=true`) to switch a running agent on
+and off - from the application with `com.debugagent.RuntimeSwitch.setEnabled(boolean)` / `isEnabled()`
+(also registered as a bean), or through a switch file (`debug-agent.enabled-file` /
+`DEBUG_AGENT_ENABLED_FILE`, polled once a second). While switched off every agent endpoint answers 404
+before CORS and auth (embedded: the host application's own 404; javaagent: the agent's HTTP server) and
+the flight recorder pauses; sessions and history are kept. `debug-agent.enabled=false` stays a hard-off.
+No new tools.
 
 ### v0.12.0 (2026-12-08)
 

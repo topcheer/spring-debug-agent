@@ -1,5 +1,7 @@
 package com.debugagent.metrics;
 
+import com.debugagent.RuntimeSwitch;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -23,6 +25,9 @@ import java.util.function.LongSupplier;
  * is taken immediately, before the loop thread is even started. Tools that find the recorder
  * not started at all start it lazily with the environment interval
  * ({@link #ensureStarted()}), unless it was explicitly disabled.
+ * <p>
+ * While the runtime switch ({@link RuntimeSwitch}) is closed no sample is taken, at start or in
+ * the loop; the retained history is kept and sampling resumes when the gate opens.
  * <p>
  * The clock and the collector are replaceable so the tools can be tested on synthetic samples
  * without wall time.
@@ -199,6 +204,9 @@ public final class MetricRecorder {
     }
 
     private void sampleOnce(boolean fromLoop) {
+        if (!RuntimeSwitch.isEnabled()) {
+            return; // the agent is switched off: pause, keep the history
+        }
         try {
             MetricSample sample = collector.collect();
             // A loop that was stopped while collecting must not drop a late real sample into a fresh buffer.

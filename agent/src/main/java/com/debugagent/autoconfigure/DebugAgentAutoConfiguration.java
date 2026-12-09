@@ -1,5 +1,6 @@
 package com.debugagent.autoconfigure;
 
+import com.debugagent.RuntimeSwitch;
 import com.debugagent.engine.DebugAgentEngine;
 import com.debugagent.engine.StartupWarnings;
 import com.debugagent.inspector.*;
@@ -10,11 +11,12 @@ import com.debugagent.web.AgentController;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 
@@ -27,13 +29,29 @@ import java.util.List;
  * All new inspectors are conditionally created based on what the host app has on its
  * classpath. If a library is missing, the inspector (and its tools) simply won't be
  * registered — the host app is never affected.
+ *
+ * <p>Loads when {@code debug-agent.enabled} is true or {@code debug-agent.runtime-toggle} is
+ * opted into (see {@link EnabledOrRuntimeToggleCondition}); everything it creates is gated by
+ * the {@link RuntimeSwitch}.
  */
 @Configuration
 @EnableConfigurationProperties(DebugAgentProperties.class)
-@ConditionalOnProperty(prefix = "debug-agent", name = "enabled", havingValue = "true", matchIfMissing = true)
+@Conditional(EnabledOrRuntimeToggleCondition.class)
 public class DebugAgentAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(DebugAgentAutoConfiguration.class);
+
+    /**
+     * The process-wide on/off gate, configured once per application context from the bound properties
+     * (the first configuration in the process wins, like the flight recorder). Registered as a bean so
+     * applications can inject {@link RuntimeSwitch}; the API is static because the gate is per process.
+     */
+    @Bean
+    public RuntimeSwitch runtimeSwitch(DebugAgentProperties props) {
+        RuntimeSwitch.useLogger(log::info);
+        RuntimeSwitch.configure(props.isEnabled(), props.isRuntimeToggle(), props.getEnabledFile());
+        return new RuntimeSwitch();
+    }
 
     // ================================================================
     //  Inspectors — always available (only need Spring core)
@@ -658,7 +676,8 @@ public class DebugAgentAutoConfiguration {
      */
     @Bean
     public FilterRegistrationBean<AgentRequestFilter> agentRequestFilter(DebugAgentProperties props) {
-        AgentRequestFilter filter = new AgentRequestFilter(AgentRequestGuard.from(props), props.getBasePath());
+        AgentRequestFilter filter = new AgentRequestFilter(AgentRequestGuard.from(props), props.getBasePath(),
+                props.isEnabled());
         FilterRegistrationBean<AgentRequestFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setName("debugAgentRequestGuard");
         registration.addUrlPatterns("/*");

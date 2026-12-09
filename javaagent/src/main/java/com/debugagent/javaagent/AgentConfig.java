@@ -19,6 +19,9 @@ package com.debugagent.javaagent;
  * DEBUG_AGENT_PORT=9900. The flight-recorder cadence follows it too: {@code metrics-interval-seconds=5}
  * (agent arg), -Ddebug-agent.metrics-interval-seconds=5 or DEBUG_AGENT_METRICS_INTERVAL_SECONDS=5
  * (0 disables; the recorder normalises anything else outside 1..3600 to the default 10).
+ * The runtime switch follows it too: {@code runtime-toggle=true} / {@code enabled-file=/path}
+ * (agent args), -Ddebug-agent.runtime-toggle=true / -Ddebug-agent.enabled-file=/path or
+ * DEBUG_AGENT_RUNTIME_TOGGLE=true / DEBUG_AGENT_ENABLED_FILE=/path.
  *
  * This class has NO Spring references — safe to load in System ClassLoader.
  */
@@ -57,6 +60,12 @@ public class AgentConfig {
 
     // ---- Flight recorder (mirrors debug-agent.metrics-interval-seconds / DEBUG_AGENT_METRICS_INTERVAL_SECONDS) ----
     private int metricsIntervalSeconds = DEFAULT_METRICS_INTERVAL_SECONDS;
+
+    // ---- Runtime switch (mirrors debug-agent.runtime-toggle / debug-agent.enabled-file) ----
+    /** null = not set by agent args or -D; the env var is consulted last. */
+    private Boolean runtimeToggle;
+    /** null = not set by agent args or -D; the env var is consulted last. "" = no file polling. */
+    private String enabledFile;
 
     // ---- Read-only-by-default gate (mirrors debug-agent.allow-mutating-tools / endpoint-allowed-hosts) ----
     /** null = not set by agent args or -D; the env var is consulted last. */
@@ -116,6 +125,8 @@ public class AgentConfig {
             case "metrics-interval-seconds", "metricsinterval", "metricsintervalseconds" -> metricsIntervalSeconds = parseInt(value, metricsIntervalSeconds);
             case "allow-mutating-tools", "allowmutatingtools" -> allowMutatingTools = parseBool(value, false);
             case "endpoint-allowed-hosts", "endpointallowedhosts" -> endpointAllowedHosts = value;
+            case "runtime-toggle", "runtimetoggle" -> runtimeToggle = parseBool(value, false);
+            case "enabled-file", "enabledfile" -> enabledFile = value;
         }
     }
 
@@ -149,6 +160,13 @@ public class AgentConfig {
         }
         if (endpointAllowedHosts == null) {
             endpointAllowedHosts = getStrProp("debug-agent.endpoint-allowed-hosts", null);
+        }
+        if (runtimeToggle == null) {
+            String flag = System.getProperty("debug-agent.runtime-toggle");
+            runtimeToggle = flag != null && !flag.isBlank() ? parseBool(flag, false) : null;
+        }
+        if (enabledFile == null) {
+            enabledFile = getStrProp("debug-agent.enabled-file", null);
         }
     }
 
@@ -189,6 +207,12 @@ public class AgentConfig {
         }
         if (endpointAllowedHosts == null) {
             endpointAllowedHosts = getEnv("DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS", "");
+        }
+        if (runtimeToggle == null) {
+            runtimeToggle = getEnvBool("DEBUG_AGENT_RUNTIME_TOGGLE", false, false);
+        }
+        if (enabledFile == null) {
+            enabledFile = getEnv("DEBUG_AGENT_ENABLED_FILE", "");
         }
     }
 
@@ -233,6 +257,17 @@ public class AgentConfig {
      * {@code endpoint-allowed-hosts=a;b} there (or the -D / env form for a comma list).
      */
     public String getEndpointAllowedHosts() { return endpointAllowedHosts == null ? "" : endpointAllowedHosts; }
+
+    // ---- Runtime switch ----
+
+    /** Opt in to switching the agent on and off while it runs (off by default: the switch is inert). */
+    public boolean isRuntimeToggle() { return Boolean.TRUE.equals(runtimeToggle); }
+
+    /**
+     * Switch file polled once a second while the runtime switch is opted into; its content (true/false)
+     * is the agent's on/off state. "" = none. As a javaagent agent arg: {@code enabled-file=/etc/myapp/on}.
+     */
+    public String getEnabledFile() { return enabledFile == null ? "" : enabledFile; }
 
     public boolean isLlmConfigured() {
         return apiKey != null && !apiKey.isBlank() && !apiKey.equals("your-api-key-here");

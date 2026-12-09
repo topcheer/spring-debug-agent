@@ -10,6 +10,8 @@ import java.util.function.Function;
  * Example application.yml:
  *   debug-agent:
  *     enabled: true
+ *     runtime-toggle: false                # opt in to switching the agent on and off while it runs
+ *     enabled-file: ""                     # with the toggle on: a file polled once a second (true/false)
  *     llm:
  *       base-url: https://api.openai.com/v1
  *       api-key: sk-xxx
@@ -36,6 +38,8 @@ public class DebugAgentProperties {
 
     /** Environment variable names for the hardening properties (documented in README). */
     public static final String ENV_ENABLED = "DEBUG_AGENT_ENABLED";
+    public static final String ENV_RUNTIME_TOGGLE = "DEBUG_AGENT_RUNTIME_TOGGLE";
+    public static final String ENV_ENABLED_FILE = "DEBUG_AGENT_ENABLED_FILE";
     public static final String ENV_API_KEY = "DEBUG_AGENT_API_KEY";
     public static final String ENV_CORS_ORIGIN = "DEBUG_AGENT_CORS_ORIGIN";
     public static final String ENV_MAX_SESSIONS = "DEBUG_AGENT_MAX_SESSIONS";
@@ -71,6 +75,17 @@ public class DebugAgentProperties {
     static Function<String, String> envReader = System::getenv;
 
     private Boolean enabled;
+
+    /**
+     * Opt in to the runtime switch (the class {@code com.debugagent.RuntimeSwitch}): without it the
+     * switch is inert and {@code enabled} keeps its start-up-only meaning.
+     */
+    private Boolean runtimeToggle;
+
+    /**
+     * Switch file polled once a second while the runtime switch is opted into; empty = no file polling.
+     */
+    private String enabledFile;
 
     /**
      * Path for the embedded chat UI.
@@ -149,6 +164,14 @@ public class DebugAgentProperties {
     }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
 
+    /** Whether the runtime switch was opted into (default {@code false}: the switch is inert). */
+    public boolean isRuntimeToggle() { return resolveBool(runtimeToggle, ENV_RUNTIME_TOGGLE, false); }
+    public void setRuntimeToggle(boolean runtimeToggle) { this.runtimeToggle = runtimeToggle; }
+
+    /** Switch file whose content is the agent's on/off state; "" = none (the agent then starts open). */
+    public String getEnabledFile() { return resolveString(enabledFile, ENV_ENABLED_FILE, ""); }
+    public void setEnabledFile(String enabledFile) { this.enabledFile = enabledFile; }
+
     public String getBasePath() { return basePath; }
     public void setBasePath(String basePath) { this.basePath = basePath; }
 
@@ -209,7 +232,8 @@ public class DebugAgentProperties {
      */
     @Override
     public String toString() {
-        return "DebugAgentProperties{basePath=" + basePath + ", allowMutatingTools=" + isAllowMutatingTools() + ", llm=***}";
+        return "DebugAgentProperties{basePath=" + basePath + ", allowMutatingTools=" + isAllowMutatingTools()
+                + ", runtimeToggle=" + isRuntimeToggle() + ", llm=***}";
     }
 
     // ==================== Resolution helpers ====================
@@ -233,7 +257,13 @@ public class DebugAgentProperties {
         return parseIntOrDefault(envReader.apply(env), defaultValue);
     }
 
-    private static boolean resolveBoolEnv(String env, boolean defaultValue) {
+    /** The resolution rule of every hardening property: the bound property, else the env var, else the default. */
+    static boolean resolveBool(Boolean property, String env, boolean defaultValue) {
+        return property != null ? property : resolveBoolEnv(env, defaultValue);
+    }
+
+    /** Reads a boolean from the process environment; package-visible for the auto-configuration condition. */
+    static boolean resolveBoolEnv(String env, boolean defaultValue) {
         String value = envReader.apply(env);
         if (value == null || value.isBlank()) {
             return defaultValue;
