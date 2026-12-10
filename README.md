@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.12.0</version>
+    <version>0.12.1</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.12.0'
+implementation 'dev.ggcode:spring-debug-agent:0.12.1'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.12.0/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.12.1/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1364,7 +1364,7 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 
 ## Changelog
 
-### Unreleased
+### v0.12.1 (2026-12-10)
 
 **Runtime switch** (embedded and javaagent modes): opt in with `debug-agent.runtime-toggle=true`
 (`DEBUG_AGENT_RUNTIME_TOGGLE`; javaagent agent arg `runtime-toggle=true`) to switch a running agent on
