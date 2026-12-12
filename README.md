@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.12.1</version>
+    <version>0.12.2</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.12.1'
+implementation 'dev.ggcode:spring-debug-agent:0.12.2'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.12.1/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.12.2/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1363,6 +1363,22 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.12.2 (2026-12-12)
+
+**Security and correctness fixes.** No new tools; output keys are unchanged.
+
+- **LLM timeout**: `debug-agent.llm.timeout-seconds` (and `LLM_TIMEOUT_SECONDS`) is honored. The client
+accepted the value but sent every request with a hardcoded 120 s timeout. The connect timeout is capped
+at 30 s, and the retry settings from the configuration now reach the client.
+- **Secret masking**: `get_configuration_properties_report`, `get_bean_details` and `get_property` mask
+sensitive fields through one shared helper before anything reaches the model. `@ConfigurationProperties`
+and bean fields such as `apiKey` or `password` used to be returned in plaintext.
+- Redis tools (`get_redis_info`, `get_redis_slowlog`, `get_redis_key_info`) close their connections.
+- javaagent HTTP server: SSE event data is split per line, so a payload containing newlines no longer
+breaks the stream framing.
+- `dump_heap` writes only under the temp directory (after normalization and symlink resolution).
+- The endpoint test inspector reuses its `HttpClient` instances instead of creating one per request.
 
 ### v0.12.1 (2026-12-10)
 

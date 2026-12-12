@@ -16,7 +16,7 @@ Download the released JAR (attached to every GitHub release), or build it from s
 
 ```bash
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.12.1/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.12.2/spring-debug-agent-javaagent.jar
 
 # or build from source
 cd spring-debug-agent
