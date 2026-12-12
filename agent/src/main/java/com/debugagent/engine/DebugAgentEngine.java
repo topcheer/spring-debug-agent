@@ -3,6 +3,7 @@ package com.debugagent.engine;
 import com.debugagent.autoconfigure.DebugAgentProperties;
 import com.debugagent.llm.OpenAiClient;
 import com.debugagent.llm.model.*;
+import com.debugagent.tool.SecretRedactor;
 import com.debugagent.tool.ToolExecutor;
 import com.debugagent.tool.ToolRegistry;
 import org.slf4j.Logger;
@@ -265,13 +266,13 @@ public class DebugAgentEngine {
                 callback.onToolStart(toolName, arguments);
 
                 try {
-                    String result = toolExecutor.execute(toolName, arguments);
+                    String result = SecretRedactor.redactToolOutput(toolExecutor.execute(toolName, arguments));
                     callback.onToolResult(toolName, result);
 
                     // Add tool result to conversation
                     session.addMessage(ChatMessage.tool(tc.getId(), result));
                 } catch (Exception e) {
-                    String errorResult = "{\"error\": \"" + e.getMessage() + "\"}";
+                    String errorResult = SecretRedactor.errorJson(e.getMessage());
                     callback.onToolResult(toolName, errorResult);
                     session.addMessage(ChatMessage.tool(tc.getId(), errorResult));
                 }

@@ -79,7 +79,7 @@ const batches = [
   },
   {
     name: 'HTTP Session Inspector (3 tools)',
-    message: 'Use these 3 tools: get_http_sessions with includeDetails=false, get_session_attributes with sessionId empty, invalidate_session with sessionId nonexistent',
+    message: 'Use these 3 tools: get_http_sessions, get_session_attributes with sessionId empty, invalidate_session with sessionId nonexistent',
     expect: ['get_http_sessions', 'get_session_attributes', 'invalidate_session'],
   },
   {

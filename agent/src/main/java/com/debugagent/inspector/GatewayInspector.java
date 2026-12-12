@@ -58,7 +58,7 @@ public class GatewayInspector implements ApplicationContextAware {
                         r.put("id", ReflectionHelper.invokeMethod(route, "getId"));
 
                         Object uri = ReflectionHelper.invokeMethod(route, "getUri");
-                        r.put("uri", uri);
+                        r.put("uri", uri != null ? SensitiveDataMasker.redactString(uri.toString()) : null);
 
                         Object order = ReflectionHelper.invokeMethod(route, "getOrder");
                         if (order != null) r.put("order", order);

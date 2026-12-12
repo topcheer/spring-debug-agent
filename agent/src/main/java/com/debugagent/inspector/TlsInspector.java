@@ -314,10 +314,10 @@ public class TlsInspector implements ApplicationContextAware {
                 String val = props.getProperty(p);
                 if (val != null) {
                     // Mask passwords
-                    if (p.toLowerCase().contains("password")) {
-                        sslProps.put(p, "***masked***");
+                    if (SensitiveDataMasker.isSensitiveKey(p)) {
+                        sslProps.put(p, SensitiveDataMasker.REDACTED);
                     } else {
-                        sslProps.put(p, val);
+                        sslProps.put(p, SensitiveDataMasker.redactString(val));
                     }
                 }
             }

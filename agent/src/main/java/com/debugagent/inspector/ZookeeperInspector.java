@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.SecretRedactor;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.slf4j.Logger;
@@ -128,14 +129,20 @@ public class ZookeeperInspector implements ApplicationContextAware {
                 data = ReflectionHelper.invokeMethod(data, "forPath", path);
                 if (data instanceof byte[]) {
                     byte[] bytes = (byte[]) data;
-                    String str = new String(bytes);
+                    String rawStr = new String(bytes);
+                    String safeStr = SecretRedactor.redactConfigText(rawStr);
+                    boolean redacted = !safeStr.equals(rawStr);
                     result.put("dataLength", bytes.length);
-                    result.put("dataString", str.length() > 500 ? str.substring(0, 500) + "..." : str);
-                    // Also hex for small binary data
+                    result.put("dataString", safeStr.length() > 500 ? safeStr.substring(0, 500) + "..." : safeStr);
+                    // Also hex for small binary data (never emit raw hex when secrets were redacted)
                     if (bytes.length < 100) {
-                        StringBuilder hex = new StringBuilder();
-                        for (byte b : bytes) hex.append(String.format("%02X", b));
-                        result.put("dataHex", hex.toString());
+                        if (redacted) {
+                            result.put("dataHex", SecretRedactor.REDACTED);
+                        } else {
+                            StringBuilder hex = new StringBuilder();
+                            for (byte b : bytes) hex.append(String.format("%02X", b));
+                            result.put("dataHex", hex.toString());
+                        }
                     }
                 }
 
@@ -160,9 +167,9 @@ public class ZookeeperInspector implements ApplicationContextAware {
                 Object data = ReflectionHelper.invokeMethod(zk, "getData", path, false, stat);
                 if (data instanceof byte[]) {
                     byte[] bytes = (byte[]) data;
-                    String str = new String(bytes);
+                    String safeStr = SecretRedactor.redactConfigText(new String(bytes));
                     result.put("dataLength", bytes.length);
-                    result.put("dataString", str.length() > 500 ? str.substring(0, 500) + "..." : str);
+                    result.put("dataString", safeStr.length() > 500 ? safeStr.substring(0, 500) + "..." : safeStr);
                 }
                 result.putAll(extractZkStat(stat));
             } catch (Exception e) {

@@ -135,10 +135,10 @@ public class LdapInspector implements ApplicationContextAware {
         for (String p : propNames) {
             String val = env.getProperty(p);
             if (val != null) {
-                if (p.contains("password")) {
-                    springLdapProps.put(p, "***masked***");
+                if (SensitiveDataMasker.isSensitiveKey(p)) {
+                    springLdapProps.put(p, SensitiveDataMasker.REDACTED);
                 } else {
-                    springLdapProps.put(p, val);
+                    springLdapProps.put(p, SensitiveDataMasker.redactString(val));
                 }
             }
         }
@@ -207,10 +207,10 @@ public class LdapInspector implements ApplicationContextAware {
                 for (Map.Entry<Object, Object> e : env.entrySet()) {
                     String key = String.valueOf(e.getKey());
                     String val = String.valueOf(e.getValue());
-                    if (key.toLowerCase().contains("password") || key.toLowerCase().contains("credentials")) {
-                        safeEnv.put(key, "***masked***");
+                    if (SensitiveDataMasker.isSensitiveKey(key)) {
+                        safeEnv.put(key, SensitiveDataMasker.REDACTED);
                     } else {
-                        safeEnv.put(key, val);
+                        safeEnv.put(key, SensitiveDataMasker.redactString(val));
                     }
                 }
                 result.put("contextEnvironment", safeEnv);
@@ -424,14 +424,19 @@ public class LdapInspector implements ApplicationContextAware {
                 NamingEnumeration<? extends Attribute> attrEnum = attrs.getAll();
                 while (attrEnum.hasMore()) {
                     Attribute attr = attrEnum.next();
+                    String attrId = attr.getID();
+                    if (SensitiveDataMasker.isSensitiveKey(attrId)) {
+                        attrMap.put(attrId, SensitiveDataMasker.REDACTED);
+                        continue;
+                    }
                     List<String> values = new ArrayList<>();
                     NamingEnumeration<?> valEnum = attr.getAll();
                     while (valEnum.hasMore()) {
-                        String val = String.valueOf(valEnum.next());
+                        String val = SensitiveDataMasker.redactString(String.valueOf(valEnum.next()));
                         if (val.length() > 200) val = val.substring(0, 200) + "...";
                         values.add(val);
                     }
-                    attrMap.put(attr.getID(), values.size() == 1 ? values.get(0) : values);
+                    attrMap.put(attrId, values.size() == 1 ? values.get(0) : values);
                 }
                 entry.put("attributes", attrMap);
                 entries.add(entry);

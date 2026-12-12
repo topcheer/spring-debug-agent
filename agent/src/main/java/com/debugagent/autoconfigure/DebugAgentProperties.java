@@ -235,7 +235,7 @@ public class DebugAgentProperties {
     @Override
     public String toString() {
         return "DebugAgentProperties{basePath=" + basePath + ", allowMutatingTools=" + isAllowMutatingTools()
-                + ", runtimeToggle=" + isRuntimeToggle() + ", llm=***}";
+                + ", runtimeToggle=" + isRuntimeToggle() + ", llm=[REDACTED]}";
     }
 
     // ==================== Resolution helpers ====================

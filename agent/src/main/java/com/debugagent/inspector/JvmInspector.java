@@ -385,7 +385,10 @@ public class JvmInspector {
 
         for (String key : props.stringPropertyNames()) {
             if (prefix != null && !prefix.isBlank() && !key.startsWith(prefix)) continue;
-            filtered.put(key, props.getProperty(key));
+            String val = props.getProperty(key);
+            filtered.put(key, SensitiveDataMasker.isSensitiveKey(key)
+                    ? SensitiveDataMasker.REDACTED
+                    : SensitiveDataMasker.redactString(val));
         }
 
         result.put("count", filtered.size());

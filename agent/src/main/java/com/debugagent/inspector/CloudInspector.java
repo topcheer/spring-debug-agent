@@ -118,7 +118,7 @@ public class CloudInspector implements ApplicationContextAware {
                     result.put("configServer", "enabled");
                     // Get config server URI
                     String uri = ctx.getEnvironment().getProperty("spring.cloud.config.uri");
-                    result.put("configServerUri", uri != null ? uri : "default");
+                    result.put("configServerUri", uri != null ? SensitiveDataMasker.redactString(uri) : "default");
                     String name = ctx.getEnvironment().getProperty("spring.cloud.config.name");
                     result.put("applicationName", name != null ? name : ctx.getEnvironment()
                             .getProperty("spring.application.name"));

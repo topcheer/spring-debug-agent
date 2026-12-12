@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.SecretRedactor;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -163,7 +164,7 @@ public class RedisInspector implements ApplicationContextAware {
                         if (args instanceof List<?> argList) {
                             List<String> argStrings = new ArrayList<>();
                             for (Object a : argList) argStrings.add(a.toString());
-                            slowEntry.put("command", String.join(" ", argStrings));
+                            slowEntry.put("command", SecretRedactor.redactRedisCommand(String.join(" ", argStrings)));
                         }
                         if (parts.size() > 4) slowEntry.put("clientHost", parts.get(4));
                     } else {
@@ -207,6 +208,7 @@ public class RedisInspector implements ApplicationContextAware {
 
             // Get value preview based on type
             String type = result.get("type").toString();
+            boolean sensitiveKey = SecretRedactor.isSensitiveKey(key);
             try {
                 if (type.contains("STRING")) {
                     Method getMethod = conn.getClass().getMethod("get", byte[].class);
@@ -214,8 +216,13 @@ public class RedisInspector implements ApplicationContextAware {
                     if (value instanceof byte[] bytes) {
                         String str = new String(bytes);
                         result.put("valueLength", str.length());
-                        result.put("valuePreview", str.length() > 500
-                                ? str.substring(0, 500) + "... (truncated)" : str);
+                        if (sensitiveKey) {
+                            result.put("valuePreview", SecretRedactor.REDACTED);
+                        } else {
+                            String safe = SecretRedactor.redactConfigText(str);
+                            result.put("valuePreview", safe.length() > 500
+                                    ? safe.substring(0, 500) + "... (truncated)" : safe);
+                        }
                     }
                 } else if (type.contains("LIST")) {
                     Method lLen = conn.getClass().getMethod("lLen", byte[].class);
@@ -227,8 +234,12 @@ public class RedisInspector implements ApplicationContextAware {
                     if (range instanceof List<?> list) {
                         List<String> items = new ArrayList<>();
                         for (Object item : list) {
-                            if (item instanceof byte[] b) items.add(new String(b));
-                            else items.add(String.valueOf(item));
+                            if (sensitiveKey) {
+                                items.add(SecretRedactor.REDACTED);
+                            } else {
+                                String rawItem = item instanceof byte[] b ? new String(b) : String.valueOf(item);
+                                items.add(SecretRedactor.redactString(rawItem));
+                            }
                         }
                         result.put("first10Items", items);
                     }
@@ -242,7 +253,11 @@ public class RedisInspector implements ApplicationContextAware {
                             if (i++ >= 20) break;
                             String k = entry.getKey() instanceof byte[] b ? new String(b) : String.valueOf(entry.getKey());
                             String v = entry.getValue() instanceof byte[] b ? new String(b) : String.valueOf(entry.getValue());
-                            simplified.put(k, v);
+                            if (sensitiveKey || SecretRedactor.isSensitiveKey(k)) {
+                                simplified.put(k, SecretRedactor.REDACTED);
+                            } else {
+                                simplified.put(k, SecretRedactor.redactString(v));
+                            }
                         }
                         result.put("hashFieldCount", map.size());
                         result.put("first20Fields", simplified);

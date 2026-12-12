@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.SecretRedactor;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -171,12 +172,9 @@ public class SecurityInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get active HTTP sessions: count, session attributes, creation time, last accessed time, max inactive interval. Useful for debugging session leaks or stale sessions.")
-    public Map<String, Object> getSessionInfo(
-            @ToolParam(description = "Include session attribute values (default false)") Boolean includeAttributes
-    ) {
+    @DebugTool(description = "Get active HTTP sessions: count, hashed session IDs, principal, last request time, and session timeout hint. Useful for debugging session leaks or stale sessions.")
+    public Map<String, Object> getSessionInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
-        boolean include = includeAttributes != null && includeAttributes;
 
         try {
             // Try to find session registry
@@ -198,8 +196,9 @@ public class SecurityInspector implements ApplicationContextAware {
                         totalSessions++;
                         if (sessionList.size() < 20) {
                             Map<String, Object> sInfo = new LinkedHashMap<>();
-                            sInfo.put("sessionId", ReflectionHelper.invokeMethod(session, "getSessionId"));
-                            sInfo.put("principal", principal.toString());
+                            Object rawId = ReflectionHelper.invokeMethod(session, "getSessionId");
+                            sInfo.put("sessionId", rawId != null ? SecretRedactor.hashSessionId(String.valueOf(rawId)) : null);
+                            sInfo.put("principal", SecretRedactor.redactString(principal.toString()));
                             sInfo.put("lastRequest", String.valueOf(ReflectionHelper.invokeMethod(session, "getLastRequest")));
                             sessionList.add(sInfo);
                         }

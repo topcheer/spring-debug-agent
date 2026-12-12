@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.SecretRedactor;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -24,22 +25,18 @@ public class HttpSessionInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get HTTP session statistics and configuration: active sessions, session timeout, session cookie config. Useful for understanding session behavior in the application.")
-    public Map<String, Object> getHttpSessions(
-            @ToolParam(description = "Include session attribute details (default false)") Boolean includeDetails
-    ) {
+    @DebugTool(description = "Get HTTP session statistics and configuration: active sessions (with hashed session IDs), session timeout, session cookie config. Useful for understanding session behavior in the application.")
+    public Map<String, Object> getHttpSessions() {
         Map<String, Object> result = new LinkedHashMap<>();
-        boolean include = includeDetails != null && includeDetails;
 
-        // Session registry info
+        // Session registry info (never expose raw session IDs or raw attribute maps here)
         result.put("trackedSessions", sessionRegistry.size());
 
         List<Map<String, Object>> sessionList = new ArrayList<>();
         for (Map.Entry<String, Map<String, Object>> entry : sessionRegistry.entrySet()) {
             Map<String, Object> info = new LinkedHashMap<>(entry.getValue());
-            if (!include) {
-                info.remove("attributes");
-            }
+            info.remove("attributes");
+            info.put("sessionId", SecretRedactor.hashSessionId(entry.getKey()));
             sessionList.add(info);
         }
         result.put("sessions", sessionList);
@@ -60,18 +57,18 @@ public class HttpSessionInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get attributes of a specific HTTP session by ID. Shows all session attribute names and values. Useful for inspecting what's stored in a user's session.")
+    @DebugTool(description = "Get attributes of a specific HTTP session by ID or hashed session ID. Sensitive values are redacted and session IDs are returned as SHA-256 prefixes.")
     public Map<String, Object> getSessionAttributes(
-            @ToolParam(description = "Session ID (leave empty to list all tracked sessions)") String sessionId
+            @ToolParam(description = "Session ID or hashed session ID (leave empty to list all tracked sessions)") String sessionId
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
         if (sessionId == null || sessionId.isBlank()) {
-            // List all tracked sessions
+            // List all tracked sessions with hashed IDs only
             List<Map<String, Object>> sessions = new ArrayList<>();
             for (Map.Entry<String, Map<String, Object>> entry : sessionRegistry.entrySet()) {
                 Map<String, Object> info = new LinkedHashMap<>();
-                info.put("sessionId", entry.getKey());
+                info.put("sessionId", SecretRedactor.hashSessionId(entry.getKey()));
                 info.put("createdTime", entry.getValue().get("createdTime"));
                 Map<?, ?> attrs = (Map<?, ?>) entry.getValue().get("attributes");
                 info.put("attributeCount", attrs != null ? attrs.size() : 0);
@@ -82,35 +79,54 @@ public class HttpSessionInspector implements ApplicationContextAware {
             return result;
         }
 
-        Map<String, Object> sessionData = sessionRegistry.get(sessionId);
-        if (sessionData == null) {
-            result.put("error", "Session not found: " + sessionId);
+        String matchedKey = resolveSessionKey(sessionId);
+        if (matchedKey == null) {
+            result.put("error", "Session not found: " + SecretRedactor.hashSessionId(sessionId));
             result.put("hint", "Use get_http_sessions to list available sessions");
             return result;
         }
 
-        result.put("sessionId", sessionId);
-        result.put("attributes", sessionData.get("attributes"));
+        Map<String, Object> sessionData = sessionRegistry.get(matchedKey);
+        result.put("sessionId", SecretRedactor.hashSessionId(matchedKey));
+        Object attrs = sessionData.get("attributes");
+        result.put("attributes", attrs instanceof Map<?, ?> map ? SecretRedactor.redactMap(map) : attrs);
         result.put("createdTime", sessionData.get("createdTime"));
         return result;
     }
 
-    @DebugTool(mutating = true, description = "Invalidate (destroy) an HTTP session by ID. All session attributes will be removed. Useful for forcing logout or clearing session-scoped state during debugging.")
+    @DebugTool(mutating = true, description = "Invalidate (destroy) an HTTP session by ID or hashed session ID. All session attributes will be removed. Useful for forcing logout or clearing session-scoped state during debugging.")
     public Map<String, Object> invalidateSession(
-            @ToolParam(description = "Session ID to invalidate", required = true) String sessionId
+            @ToolParam(description = "Session ID or hashed session ID to invalidate", required = true) String sessionId
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
-        Map<String, Object> removed = sessionRegistry.remove(sessionId);
+        String matchedKey = resolveSessionKey(sessionId);
+        Map<String, Object> removed = matchedKey != null ? sessionRegistry.remove(matchedKey) : null;
         if (removed != null) {
             result.put("status", "invalidated");
-            result.put("sessionId", sessionId);
+            result.put("sessionId", SecretRedactor.hashSessionId(matchedKey));
             result.put("removedAttributeCount", removed.get("attributes") != null
                     ? ((Map<?, ?>) removed.get("attributes")).size() : 0);
         } else {
-            result.put("error", "Session not found: " + sessionId);
+            result.put("error", "Session not found: " + SecretRedactor.hashSessionId(sessionId));
         }
 
         return result;
+    }
+
+    private String resolveSessionKey(String idOrHash) {
+        if (idOrHash == null || idOrHash.isBlank()) {
+            return null;
+        }
+        if (sessionRegistry.containsKey(idOrHash)) {
+            return idOrHash;
+        }
+        for (String key : sessionRegistry.keySet()) {
+            String hashed = SecretRedactor.hashSessionId(key);
+            if (hashed.equals(idOrHash) || hashed.endsWith(":" + idOrHash)) {
+                return key;
+            }
+        }
+        return null;
     }
 }

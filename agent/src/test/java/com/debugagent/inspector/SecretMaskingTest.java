@@ -55,11 +55,11 @@ class SecretMaskingTest {
             assertEquals(1, report.size());
             JsonNode values = report.get(0).get("values");
             assertEquals("db.internal.local", values.get("host").asText());
-            assertTrue(values.get("apiKey").asText().contains("****"), "apiKey must be masked: " + values);
-            assertTrue(values.get("password").asText().contains("****"), "password must be masked: " + values);
-            assertTrue(values.get("secretToken").asText().contains("****"), "secretToken must be masked: " + values);
-            assertTrue(values.get("extra").get("clientSecret").asText().contains("****"),
-                    "map clientSecret must be masked: " + values);
+            assertEquals("[REDACTED]", values.get("apiKey").asText(), "apiKey must be [REDACTED]: " + values);
+            assertEquals("[REDACTED]", values.get("password").asText(), "password must be [REDACTED]: " + values);
+            assertEquals("[REDACTED]", values.get("secretToken").asText(), "secretToken must be [REDACTED]: " + values);
+            assertEquals("[REDACTED]", values.get("extra").get("clientSecret").asText(),
+                    "map clientSecret must be [REDACTED]: " + values);
             assertEquals("us-east-1", values.get("extra").get("region").asText());
         }
     }
@@ -90,9 +90,9 @@ class SecretMaskingTest {
                 fieldsByName.put(field.get("name").asText(), field);
             }
             assertEquals("db.internal.local", fieldsByName.get("host").get("value").asText());
-            assertTrue(fieldsByName.get("apiKey").get("value").asText().contains("****"));
-            assertTrue(fieldsByName.get("password").get("value").asText().contains("****"));
-            assertTrue(fieldsByName.get("secretToken").get("value").asText().contains("****"));
+            assertEquals("[REDACTED]", fieldsByName.get("apiKey").get("value").asText());
+            assertEquals("[REDACTED]", fieldsByName.get("password").get("value").asText());
+            assertEquals("[REDACTED]", fieldsByName.get("secretToken").get("value").asText());
         }
     }
 
@@ -116,7 +116,7 @@ class SecretMaskingTest {
             String propRaw = executor.execute("get_property", "{\"key\":\"sample.apiKey\"}");
             assertFalse(propRaw.contains("example-env-key-1234"));
             JsonNode propJson = JSON.readTree(propRaw);
-            assertTrue(propJson.get("value").asText().contains("****"));
+            assertEquals("[REDACTED]", propJson.get("value").asText());
             assertTrue(propJson.get("masked").asBoolean());
 
             String kwRaw = executor.execute("get_property", "{\"key\":\"sample.keyword\"}");

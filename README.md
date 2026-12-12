@@ -550,7 +550,7 @@ try {
 |------|-------------|
 | `get_security_config` | Security filter chains, user details services, password encoder, auth managers |
 | `get_authentication_info` | Current authentication: principal, roles, authorities, credentials |
-| `get_session_info` | Active HTTP sessions: count, attributes, timeout config |
+| `get_session_info` | Active HTTP sessions: count, hashed session IDs, principal, timeout hint |
 | `get_security_events` | Security event listeners and audit configuration |
 
 ### Deep SQL Diagnostics (`SqlInspector` — 3 tools)
@@ -567,8 +567,8 @@ try {
 
 | Tool | Description |
 |------|-------------|
-| `get_http_sessions` | Session statistics: active count, timeout, cookie config |
-| `get_session_attributes` | Inspect specific session attributes by ID |
+| `get_http_sessions` | Session statistics: active count, hashed session IDs, timeout, cookie config |
+| `get_session_attributes` | Inspect specific session attributes by ID or hashed ID (sensitive values `[REDACTED]`) |
 | `invalidate_session` | Destroy an HTTP session (force logout / clear state) *(mutating)* |
 
 ### Redis Diagnostics (`RedisInspector` — 3 tools)

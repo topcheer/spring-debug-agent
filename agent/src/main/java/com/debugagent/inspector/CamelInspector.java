@@ -49,7 +49,7 @@ public class CamelInspector implements ApplicationContextAware {
                 Object endpoint = ReflectionHelper.invokeMethod(route, "getEndpoint");
                 if (endpoint != null) {
                     Object uri = ReflectionHelper.invokeMethod(endpoint, "getEndpointUri");
-                    info.put("endpointUri", uri);
+                    info.put("endpointUri", uri != null ? SensitiveDataMasker.redactString(uri.toString()) : null);
                 }
 
                 Object routeContext = ReflectionHelper.invokeMethod(route, "getRouteContext");
@@ -147,7 +147,7 @@ public class CamelInspector implements ApplicationContextAware {
             for (Object key : ((Map<?, ?>) endpointMap).keySet()) {
                 Map<String, Object> ep = new LinkedHashMap<>();
                 Object endpoint = ((Map<?, ?>) endpointMap).get(key);
-                ep.put("uri", key.toString());
+                ep.put("uri", SensitiveDataMasker.redactString(key.toString()));
                 ep.put("class", endpoint.getClass().getSimpleName());
 
                 Object isSingleton = ReflectionHelper.invokeMethod(endpoint, "isSingleton");

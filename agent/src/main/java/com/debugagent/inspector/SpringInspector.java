@@ -97,7 +97,7 @@ public class SpringInspector implements ApplicationContextAware {
                     } else if (value instanceof Map<?, ?> map) {
                         fieldInfo.put("value", safeToString(SensitiveDataMasker.maskMap(map)));
                     } else {
-                        fieldInfo.put("value", safeToString(value));
+                        fieldInfo.put("value", SensitiveDataMasker.redactString(safeToString(value)));
                     }
                 } catch (Exception e) {
                     fieldInfo.put("value", "<not accessible: " + e.getMessage() + ">");
@@ -152,7 +152,11 @@ public class SpringInspector implements ApplicationContextAware {
                 result.put("value", SensitiveDataMasker.maskValue(value));
                 result.put("masked", true);
             } else {
-                result.put("value", value);
+                String safe = SensitiveDataMasker.redactString(value);
+                result.put("value", safe);
+                if (!safe.equals(value)) {
+                    result.put("masked", true);
+                }
             }
         } else {
             result.put("error", "Property '" + key + "' not found");
@@ -182,7 +186,11 @@ public class SpringInspector implements ApplicationContextAware {
                         prop.put("value", SensitiveDataMasker.maskValue(value));
                         prop.put("masked", true);
                     } else {
-                        prop.put("value", value);
+                        String safe = SensitiveDataMasker.redactString(value);
+                        prop.put("value", safe);
+                        if (!safe.equals(value)) {
+                            prop.put("masked", true);
+                        }
                     }
                     results.add(prop);
                 }
@@ -443,7 +451,9 @@ public class SpringInspector implements ApplicationContextAware {
                     for (Map.Entry<?, ?> entry : map.entrySet()) {
                         String key = String.valueOf(entry.getKey());
                         String val = String.valueOf(entry.getValue());
-                        if (SensitiveDataMasker.isSensitiveKey(key)) val = SensitiveDataMasker.maskValue(val);
+                        val = SensitiveDataMasker.isSensitiveKey(key)
+                                ? SensitiveDataMasker.maskValue(val)
+                                : SensitiveDataMasker.redactString(val);
                         if (val.length() > 500) val = val.substring(0, 500) + "... (truncated)";
                         props.put(key, val);
                     }

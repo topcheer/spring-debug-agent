@@ -201,7 +201,7 @@ public class RequestCaptureFilter implements Filter {
                 entry.put("timestamp", Instant.now().toString());
                 entry.put("method", req.getMethod());
                 entry.put("path", path);
-                entry.put("query", req.getQueryString());
+                entry.put("query", SensitiveDataMasker.redactString(req.getQueryString()));
                 entry.put("status", resp.getStatus());
                 entry.put("durationMs", durationMs);
                 entry.put("clientIp", req.getRemoteAddr());

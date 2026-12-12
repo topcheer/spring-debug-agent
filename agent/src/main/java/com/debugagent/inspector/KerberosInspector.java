@@ -546,10 +546,10 @@ public class KerberosInspector implements ApplicationContextAware {
         if (options == null) return safe;
         for (Map.Entry<String, ?> e : options.entrySet()) {
             String key = e.getKey();
-            if (key.toLowerCase().contains("password") || key.toLowerCase().contains("secret")) {
-                safe.put(key, "***masked***");
+            if (SensitiveDataMasker.isSensitiveKey(key)) {
+                safe.put(key, SensitiveDataMasker.REDACTED);
             } else {
-                safe.put(key, String.valueOf(e.getValue()));
+                safe.put(key, SensitiveDataMasker.redactString(String.valueOf(e.getValue())));
             }
         }
         return safe;

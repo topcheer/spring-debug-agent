@@ -91,7 +91,11 @@ public class MBeanInspector {
                 if (attrInfo.isReadable()) {
                     try {
                         Object value = mbeanServer.getAttribute(name, attrInfo.getName());
-                        attr.put("value", formatValue(value));
+                        if (SensitiveDataMasker.isSensitiveKey(attrInfo.getName()) && value != null) {
+                            attr.put("value", SensitiveDataMasker.REDACTED);
+                        } else {
+                            attr.put("value", formatRedactedValue(value));
+                        }
                     } catch (Exception e) {
                         attr.put("value", "<error: " + e.getClass().getSimpleName() + ">");
                     }
@@ -120,7 +124,11 @@ public class MBeanInspector {
             Object value = mbeanServer.getAttribute(name, attributeName);
             result.put("objectName", objectName);
             result.put("attribute", attributeName);
-            result.put("value", formatValue(value));
+            if (SensitiveDataMasker.isSensitiveKey(attributeName) && value != null) {
+                result.put("value", SensitiveDataMasker.REDACTED);
+            } else {
+                result.put("value", formatRedactedValue(value));
+            }
         } catch (Exception e) {
             result.put("error", e.getMessage());
         }
@@ -218,6 +226,25 @@ public class MBeanInspector {
         } catch (Exception e) {
             return value;
         }
+    }
+
+    private Object formatRedactedValue(Object value) {
+        if (value == null) return "null";
+        if (value instanceof Map<?, ?> map) {
+            return SensitiveDataMasker.maskMap(map);
+        }
+        Object formatted = formatValue(value);
+        if (formatted instanceof String s) {
+            return SensitiveDataMasker.redactString(s);
+        }
+        if (formatted instanceof List<?> list) {
+            List<Object> safe = new ArrayList<>(list.size());
+            for (Object item : list) {
+                safe.add(item instanceof String s ? SensitiveDataMasker.redactString(s) : item);
+            }
+            return safe;
+        }
+        return formatted;
     }
 
     private Object formatValue(Object value) {

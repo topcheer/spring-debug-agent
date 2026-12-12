@@ -186,7 +186,13 @@ public class WatchPointManager implements ApplicationContextAware {
                     result.put("bean", bean.getClass().getSimpleName());
                     result.put("field", fieldName);
                     result.put("type", field.getType().getSimpleName());
-                    result.put("value", safeToString(value));
+                    if (SensitiveDataMasker.isSensitiveKey(fieldName) && value != null) {
+                        result.put("value", SensitiveDataMasker.REDACTED);
+                    } else if (value instanceof Map<?, ?> map) {
+                        result.put("value", safeToString(SensitiveDataMasker.maskMap(map)));
+                    } else {
+                        result.put("value", SensitiveDataMasker.redactString(safeToString(value)));
+                    }
                     return result;
                 } catch (NoSuchFieldException e) {
                     clazz = clazz.getSuperclass();

@@ -96,7 +96,7 @@ public class RestClientInspector implements ApplicationContextAware {
             org.springframework.http.client.ClientHttpRequestInterceptor tracker =
                     (request, body, execution) -> {
                         long startTime = System.currentTimeMillis();
-                        String url = request.getURI().toString();
+                        String url = SensitiveDataMasker.redactString(request.getURI().toString());
                         String method = request.getMethod().name();
 
                         Map<String, Object> entry = new LinkedHashMap<>();

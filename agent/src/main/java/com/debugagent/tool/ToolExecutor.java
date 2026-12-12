@@ -83,7 +83,9 @@ public class ToolExecutor {
             log.info("Executing tool: {} with args: {}", toolName, arguments);
             Object result = method.invoke(toolInfo.getBean(), args);
 
-            String jsonResult = objectMapper.writeValueAsString(result);
+            JsonNode tree = objectMapper.valueToTree(result);
+            JsonNode redactedTree = SecretRedactor.redactJsonNode(tree, objectMapper);
+            String jsonResult = objectMapper.writeValueAsString(redactedTree);
             // Truncate very long results to avoid blowing up the context
             if (jsonResult.length() > 8000) {
                 jsonResult = jsonResult.substring(0, 8000) + "\n... (truncated, total "
@@ -102,7 +104,7 @@ public class ToolExecutor {
                     ? ite.getCause() : t;
             log.error("Error executing tool: " + toolName, cause);
             String message = cause.getMessage() != null ? cause.getMessage() : cause.toString();
-            return errorJson("Error executing tool " + toolName + ": " + message);
+            return errorJson("Error executing tool " + toolName + ": " + SecretRedactor.redactString(message));
         }
     }
 
@@ -143,12 +145,7 @@ public class ToolExecutor {
     }
 
     private String errorJson(String message) {
-        // Serialised through Jackson so quotes/newlines/control characters cannot break the JSON.
-        try {
-            return objectMapper.writeValueAsString(Map.of("error", message));
-        } catch (Exception e) {
-            return "{\"error\":\"Error executing tool\"}";
-        }
+        return SecretRedactor.errorJson(message);
     }
 
     private static String camelToSnake(String camel) {

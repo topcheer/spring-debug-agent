@@ -96,7 +96,7 @@ public class ElasticsearchInspector implements ApplicationContextAware {
             }
         } catch (Exception e) {
             result.put("error", ReflectionHelper.describe(e));
-            result.put("configuredUri", resolveBaseUri());
+            result.put("configuredUri", SensitiveDataMasker.redactString(resolveBaseUri()));
             result.put("hint", "Ensure Elasticsearch is reachable at the configured URI " +
                     "(spring.elasticsearch.uris).");
         }

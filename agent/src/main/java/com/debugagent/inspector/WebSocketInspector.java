@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.SecretRedactor;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -50,8 +51,17 @@ public class WebSocketInspector implements ApplicationContextAware {
 
         // Merge with registry (registry may have entries that discovery misses)
         for (Map.Entry<String, Map<String, Object>> entry : sessionRegistry.entrySet()) {
-            if (sessions.stream().noneMatch(s -> entry.getKey().equals(s.get("sessionId")))) {
-                sessions.add(new LinkedHashMap<>(entry.getValue()));
+            String hashed = SecretRedactor.hashSessionId(entry.getKey());
+            if (sessions.stream().noneMatch(s -> entry.getKey().equals(s.get("sessionId")) || hashed.equals(s.get("sessionId")))) {
+                Map<String, Object> copy = new LinkedHashMap<>(entry.getValue());
+                copy.put("sessionId", hashed);
+                sessions.add(copy);
+            }
+        }
+        for (Map<String, Object> s : sessions) {
+            Object rawId = s.get("sessionId");
+            if (rawId != null) {
+                s.put("sessionId", SecretRedactor.hashSessionId(String.valueOf(rawId)));
             }
         }
 
@@ -103,7 +113,7 @@ public class WebSocketInspector implements ApplicationContextAware {
             List<Map<String, Object>> summary = new ArrayList<>();
             for (Map.Entry<String, List<Map<String, Object>>> entry : messageBuffer.entrySet()) {
                 Map<String, Object> row = new LinkedHashMap<>();
-                row.put("sessionId", entry.getKey());
+                row.put("sessionId", SecretRedactor.hashSessionId(entry.getKey()));
                 row.put("messageCount", entry.getValue().size());
                 row.put("registeredAt", sessionRegistry.containsKey(entry.getKey())
                         ? sessionRegistry.get(entry.getKey()).get("createdAt") : null);
@@ -114,15 +124,25 @@ public class WebSocketInspector implements ApplicationContextAware {
             return result;
         }
 
-        List<Map<String, Object>> messages = messageBuffer.get(sessionId);
+        String matchedKey = messageBuffer.containsKey(sessionId) ? sessionId : null;
+        if (matchedKey == null) {
+            for (String key : messageBuffer.keySet()) {
+                String hashed = SecretRedactor.hashSessionId(key);
+                if (hashed.equals(sessionId) || hashed.endsWith(":" + sessionId)) {
+                    matchedKey = key;
+                    break;
+                }
+            }
+        }
+        List<Map<String, Object>> messages = matchedKey != null ? messageBuffer.get(matchedKey) : null;
         if (messages == null) {
-            result.put("error", "No messages tracked for session: " + sessionId);
+            result.put("error", "No messages tracked for session: " + SecretRedactor.hashSessionId(sessionId));
             result.put("hint", "Use getWebsocketSessions to list active sessions with tracked messages.");
             return result;
         }
 
         synchronized (messages) {
-            result.put("sessionId", sessionId);
+            result.put("sessionId", SecretRedactor.hashSessionId(matchedKey));
             result.put("messageCount", messages.size());
             result.put("messages", new ArrayList<>(messages));
         }

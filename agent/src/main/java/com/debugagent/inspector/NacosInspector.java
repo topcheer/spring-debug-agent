@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.SecretRedactor;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -103,7 +104,7 @@ public class NacosInspector implements ApplicationContextAware {
             if (config != null) {
                 result.put("dataId", dataId);
                 result.put("group", grp);
-                result.put("content", config.toString());
+                result.put("content", SecretRedactor.redactConfigText(config.toString()));
             } else {
                 result.put("status", "not_found");
                 result.put("dataId", dataId);
@@ -246,7 +247,7 @@ public class NacosInspector implements ApplicationContextAware {
                                 if (md5 != null) listener.put("md5", md5);
                                 Object content = ReflectionHelper.invokeMethod(cache, "getContent");
                                 if (content != null) {
-                                    String c = content.toString();
+                                    String c = SecretRedactor.redactConfigText(content.toString());
                                     listener.put("contentLength", c.length());
                                     listener.put("contentPreview", c.length() > 200
                                             ? c.substring(0, 200) + "..." : c);

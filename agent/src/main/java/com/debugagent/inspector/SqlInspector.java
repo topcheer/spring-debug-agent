@@ -41,7 +41,7 @@ public class SqlInspector implements ApplicationContextAware {
                 dbInfo.put("databaseProductVersion", meta.getDatabaseProductVersion());
                 dbInfo.put("driverName", meta.getDriverName());
                 dbInfo.put("driverVersion", meta.getDriverVersion());
-                dbInfo.put("url", meta.getURL());
+                dbInfo.put("url", SensitiveDataMasker.redactString(meta.getURL()));
                 dbInfo.put("userName", meta.getUserName());
                 dbInfo.put("transactionIsolation", isolationName(conn.getTransactionIsolation()));
                 dbInfo.put("autoCommit", conn.getAutoCommit());
