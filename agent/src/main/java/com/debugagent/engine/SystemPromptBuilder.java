@@ -8,10 +8,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Builds the system prompt dynamically from registered tools.
+ * Builds the system prompt for the debugging assistant.
  * <p>
- * Instead of hardcoding tool descriptions, this class reads all registered tools
- * from {@link ToolRegistry} and groups them by category for the LLM.
+ * Tool names, descriptions, and parameter schemas are sent once via the LLM
+ * request's {@code tools} array; this prompt keeps a stable static prefix plus
+ * an alphabetically sorted list of available diagnostic categories without
+ * repeating individual tool definitions.
  */
 public class SystemPromptBuilder {
 
@@ -19,14 +21,25 @@ public class SystemPromptBuilder {
 
     private final ToolRegistry toolRegistry;
 
+    private volatile List<ToolDefinition> cachedForDefinitions;
+    private volatile String cachedPrompt;
+
     public SystemPromptBuilder(ToolRegistry toolRegistry) {
         this.toolRegistry = toolRegistry;
     }
 
     /**
-     * Build a system prompt that includes all registered tools grouped by category.
+     * Build a stable system prompt summarizing available diagnostic categories
+     * without enumerating individual tool names or descriptions. Cached while
+     * {@link ToolRegistry#getAllToolDefinitions()} is unchanged.
      */
     public String build() {
+        List<ToolDefinition> defs = toolRegistry.getAllToolDefinitions();
+        String cached = this.cachedPrompt;
+        if (cached != null && this.cachedForDefinitions == defs) {
+            return cached;
+        }
+
         StringBuilder sb = new StringBuilder();
 
         sb.append("""
@@ -35,24 +48,18 @@ public class SystemPromptBuilder {
                 to its runtime state through diagnostic tools.
 
                 ## Your Capabilities
-                You can call tools to inspect the live application. Here are ALL available tools,
-                grouped by category:
-
+                Diagnostic tools are provided in the request's tool definitions; consult those schemas for exact tool names, descriptions, and parameters.
                 """);
 
-        // Group tools by category prefix (e.g., "mongo_" → MongoDB)
-        Map<String, List<ToolEntry>> categories = categorizeTools();
-
-        for (Map.Entry<String, List<ToolEntry>> entry : categories.entrySet()) {
-            sb.append("**").append(entry.getKey()).append("**\n");
-            for (ToolEntry tool : entry.getValue()) {
-                sb.append("- `").append(tool.name).append("`: ")
-                  .append(truncateDescription(tool.description)).append("\n");
-            }
-            sb.append("\n");
+        Set<String> categories = collectCategories(defs);
+        if (!categories.isEmpty()) {
+            sb.append("Available diagnostic categories: ")
+              .append(String.join(", ", categories))
+              .append(".\n");
         }
 
         sb.append("""
+
                 ## Workflow
                 1. Understand the developer's problem description
                 2. Proactively call the most relevant tools to gather diagnostic data — DO NOT just ask questions
@@ -67,21 +74,17 @@ public class SystemPromptBuilder {
                 - You can call multiple tools in parallel if they are independent
                 """);
 
-        return sb.toString();
+        String built = sb.toString();
+        this.cachedForDefinitions = defs;
+        this.cachedPrompt = built;
+        return built;
     }
 
-    private Map<String, List<ToolEntry>> categorizeTools() {
-        Map<String, List<ToolEntry>> categories = new LinkedHashMap<>();
-
-        for (ToolDefinition def : toolRegistry.getAllToolDefinitions()) {
-            String name = def.getFunction().getName();
-            String desc = def.getFunction().getDescription();
-
-            String category = extractCategory(name);
-            categories.computeIfAbsent(category, k -> new ArrayList<>())
-                    .add(new ToolEntry(name, desc));
+    private Set<String> collectCategories(List<ToolDefinition> defs) {
+        Set<String> categories = new TreeSet<>();
+        for (ToolDefinition def : defs) {
+            categories.add(extractCategory(def.getFunction().getName()));
         }
-
         return categories;
     }
 
@@ -128,16 +131,4 @@ public class SystemPromptBuilder {
         }
         return "Other Tools";
     }
-
-    private String truncateDescription(String desc) {
-        if (desc == null) return "";
-        // Keep first sentence or first 120 chars
-        int period = desc.indexOf('.');
-        if (period > 0 && period < 150) {
-            return desc.substring(0, period + 1);
-        }
-        return desc.length() > 120 ? desc.substring(0, 117) + "..." : desc;
-    }
-
-    private record ToolEntry(String name, String description) {}
 }

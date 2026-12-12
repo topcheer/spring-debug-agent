@@ -15,6 +15,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
@@ -42,8 +43,9 @@ class EndpointTestInspectorHttpClientReuseTest {
 
     @BeforeEach
     void startServer() throws IOException {
-        // Wildcard bind: localhost may resolve to ::1 on macOS.
-        app = HttpServer.create(new InetSocketAddress(0), 0);
+        // Wildcard bind on an exclusively free port (0.0.0.0, 127.0.0.1, ::1):
+        // port 0 alone can collide with another process's dual-stack wildcard socket.
+        app = HttpServer.create(new InetSocketAddress(freePort()), 0);
         app.createContext("/", exchange -> {
             requestCount.incrementAndGet();
             remotePorts.add(exchange.getRemoteAddress().getPort());
@@ -56,6 +58,30 @@ class EndpointTestInspectorHttpClientReuseTest {
         port = app.getAddress().getPort();
         ToolRegistry.setAllowMutatingTools(false);
         ToolRegistry.resetEndpointAllowedHosts();
+    }
+
+    private static int freePort() throws IOException {
+        for (int attempt = 0; attempt < 50; attempt++) {
+            int candidate;
+            try (ServerSocket probe = new ServerSocket(0)) {
+                candidate = probe.getLocalPort();
+            }
+            if (bindsExclusively("0.0.0.0", candidate) && bindsExclusively("127.0.0.1", candidate)
+                    && bindsExclusively("::1", candidate)) {
+                return candidate;
+            }
+        }
+        throw new IOException("no free TCP port");
+    }
+
+    private static boolean bindsExclusively(String host, int p) {
+        try (ServerSocket socket = new ServerSocket()) {
+            socket.setReuseAddress(false);
+            socket.bind(new InetSocketAddress(host, p), 1);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     @AfterEach

@@ -10,6 +10,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -36,6 +37,12 @@ public class ToolRegistry {
     private static volatile boolean allowMutatingTools = false;
 
     private final Map<String, ToolMethodInfo> tools = new ConcurrentHashMap<>();
+
+    private record CachedDefinitions(long version, boolean allowMutating, List<ToolDefinition> definitions) {}
+
+    private final AtomicLong version = new AtomicLong(0);
+    private volatile CachedDefinitions cachedAllDefinitions;
+    private volatile CachedDefinitions cachedHiddenDefinitions;
 
     /** Enables or disables the mutating tools for every registry in this class loader. */
     public static void setAllowMutatingTools(boolean allowed) {
@@ -140,15 +147,22 @@ public class ToolRegistry {
      */
     public void register(Object bean) {
         Class<?> clazz = bean.getClass();
+        boolean registered = false;
         for (Method method : clazz.getDeclaredMethods()) {
             DebugTool annotation = method.getAnnotation(DebugTool.class);
             if (annotation != null) {
                 method.setAccessible(true);
                 ToolMethodInfo info = ToolMethodInfo.from(method, bean);
                 tools.put(info.getName(), info);
+                registered = true;
                 log.info("Registered debug tool: {} ({})",
                         info.getName(), info.getDescription());
             }
+        }
+        if (registered) {
+            version.incrementAndGet();
+            cachedAllDefinitions = null;
+            cachedHiddenDefinitions = null;
         }
     }
 
@@ -167,24 +181,49 @@ public class ToolRegistry {
     }
 
     /**
-     * Get all tool definitions for sending to the LLM. Mutating tools are omitted while
-     * they are disabled, so the model never sees a tool it may not call.
+     * Get all tool definitions for sending to the LLM, sorted deterministically by tool name
+     * for stable prompt prefixes. Mutating tools are omitted while they are disabled, so the
+     * model never sees a tool it may not call. The resulting immutable list is cached until
+     * a tool is registered or {@link #setAllowMutatingTools(boolean)} changes.
      */
     public List<ToolDefinition> getAllToolDefinitions() {
-        return tools.values().stream()
-                .filter(info -> !info.isMutating() || allowMutatingTools)
+        boolean allow = allowMutatingTools;
+        long v = version.get();
+        CachedDefinitions cached = this.cachedAllDefinitions;
+        if (cached != null && cached.version == v && cached.allowMutating == allow) {
+            return cached.definitions;
+        }
+        List<ToolDefinition> defs = tools.values().stream()
+                .filter(info -> !info.isMutating() || allow)
+                .sorted(Comparator.comparing(ToolMethodInfo::getName))
                 .map(ToolMethodInfo::getToolDefinition)
                 .toList();
+        if (version.get() == v && allowMutatingTools == allow) {
+            this.cachedAllDefinitions = new CachedDefinitions(v, allow, defs);
+        }
+        return defs;
     }
 
     /**
-     * Tool definitions currently hidden from the LLM: the mutating ones while they are disabled.
+     * Tool definitions currently hidden from the LLM: the mutating ones while they are disabled,
+     * sorted by tool name and cached until the registry or mutating-tool gate changes.
      */
     public List<ToolDefinition> getHiddenToolDefinitions() {
-        return tools.values().stream()
-                .filter(info -> info.isMutating() && !allowMutatingTools)
+        boolean allow = allowMutatingTools;
+        long v = version.get();
+        CachedDefinitions cached = this.cachedHiddenDefinitions;
+        if (cached != null && cached.version == v && cached.allowMutating == allow) {
+            return cached.definitions;
+        }
+        List<ToolDefinition> defs = tools.values().stream()
+                .filter(info -> info.isMutating() && !allow)
+                .sorted(Comparator.comparing(ToolMethodInfo::getName))
                 .map(ToolMethodInfo::getToolDefinition)
                 .toList();
+        if (version.get() == v && allowMutatingTools == allow) {
+            this.cachedHiddenDefinitions = new CachedDefinitions(v, allow, defs);
+        }
+        return defs;
     }
 
     /** Names of the registered mutating tools, whether or not they are currently enabled. */
@@ -195,10 +234,10 @@ public class ToolRegistry {
                 .collect(Collectors.toCollection(TreeSet::new));    }
 
     /**
-     * Get all registered tool names.
+     * Get all registered tool names (sorted alphabetically).
      */
     public Set<String> getAllToolNames() {
-        return Collections.unmodifiableSet(tools.keySet());
+        return Collections.unmodifiableSet(new TreeSet<>(tools.keySet()));
     }
 
     /**

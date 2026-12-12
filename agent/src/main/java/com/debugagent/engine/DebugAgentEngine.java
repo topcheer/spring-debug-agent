@@ -43,9 +43,6 @@ public class DebugAgentEngine {
     /** Compresses context when token count exceeds the limit. */
     private final ContextCompressor contextCompressor;
 
-    /** Cached system prompt (rebuilt only when tool set changes, which is never at runtime). */
-    private final String systemPrompt;
-
     public DebugAgentEngine(OpenAiClient llmClient,
                             ToolRegistry toolRegistry,
                             ToolExecutor toolExecutor,
@@ -55,7 +52,7 @@ public class DebugAgentEngine {
         this.toolExecutor = toolExecutor;
         this.properties = properties;
         this.promptBuilder = new SystemPromptBuilder(toolRegistry);
-        this.systemPrompt = promptBuilder.build();
+        this.promptBuilder.build();
         this.contextCompressor = new ContextCompressor(
                 llmClient, properties.getLlm().getModel(), properties.getLlm().getTemperature(),
                 properties.getLlm().getContextWindowTokens(), 3);
@@ -163,6 +160,10 @@ public class DebugAgentEngine {
     private void runToolLoop(ChatSession session, ChatCallback callback) {
         int maxRounds = properties.getLlm().getMaxToolRounds();
         DebugAgentProperties.Llm llmConfig = properties.getLlm();
+        // Hoisted out of the tool-calling loop: both are cached in ToolRegistry/SystemPromptBuilder
+        // and stay byte-identical across every round unless the registry itself changes.
+        List<ToolDefinition> toolDefinitions = toolRegistry.getAllToolDefinitions();
+        String systemPrompt = promptBuilder.build();
 
         for (int round = 0; round < maxRounds; round++) {
             log.info("Tool-calling round {} for session {}", round + 1, session.getSessionId());
@@ -200,8 +201,8 @@ public class DebugAgentEngine {
             messages.addAll(session.getMessages());
             request.setMessages(messages);
 
-            // Tools
-            request.setTools(toolRegistry.getAllToolDefinitions());
+            // Tools (cached & sorted by name outside the loop)
+            request.setTools(toolDefinitions);
 
             // ── Stream the response ──
             StringBuilder contentBuilder = new StringBuilder();
