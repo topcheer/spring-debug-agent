@@ -247,5 +247,21 @@ class DebugAgentPropertiesTest {
         env(Map.of("LLM_API_KEY", "env-key"));
         assertEquals("env-key", llm.getApiKey());
     }
+
+    @Test
+    void llmTimeoutResolvesPropertyThenEnvironmentThenDefault() {
+        env(Map.of());
+        assertEquals(120, new DebugAgentProperties().getLlm().getTimeoutSeconds());
+
+        env(Map.of("LLM_TIMEOUT_SECONDS", "45"));
+        assertEquals(45, new DebugAgentProperties().getLlm().getTimeoutSeconds());
+
+        env(Map.of("LLM_TIMEOUT_SECONDS", "0"));
+        assertEquals(120, new DebugAgentProperties().getLlm().getTimeoutSeconds(), "non-positive env falls back to default");
+
+        env(Map.of("LLM_TIMEOUT_SECONDS", "45"));
+        assertEquals(15, bind(Map.of("debug-agent.llm.timeout-seconds", "15")).getLlm().getTimeoutSeconds(),
+                "explicit property beats LLM_TIMEOUT_SECONDS");
+    }
 }
 

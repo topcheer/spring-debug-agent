@@ -109,7 +109,11 @@ public class EnvironmentInspector implements ApplicationContextAware {
                         if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
                         f.setAccessible(true);
                         Object val = f.get(entry.getValue());
-                        if (val == null || val instanceof String || val instanceof Number
+                        if (SensitiveDataMasker.isSensitiveKey(f.getName())) {
+                            values.put(f.getName(), val == null ? null : SensitiveDataMasker.maskObject(val));
+                        } else if (val instanceof Map<?, ?> map) {
+                            values.put(f.getName(), SensitiveDataMasker.maskMap(map));
+                        } else if (val == null || val instanceof String || val instanceof Number
                                 || val instanceof Boolean || val instanceof java.util.Collection) {
                             values.put(f.getName(), val);
                         } else {

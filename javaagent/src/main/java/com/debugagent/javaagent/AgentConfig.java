@@ -182,6 +182,8 @@ public class AgentConfig {
             String envModel = getEnv("LLM_MODEL", "");
             if (!envModel.isEmpty()) model = envModel;
         }
+        int envTimeout = getEnvInt("LLM_TIMEOUT_SECONDS", timeoutSeconds, 120);
+        if (envTimeout > 0) timeoutSeconds = envTimeout;
 
         // Production hardening: env vars fill in whatever is still at its default.
         enabled = getEnvBool("DEBUG_AGENT_ENABLED", enabled, true);

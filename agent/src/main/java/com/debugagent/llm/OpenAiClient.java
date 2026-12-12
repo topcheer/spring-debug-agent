@@ -31,8 +31,12 @@ public class OpenAiClient {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiClient.class);
 
+    private static final int DEFAULT_TIMEOUT_SECONDS = 120;
+    private static final int MAX_CONNECT_TIMEOUT_SECONDS = 30;
+
     private final String baseUrl;
     private final String apiKey;
+    private final int timeoutSeconds;
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
 
@@ -64,12 +68,14 @@ public class OpenAiClient {
                         int maxRetries, long retryBaseDelayMs, long retryMaxDelayMs) {
         this.baseUrl = normalizeBaseUrl(baseUrl);
         this.apiKey = apiKey;
+        this.timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : DEFAULT_TIMEOUT_SECONDS;
         this.objectMapper = new ObjectMapper();
         this.maxRetries = maxRetries;
         this.retryBaseDelayMs = retryBaseDelayMs;
         this.retryMaxDelayMs = retryMaxDelayMs;
+        int connectTimeoutSeconds = Math.min(this.timeoutSeconds, MAX_CONNECT_TIMEOUT_SECONDS);
         this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(30))
+                .connectTimeout(Duration.ofSeconds(connectTimeoutSeconds))
                 .build();
     }
 
@@ -416,7 +422,7 @@ public class OpenAiClient {
         HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + "/chat/completions"))
                 .header("Content-Type", "application/json")
-                .timeout(Duration.ofSeconds(120))
+                .timeout(Duration.ofSeconds(this.timeoutSeconds))
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
 
         if (apiKey != null && !apiKey.isBlank()) {

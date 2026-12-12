@@ -7,6 +7,9 @@ import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.MemoryUsage;
 import java.lang.management.ThreadMXBean;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.*;
 
 /**
@@ -109,16 +112,18 @@ public class SystemControlInspector {
             + "Returns the file path. The dump can be analyzed with MAT, VisualVM, or jhat. "
             + "Warning: may be large and cause a brief JVM pause.")
     public Map<String, Object> dumpHeap(
-            @ToolParam(description = "Output file path (null for temp file)", required = false) String outputPath
+            @ToolParam(description = "Output file path inside the JVM temporary directory (null for auto-named temp file)", required = false) String outputPath
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
         try {
-            String path = outputPath;
-            if (path == null || path.isEmpty()) {
-                path = System.getProperty("java.io.tmpdir") + "/heapdump-"
-                        + System.currentTimeMillis() + ".hprof";
+            Path resolvedPath = resolveHeapDumpPath(outputPath);
+            if (resolvedPath == null) {
+                Path tmpDir = Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath().normalize();
+                result.put("error", "output_path must be inside the temporary directory (" + tmpDir + ")");
+                return result;
             }
+            String path = resolvedPath.toString();
 
             // Try HotSpot Diagnostic MXBean (Oracle/OpenJDK)
             Object diagBean = ManagementFactory.newPlatformMXBeanProxy(
@@ -144,5 +149,58 @@ public class SystemControlInspector {
         }
 
         return result;
+    }
+
+    /**
+     * Resolves {@code outputPath} and verifies it stays strictly inside {@code java.io.tmpdir}
+     * after normalizing {@code ..} segments and resolving existing symlink ancestors.
+     * Returns {@code null} when the path is invalid or escapes the temporary directory.
+     */
+    static Path resolveHeapDumpPath(String outputPath) throws java.io.IOException {
+        Path tmpDir = Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath().normalize();
+        Path realTmpDir = Files.exists(tmpDir) ? tmpDir.toRealPath() : tmpDir;
+
+        if (outputPath == null || outputPath.isBlank()) {
+            return realTmpDir.resolve("heapdump-" + System.currentTimeMillis() + ".hprof");
+        }
+        if (outputPath.indexOf('\0') >= 0) {
+            return null;
+        }
+
+        final Path raw;
+        try {
+            raw = Path.of(outputPath);
+        } catch (InvalidPathException e) {
+            return null;
+        }
+
+        Path candidate = (raw.isAbsolute() ? raw : tmpDir.resolve(raw)).toAbsolutePath().normalize();
+        if (Files.isSymbolicLink(candidate)) {
+            return null;
+        }
+
+        // Resolve the deepest existing ancestor via toRealPath() to catch symlink escapes.
+        Path ancestor = candidate;
+        Deque<Path> trailing = new ArrayDeque<>();
+        while (ancestor != null && !Files.exists(ancestor)) {
+            Path name = ancestor.getFileName();
+            if (name != null) {
+                trailing.addFirst(name);
+            }
+            ancestor = ancestor.getParent();
+        }
+        if (ancestor == null) {
+            return null;
+        }
+        Path canonical = ancestor.toRealPath();
+        for (Path segment : trailing) {
+            canonical = canonical.resolve(segment);
+        }
+        canonical = canonical.normalize();
+
+        if (!canonical.startsWith(realTmpDir) || canonical.equals(realTmpDir)) {
+            return null;
+        }
+        return canonical;
     }
 }

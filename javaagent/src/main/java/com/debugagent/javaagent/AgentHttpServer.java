@@ -435,10 +435,16 @@ public class AgentHttpServer {
      * @param event    Event type (content, tool_start, tool_result, done, error)
      * @param data     Event data (raw string, NOT JSON-escaped — caller must escape as needed)
      */
-    private static void writeSseEvent(OutputStream os, String event, String data) throws IOException {
-        String sseEvent = "event: " + event + "\n" +
-                "data: " + data + "\n\n";
-        os.write(sseEvent.getBytes(StandardCharsets.UTF_8));
+    static void writeSseEvent(OutputStream os, String event, String data) throws IOException {
+        String safeEvent = event == null ? "" : event.replace("\r", "").replace("\n", "");
+        String safeData = data == null ? "" : data.replace("\r\n", "\n").replace("\r", "\n");
+        StringBuilder sb = new StringBuilder();
+        sb.append("event: ").append(safeEvent).append('\n');
+        for (String line : safeData.split("\n", -1)) {
+            sb.append("data: ").append(line).append('\n');
+        }
+        sb.append('\n');
+        os.write(sb.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private void sendResponse(com.sun.net.httpserver.HttpExchange exchange, int code, String body) throws IOException {

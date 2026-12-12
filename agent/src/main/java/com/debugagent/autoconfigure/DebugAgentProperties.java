@@ -56,8 +56,10 @@ public class DebugAgentProperties {
     public static final String ENV_LLM_API_KEY = "LLM_API_KEY";
     public static final String ENV_LLM_BASE_URL = "LLM_BASE_URL";
     public static final String ENV_LLM_MODEL = "LLM_MODEL";
+    public static final String ENV_LLM_TIMEOUT_SECONDS = "LLM_TIMEOUT_SECONDS";
     public static final String DEFAULT_LLM_BASE_URL = "https://api.openai.com/v1";
     public static final String DEFAULT_LLM_MODEL = "gpt-4o";
+    public static final int DEFAULT_LLM_TIMEOUT_SECONDS = 120;
 
     public static final int DEFAULT_MAX_SESSIONS = 200;
     public static final int DEFAULT_SESSION_TTL_SECONDS = 3600;
@@ -319,9 +321,9 @@ public class DebugAgentProperties {
         private int maxToolRounds = 25;
 
         /**
-         * Request timeout in seconds.
+         * Request timeout in seconds. Resolves property -> LLM_TIMEOUT_SECONDS -> 120.
          */
-        private int timeoutSeconds = 120;
+        private Integer timeoutSeconds;
 
         /**
          * Maximum retry attempts for transient errors (429/5xx/network). Default 3.
@@ -373,7 +375,13 @@ public class DebugAgentProperties {
         public int getMaxToolRounds() { return maxToolRounds; }
         public void setMaxToolRounds(int maxToolRounds) { this.maxToolRounds = maxToolRounds; }
 
-        public int getTimeoutSeconds() { return timeoutSeconds; }
+        public int getTimeoutSeconds() {
+            if (timeoutSeconds != null) {
+                return timeoutSeconds > 0 ? timeoutSeconds : DEFAULT_LLM_TIMEOUT_SECONDS;
+            }
+            int fromEnv = parseIntOrDefault(envReader.apply(ENV_LLM_TIMEOUT_SECONDS), DEFAULT_LLM_TIMEOUT_SECONDS);
+            return fromEnv > 0 ? fromEnv : DEFAULT_LLM_TIMEOUT_SECONDS;
+        }
         public void setTimeoutSeconds(int timeoutSeconds) { this.timeoutSeconds = timeoutSeconds; }
 
         public int getMaxRetries() { return maxRetries; }

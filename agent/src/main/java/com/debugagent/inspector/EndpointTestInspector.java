@@ -56,6 +56,19 @@ public class EndpointTestInspector implements ApplicationContextAware {
         return path != null && path.startsWith("/") ? null : PATH_REJECTED;
     }
 
+    // Shared, thread-safe HttpClients: reusing avoids spawning a new SelectorManager thread
+    // and executor pool per probe (especially inside testEndpointBatch's endpoint loop).
+    // Redirects are never followed so loopback probes cannot be bounced off-host.
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build();
+
+    private final HttpClient batchHttpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(3))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build();
+
     private ApplicationContext ctx;
 
     @Override
@@ -91,10 +104,6 @@ public class EndpointTestInspector implements ApplicationContextAware {
         String url = String.format("http://localhost:%d%s", targetPort, path);
 
         try {
-            HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(5))
-                    .build();
-
             HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .timeout(Duration.ofSeconds(30));
@@ -108,7 +117,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
             }
 
             long startTime = System.currentTimeMillis();
-            HttpResponse<String> response = client.send(reqBuilder.build(),
+            HttpResponse<String> response = httpClient.send(reqBuilder.build(),
                     HttpResponse.BodyHandlers.ofString());
             long duration = System.currentTimeMillis() - startTime;
 
@@ -219,10 +228,6 @@ public class EndpointTestInspector implements ApplicationContextAware {
                     testResult.put("url", url);
 
                     try {
-                        HttpClient client = HttpClient.newBuilder()
-                                .connectTimeout(Duration.ofSeconds(3))
-                                .build();
-
                         HttpRequest request = HttpRequest.newBuilder()
                                 .uri(URI.create(url))
                                 .timeout(Duration.ofSeconds(15))
@@ -230,7 +235,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
                                 .build();
 
                         long startTime = System.currentTimeMillis();
-                        HttpResponse<String> response = client.send(request,
+                        HttpResponse<String> response = batchHttpClient.send(request,
                                 HttpResponse.BodyHandlers.ofString());
                         long duration = System.currentTimeMillis() - startTime;
 
@@ -291,10 +296,6 @@ public class EndpointTestInspector implements ApplicationContextAware {
         String url = String.format("http://localhost:%d%s", targetPort, path);
 
         try {
-            HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(5))
-                    .build();
-
             HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .timeout(Duration.ofSeconds(30))
@@ -307,7 +308,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
             }
 
             long startTime = System.currentTimeMillis();
-            HttpResponse<String> response = client.send(reqBuilder.build(),
+            HttpResponse<String> response = httpClient.send(reqBuilder.build(),
                     HttpResponse.BodyHandlers.ofString());
             long duration = System.currentTimeMillis() - startTime;
 
@@ -441,12 +442,8 @@ public class EndpointTestInspector implements ApplicationContextAware {
         }
 
         try {
-            // Redirects are never followed: a loopback host must not be able to bounce the
-            // request to another host (java.net.http's default, made explicit here).
-            HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(5))
-                    .followRedirects(HttpClient.Redirect.NEVER)
-                    .build();
+            // Redirects are never followed (configured on the shared httpClient): a loopback host
+            // must not be able to bounce the request to another host.
 
             // Call instance A
             HttpRequest reqA = HttpRequest.newBuilder()
@@ -455,7 +452,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
                     .method(httpMethod, HttpRequest.BodyPublishers.noBody())
                     .build();
             long startA = System.currentTimeMillis();
-            HttpResponse<String> respA = client.send(reqA, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> respA = httpClient.send(reqA, HttpResponse.BodyHandlers.ofString());
             long durA = System.currentTimeMillis() - startA;
 
             // Call instance B
@@ -465,7 +462,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
                     .method(httpMethod, HttpRequest.BodyPublishers.noBody())
                     .build();
             long startB = System.currentTimeMillis();
-            HttpResponse<String> respB = client.send(reqB, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> respB = httpClient.send(reqB, HttpResponse.BodyHandlers.ofString());
             long durB = System.currentTimeMillis() - startB;
 
             result.put("instanceA", Map.of(

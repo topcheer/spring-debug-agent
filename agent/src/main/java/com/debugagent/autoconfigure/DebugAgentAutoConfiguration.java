@@ -515,7 +515,10 @@ public class DebugAgentAutoConfiguration {
         return new OpenAiClient(
                 props.getLlm().getBaseUrl(),
                 props.getLlm().getApiKey(),
-                props.getLlm().getTimeoutSeconds());
+                props.getLlm().getTimeoutSeconds(),
+                props.getLlm().getMaxRetries(),
+                props.getLlm().getRetryBaseDelayMs(),
+                props.getLlm().getRetryMaxDelayMs());
     }
 
     @Bean

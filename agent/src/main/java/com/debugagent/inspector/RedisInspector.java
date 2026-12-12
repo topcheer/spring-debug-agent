@@ -30,12 +30,34 @@ public class RedisInspector implements ApplicationContextAware {
         return connect.invoke(factory);
     }
 
+    private record ConnectionHandle(Object connection) implements AutoCloseable {
+        @Override
+        public void close() {
+            if (connection == null) {
+                return;
+            }
+            if (connection instanceof AutoCloseable closeable) {
+                try {
+                    closeable.close();
+                } catch (Exception ignored) {}
+                return;
+            }
+            try {
+                connection.getClass().getMethod("close").invoke(connection);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private ConnectionHandle openConnection() throws Exception {
+        return new ConnectionHandle(getConnection());
+    }
+
     @DebugTool(description = "Get Redis server info: version, memory usage, connected clients, keyspace stats, replication status. Useful for diagnosing Redis performance or connectivity issues.")
     public Map<String, Object> getRedisInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
-        try {
-            Object conn = getConnection();
+        try (ConnectionHandle handle = openConnection()) {
+            Object conn = handle.connection();
 
             // Get server info
             Method info = conn.getClass().getMethod("info");
@@ -110,8 +132,8 @@ public class RedisInspector implements ApplicationContextAware {
         List<Map<String, Object>> slowlog = new ArrayList<>();
         int n = count != null ? Math.min(count, 50) : 10;
 
-        try {
-            Object conn = getConnection();
+        try (ConnectionHandle handle = openConnection()) {
+            Object conn = handle.connection();
             // slowLogGet
             Method slowLogGet;
             try {
@@ -164,8 +186,8 @@ public class RedisInspector implements ApplicationContextAware {
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
-        try {
-            Object conn = getConnection();
+        try (ConnectionHandle handle = openConnection()) {
+            Object conn = handle.connection();
             result.put("key", key);
 
             // Type

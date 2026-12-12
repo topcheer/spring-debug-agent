@@ -91,7 +91,14 @@ public class SpringInspector implements ApplicationContextAware {
                 try {
                     field.setAccessible(true);
                     Object value = field.get(bean);
-                    fieldInfo.put("value", safeToString(value));
+                    if (SensitiveDataMasker.isSensitiveKey(field.getName()) && value != null) {
+                        fieldInfo.put("value", SensitiveDataMasker.maskObject(value));
+                        fieldInfo.put("masked", true);
+                    } else if (value instanceof Map<?, ?> map) {
+                        fieldInfo.put("value", safeToString(SensitiveDataMasker.maskMap(map)));
+                    } else {
+                        fieldInfo.put("value", safeToString(value));
+                    }
                 } catch (Exception e) {
                     fieldInfo.put("value", "<not accessible: " + e.getMessage() + ">");
                 }
@@ -141,8 +148,8 @@ public class SpringInspector implements ApplicationContextAware {
         Map<String, Object> result = new LinkedHashMap<>();
         if (value != null) {
             // Mask sensitive properties
-            if (isSensitiveKey(key)) {
-                result.put("value", maskValue(value));
+            if (SensitiveDataMasker.isSensitiveKey(key)) {
+                result.put("value", SensitiveDataMasker.maskValue(value));
                 result.put("masked", true);
             } else {
                 result.put("value", value);
@@ -171,8 +178,8 @@ public class SpringInspector implements ApplicationContextAware {
                 if (value != null) {
                     Map<String, Object> prop = new LinkedHashMap<>();
                     prop.put("key", key);
-                    if (isSensitiveKey(key)) {
-                        prop.put("value", maskValue(value));
+                    if (SensitiveDataMasker.isSensitiveKey(key)) {
+                        prop.put("value", SensitiveDataMasker.maskValue(value));
                         prop.put("masked", true);
                     } else {
                         prop.put("value", value);
@@ -256,19 +263,6 @@ public class SpringInspector implements ApplicationContextAware {
         } catch (Exception e) {
             return "unknown";
         }
-    }
-
-    private boolean isSensitiveKey(String key) {
-        String lower = key.toLowerCase();
-        return lower.contains("password") || lower.contains("secret")
-                || lower.contains("credential") || lower.contains("token")
-                || lower.contains("key") && !lower.contains("keyword");
-    }
-
-    private String maskValue(String value) {
-        if (value == null || value.length() <= 4) return "****";
-        return value.substring(0, 2) + "****"
-                + value.substring(value.length() - 2);
     }
 
     private Set<String> collectPropertyKeys(Environment env) {
@@ -449,7 +443,7 @@ public class SpringInspector implements ApplicationContextAware {
                     for (Map.Entry<?, ?> entry : map.entrySet()) {
                         String key = String.valueOf(entry.getKey());
                         String val = String.valueOf(entry.getValue());
-                        if (isSensitive(key)) val = maskValue(val);
+                        if (SensitiveDataMasker.isSensitiveKey(key)) val = SensitiveDataMasker.maskValue(val);
                         if (val.length() > 500) val = val.substring(0, 500) + "... (truncated)";
                         props.put(key, val);
                     }
@@ -468,11 +462,5 @@ public class SpringInspector implements ApplicationContextAware {
         }
 
         return result;
-    }
-
-    private boolean isSensitive(String key) {
-        String lower = key.toLowerCase();
-        return lower.contains("password") || lower.contains("secret") || lower.contains("key")
-                || lower.contains("token") || lower.contains("credential");
     }
 }
