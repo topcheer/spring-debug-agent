@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.12.2</version>
+    <version>0.12.3</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.12.2'
+implementation 'dev.ggcode:spring-debug-agent:0.12.3'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.12.2/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.12.3/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1363,6 +1363,26 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.12.3 (2026-12-13)
+
+**Lower cost per request, stable prompt prefix.** No new tools; output keys and tool behavior are
+unchanged.
+
+- **Tool order**: tool definitions are sent sorted by name. The registry is backed by a
+`ConcurrentHashMap`, so the order was unspecified and the prefix could change from request to request,
+which defeated provider-side prompt caching.
+- **System prompt**: it no longer repeats every tool's name and description - the tools array already
+carries them. It now holds one sentence and the sorted list of diagnostic categories: 1.1 KB instead of
+16.6 KB.
+- **Caching**: tool definitions and the system prompt are computed once and reused while the registry is
+unchanged; registering a tool or flipping the mutating-tools switch invalidates them. The engine no
+longer refetches them on every tool round.
+- `EndpointTestInspectorHttpClientReuseTest` binds an exclusively probed free port (it could collide on
+dual-stack hosts).
+
+Measured per request: 71.0 KB of prefix (tools plus system prompt) down to 55.6 KB, byte-identical
+across consecutive requests (covered by tests).
 
 ### v0.12.2 (2026-12-12)
 
