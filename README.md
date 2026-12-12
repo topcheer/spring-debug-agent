@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.12.3</version>
+    <version>0.13.0</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.12.3'
+implementation 'dev.ggcode:spring-debug-agent:0.13.0'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.12.3/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.13.0/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1363,6 +1363,34 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.13.0 (2026-12-13)
+
+**Secrets never leave the process in plain text, and nothing can switch that off.** No new tools.
+
+- **One redaction step at the engine exit**: every tool result (nested objects, arrays, JSON embedded in
+strings) and every tool error message is redacted before it is added to the conversation - at the executor
+and again in the engine. Previously masking depended on each inspector remembering to do it.
+- **One mask format**: `[REDACTED]` everywhere; `***` and the other partial masks are gone, and the mask
+does not reveal the original length.
+- **Key rules**: password, secret, token, api key, connection string, credential, authorization, cookie,
+session id, jwt, bearer, dsn and the like. Metadata keys such as `password_policy`, `token_count` and
+`has_secret` stay readable.
+- **Value patterns, whatever the key name**: JWTs, PEM private keys, `sk-` / `ghp_` / `AKIA`-style tokens,
+`user:password@` in URLs, `Password=` / `AccountKey=` in connection strings, sensitive query-string
+parameters, `Bearer` / `Basic` credentials and the `Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`
+headers.
+- **Source hardening**: bean fields, system properties, configuration text (YAML, properties, JSON), Nacos
+config, ZooKeeper node content, LDAP and Kerberos settings, Redis commands, MBean attribute values, HTTP
+session attributes, WebSocket frames and SQL statements are redacted where they are produced.
+- **Session IDs**: the session tools return a hash prefix instead of the raw session ID.
+
+**Breaking**
+
+- Masked values now read `[REDACTED]`.
+- `get_http_sessions` no longer accepts `includeDetails`; the model cannot ask for unmasked detail.
+- Session tools no longer return raw session IDs.
+- A tool field named `connection_string` is masked as a whole.
 
 ### v0.12.3 (2026-12-13)
 
