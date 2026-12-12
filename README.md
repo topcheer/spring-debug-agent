@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.13.0</version>
+    <version>0.14.0</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.13.0'
+implementation 'dev.ggcode:spring-debug-agent:0.14.0'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.13.0/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.14.0/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1375,6 +1375,26 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.14.0 (2026-12-13)
+
+**Rate limiting can no longer be bypassed with a forged `X-Forwarded-For`.** No new tools.
+
+- Before, the agent trusted the first entry of `X-Forwarded-For` unconditionally. A client that is not
+behind a reverse proxy could send a different value on every request and get a fresh quota each time.
+- The forwarding header is now only honoured when the request comes directly from a trusted proxy.
+Trusted by default: loopback and private-network addresses. Additional proxies go into the new setting
+`debug-agent.trusted-proxies` / `DEBUG_AGENT_TRUSTED_PROXIES` (comma-separated addresses or CIDR ranges).
+- With a trusted proxy, the client address is found by walking `X-Forwarded-For` from the right, skipping
+trusted proxies; entries the client added on the left have no effect. Other forwarding headers
+(`X-Real-IP`, `CF-Connecting-IP`) are ignored. IPv6 forms with brackets, a port or a zone id are handled.
+- One resolver (`AgentRequestGuard`) is used for every purpose, in both the embedded starter and the
+javaagent: chat rate limiting and the client address recorded by the request capture filter.
+- Secret redaction is the identity for JSON that holds no secret: key order and number text are preserved
+(covered by a test).
+
+**If you run behind a reverse proxy, add its address or range to `DEBUG_AGENT_TRUSTED_PROXIES`.** Without
+it, every request is counted against the proxy's address and all clients share one quota.
 
 ### v0.13.0 (2026-12-13)
 
