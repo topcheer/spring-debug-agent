@@ -187,6 +187,7 @@ system properties (`-Ddebug-agent.api-key=...`) or the env vars.
 | `max-history-messages` | `DEBUG_AGENT_MAX_HISTORY` | `100` | Stored messages per session (oldest whole rounds dropped at a user-message boundary); `0` = unlimited |
 | `max-body-bytes` | `DEBUG_AGENT_MAX_BODY_BYTES` | `1048576` | Request body limit for POST endpoints (413 beyond) |
 | `rate-limit-per-minute` | `DEBUG_AGENT_RATE_LIMIT` | `60` | `POST /api/chat` requests per client IP per minute (429 beyond); `0` = unlimited |
+| `trusted-proxies` | `DEBUG_AGENT_TRUSTED_PROXIES` | *(empty = loopback & private ranges)* | Comma-separated extra proxy IPs or CIDRs trusted for `X-Forwarded-For` (default trusts loopback and RFC 1918 / IPv6 ULA & link-local peers only). As a javaagent agent arg use `;` (`trusted-proxies=203.0.113.10;198.51.100.0/24`) |
 | `allow-mutating-tools` | `DEBUG_AGENT_ALLOW_MUTATING_TOOLS` | `false` | Opt in to tools that change state (watch points, `trigger_gc`, `dump_heap`, `evict_cache`, `invoke_bean_method`, `invoke_mbean_operation`, `invalidate_session`, `test_cassandra_query`). Off: hidden from the LLM and refused with a `disabled` error |
 | `endpoint-allowed-hosts` | `DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS` | *(empty = loopback only)* | Comma-separated extra hostnames `compare_endpoints` may call besides loopback (exact, case-insensitive). As a javaagent agent arg use `;` (`endpoint-allowed-hosts=a;b`) because agent args are comma-tokenised |
 | `metrics-interval-seconds` | `DEBUG_AGENT_METRICS_INTERVAL_SECONDS` | `10` | Seconds between flight-recorder samples for `get_metric_trends` / `get_metric_history` (720 samples kept = 2 h at the default); `0` disables metric history, any other value outside `1..3600` falls back to `10`. As a javaagent agent arg: `metrics-interval-seconds=5` |
@@ -206,6 +207,17 @@ base URLs, so it sends only to loopback hosts or hosts listed in `debug-agent.en
 
 Starting without `DEBUG_AGENT_API_KEY` logs a one-line warning (once per JVM, via the app's logger);
 it does not change behaviour.
+
+### Client IP and trusted proxies
+
+Per-IP rate limiting and request source-IP recording only trust `X-Forwarded-For` when the direct TCP
+peer is a loopback/private address (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+`::1`, `fc00::/7`, `fe80::/10`) or matches `debug-agent.trusted-proxies` (`DEBUG_AGENT_TRUSTED_PROXIES`).
+All other forwarding headers (`X-Real-IP`, `CF-Connecting-IP`, etc.) are ignored, and `X-Forwarded-For`
+is walked from right to left skipping trusted proxies so spoofed left-hand entries cannot bypass rate limits.
+When deployed behind a public reverse proxy or CDN, you **must** add the proxy's IP or CIDR to
+`debug-agent.trusted-proxies` / `DEBUG_AGENT_TRUSTED_PROXIES`; otherwise every client is counted under
+the proxy's address and shares a single rate-limit quota.
 
 > **Upgrade note (breaking):** before this change the mutating tools above were
 available by default. After upgrading they are hidden from the model and refused

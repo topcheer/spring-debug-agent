@@ -9,7 +9,11 @@ import java.io.InputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
@@ -51,6 +55,38 @@ public final class AgentRequestGuard {
     public static final String INVALID_JSON_BODY = "{\"error\":\"invalid JSON body\"}";
 
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    /**
+     * Default networks always trusted as direct peers or intermediate proxies:
+     * IPv4 loopback (127.0.0.0/8), RFC 1918 private (10/8, 172.16/12, 192.168/16),
+     * IPv6 loopback (::1/128), IPv6 ULA (fc00::/7), and IPv6 link-local (fe80::/10).
+     */
+    private static final List<CidrRange> DEFAULT_TRUSTED_NETWORKS = List.of(
+            CidrRange.mustParse("127.0.0.0/8"),
+            CidrRange.mustParse("10.0.0.0/8"),
+            CidrRange.mustParse("172.16.0.0/12"),
+            CidrRange.mustParse("192.168.0.0/16"),
+            CidrRange.mustParse("::1/128"),
+            CidrRange.mustParse("fc00::/7"),
+            CidrRange.mustParse("fe80::/10")
+    );
+
+    /** Process-wide extra trusted proxies configured via debug-agent.trusted-proxies / DEBUG_AGENT_TRUSTED_PROXIES. */
+    private static volatile List<CidrRange> configuredTrustedProxies = List.of();
+
+    /**
+     * Configures the process-wide extra trusted proxy IPs/CIDRs used by static callers
+     * ({@link #clientIp(String, String)}, request capture, and guards without an explicit list).
+     * Accepts comma- or semicolon-separated IPv4/IPv6 addresses or CIDR blocks; blank or invalid entries are ignored.
+     */
+    public static void setTrustedProxies(String spec) {
+        configuredTrustedProxies = parseTrustedProxies(spec);
+    }
+
+    /** Tests only: clears the process-wide extra trusted proxy list. */
+    public static void resetTrustedProxies() {
+        configuredTrustedProxies = List.of();
+    }
 
     /**
      * Minimal, transport-neutral view of an incoming request.
@@ -121,6 +157,7 @@ public final class AgentRequestGuard {
     private final String corsOrigin;
     private final int maxBodyBytes;
     private final int rateLimitPerMinute;
+    private final List<CidrRange> trustedProxies;
     private final LongSupplier clock;
 
     private final ConcurrentHashMap<String, Window> hits = new ConcurrentHashMap<>();
@@ -137,17 +174,29 @@ public final class AgentRequestGuard {
     }
 
     public AgentRequestGuard(String apiKey, String corsOrigin, int maxBodyBytes, int rateLimitPerMinute) {
-        this(apiKey, corsOrigin, maxBodyBytes, rateLimitPerMinute, System::currentTimeMillis);
+        this(apiKey, corsOrigin, maxBodyBytes, rateLimitPerMinute, null, System::currentTimeMillis);
+    }
+
+    public AgentRequestGuard(String apiKey, String corsOrigin, int maxBodyBytes, int rateLimitPerMinute,
+                             String trustedProxies) {
+        this(apiKey, corsOrigin, maxBodyBytes, rateLimitPerMinute, parseTrustedProxies(trustedProxies),
+                System::currentTimeMillis);
     }
 
     /** Package-private constructor with an injectable clock (millis) for tests. */
     AgentRequestGuard(String apiKey, String corsOrigin, int maxBodyBytes, int rateLimitPerMinute, LongSupplier clock) {
+        this(apiKey, corsOrigin, maxBodyBytes, rateLimitPerMinute, null, clock);
+    }
+
+    private AgentRequestGuard(String apiKey, String corsOrigin, int maxBodyBytes, int rateLimitPerMinute,
+                              List<CidrRange> trustedProxies, LongSupplier clock) {
         String key = apiKey == null ? "" : apiKey;
         this.apiKey = key;
         this.apiKeyBytes = key.getBytes(StandardCharsets.UTF_8);
         this.corsOrigin = (corsOrigin == null || corsOrigin.isBlank()) ? DebugAgentProperties.DEFAULT_CORS_ORIGIN : corsOrigin;
         this.maxBodyBytes = maxBodyBytes;
         this.rateLimitPerMinute = rateLimitPerMinute;
+        this.trustedProxies = trustedProxies;
         this.clock = clock;
     }
 
@@ -157,7 +206,8 @@ public final class AgentRequestGuard {
                 properties.getApiKey(),
                 properties.getCorsOrigin(),
                 properties.getMaxBodyBytes(),
-                properties.getRateLimitPerMinute());
+                properties.getRateLimitPerMinute(),
+                properties.getTrustedProxies());
     }
 
     public boolean authEnabled() {
@@ -294,30 +344,515 @@ public final class AgentRequestGuard {
     }
 
     /**
-     * Client IP for rate limiting: the first {@code X-Forwarded-For} hop (set by your
-     * proxy) when present, otherwise the remote address without its port. Spoofable when
-     * not behind a trusted proxy.
+     * Resolves the client IP using this guard's configured trusted proxy list (or the
+     * process-wide list when constructed without an explicit list).
+     */
+    public String resolveClientIp(String remoteAddress, String forwardedFor) {
+        List<CidrRange> proxies = this.trustedProxies != null ? this.trustedProxies : configuredTrustedProxies;
+        return resolveClientIpInternal(remoteAddress, forwardedFor, proxies);
+    }
+
+    /**
+     * Resolves the client IP from a direct peer address and {@code X-Forwarded-For} header
+     * using the process-wide trusted proxy list ({@link #setTrustedProxies(String)}).
+     *
+     * <p>Rules (shared across all six debug-agent ports):
+     * <ol>
+     *   <li>Trusted proxies = loopback ({@code 127.0.0.0/8}, {@code ::1}), private/link-local ranges
+     *       ({@code 10.0.0.0/8}, {@code 172.16.0.0/12}, {@code 192.168.0.0/16}, {@code fc00::/7},
+     *       {@code fe80::/10}), plus any IP/CIDR configured via {@code debug-agent.trusted-proxies} /
+     *       {@code DEBUG_AGENT_TRUSTED_PROXIES}.</li>
+     *   <li>If the direct peer is NOT trusted, all forwarding headers are ignored and the normalized
+     *       peer IP is returned.</li>
+     *   <li>If the direct peer IS trusted, only {@code X-Forwarded-For} is inspected, walking from
+     *       right to left and skipping trusted proxy hops; the first untrusted hop is the client.
+     *       Walking stops on any invalid entry and returns the last valid IP seen.</li>
+     *   <li>IPv6 brackets, ports, and zone IDs (e.g. {@code [::1]:1234}, {@code [fe80::1%eth0]:8080})
+     *       are stripped and canonicalized without performing DNS lookups.</li>
+     * </ol>
      */
     public static String clientIp(String forwardedFor, String remoteAddress) {
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            int comma = forwardedFor.indexOf(',');
-            String first = comma >= 0 ? forwardedFor.substring(0, comma) : forwardedFor;
-            return first.trim();
+        return resolveClientIpInternal(remoteAddress, forwardedFor, configuredTrustedProxies);
+    }
+
+    /**
+     * Resolves the client IP from a direct peer address, request headers map, and an explicit
+     * comma/semicolon-separated trusted proxy list (IPs and/or CIDRs).
+     *
+     * <p>Only {@code X-Forwarded-For} (matched case-insensitively) is ever consulted;
+     * {@code X-Real-IP}, {@code CF-Connecting-IP}, {@code Forwarded}, and all other headers
+     * are ignored.
+     *
+     * @param remoteAddress  direct TCP peer address (may include brackets, port, or IPv6 zone ID)
+     * @param headers        request headers map (may be null)
+     * @param trustedProxies comma- or semicolon-separated extra trusted proxy IPs/CIDRs (may be null/empty)
+     * @return canonical client IP string, or {@code ""} when {@code remoteAddress} is null/blank
+     */
+    public static String resolveClientIp(String remoteAddress, Map<String, String> headers, String trustedProxies) {
+        String xff = null;
+        if (headers != null) {
+            for (Map.Entry<String, String> entry : headers.entrySet()) {
+                if (entry.getKey() != null && "x-forwarded-for".equalsIgnoreCase(entry.getKey())) {
+                    String val = entry.getValue();
+                    if (val != null && !val.isBlank()) {
+                        xff = (xff == null) ? val : (xff + ", " + val);
+                    }
+                }
+            }
         }
-        if (remoteAddress == null) {
+        return resolveClientIp(remoteAddress, xff, trustedProxies);
+    }
+
+    /**
+     * Resolves the client IP from a direct peer address, {@code X-Forwarded-For} header value,
+     * and an explicit comma/semicolon-separated trusted proxy list (IPs and/or CIDRs).
+     *
+     * @param remoteAddress  direct TCP peer address (may include brackets, port, or IPv6 zone ID)
+     * @param forwardedFor   {@code X-Forwarded-For} header value (may be null/blank)
+     * @param trustedProxies comma- or semicolon-separated extra trusted proxy IPs/CIDRs (may be null/empty)
+     * @return canonical client IP string, or {@code ""} when {@code remoteAddress} is null/blank
+     */
+    public static String resolveClientIp(String remoteAddress, String forwardedFor, String trustedProxies) {
+        return resolveClientIpInternal(remoteAddress, forwardedFor, parseTrustedProxies(trustedProxies));
+    }
+
+    /** Joins multi-valued HTTP headers (such as multiple {@code X-Forwarded-For} lines) per RFC 7230. */
+    public static String joinHeaderValues(Enumeration<String> values) {
+        if (values == null || !values.hasMoreElements()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        while (values.hasMoreElements()) {
+            String v = values.nextElement();
+            if (v != null && !v.isBlank()) {
+                if (sb.length() > 0) sb.append(", ");
+                sb.append(v);
+            }
+        }
+        return sb.length() == 0 ? null : sb.toString();
+    }
+
+    /** Joins multi-valued HTTP headers (such as multiple {@code X-Forwarded-For} lines) per RFC 7230. */
+    public static String joinHeaderValues(List<String> values) {
+        if (values == null || values.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String v : values) {
+            if (v != null && !v.isBlank()) {
+                if (sb.length() > 0) sb.append(", ");
+                sb.append(v);
+            }
+        }
+        return sb.length() == 0 ? null : sb.toString();
+    }
+
+    private static String resolveClientIpInternal(String remoteAddress, String forwardedFor,
+                                                  List<CidrRange> extraTrusted) {
+        if (remoteAddress == null || remoteAddress.isBlank()) {
             return "";
         }
-        if (remoteAddress.startsWith("[")) {
-            // Bracketed IPv6 literal, optionally followed by a port: [::1]:8080
-            int end = remoteAddress.indexOf(']');
-            return end > 0 ? remoteAddress.substring(1, end) : remoteAddress;
+        ParsedIp peer = ParsedIp.parse(remoteAddress);
+        if (peer == null) {
+            // Unparsable peer address: never trust forwarding headers; return stripped host.
+            return stripAddressDecorations(remoteAddress);
         }
-        // Exactly one colon means host:port; anything else is a bare IPv6 literal.
-        int colon = remoteAddress.indexOf(':');
-        if (colon >= 0 && remoteAddress.indexOf(':', colon + 1) < 0) {
-            return remoteAddress.substring(0, colon);
+        if (!isTrustedProxy(peer, extraTrusted)) {
+            return peer.canonical;
         }
-        return remoteAddress;
+        if (forwardedFor == null || forwardedFor.isBlank()) {
+            return peer.canonical;
+        }
+
+        String[] parts = forwardedFor.split(",");
+        String lastValid = peer.canonical;
+        for (int i = parts.length - 1; i >= 0; i--) {
+            ParsedIp hop = ParsedIp.parse(parts[i]);
+            if (hop == null) {
+                // Invalid entry: stop walking and return the last valid address.
+                return lastValid;
+            }
+            if (!isTrustedProxy(hop, extraTrusted)) {
+                return hop.canonical;
+            }
+            lastValid = hop.canonical;
+        }
+        return lastValid;
+    }
+
+    private static boolean isTrustedProxy(ParsedIp ip, List<CidrRange> extraTrusted) {
+        for (CidrRange range : DEFAULT_TRUSTED_NETWORKS) {
+            if (range.contains(ip)) {
+                return true;
+            }
+        }
+        if (extraTrusted != null) {
+            for (CidrRange range : extraTrusted) {
+                if (range.contains(ip)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    static List<CidrRange> parseTrustedProxies(String spec) {
+        if (spec == null || spec.isBlank()) {
+            return List.of();
+        }
+        List<CidrRange> parsed = new ArrayList<>();
+        for (String raw : spec.split("[,;]")) {
+            CidrRange range = CidrRange.parse(raw);
+            if (range != null) {
+                parsed.add(range);
+            }
+        }
+        return List.copyOf(parsed);
+    }
+
+    private static String stripAddressDecorations(String raw) {
+        String s = raw.trim();
+        if (s.startsWith("\"") && s.endsWith("\"") && s.length() >= 2) {
+            s = s.substring(1, s.length() - 1).trim();
+        }
+        if (s.startsWith("[")) {
+            int end = s.indexOf(']');
+            if (end > 0) {
+                s = s.substring(1, end);
+            }
+        } else {
+            int colon = s.indexOf(':');
+            if (colon >= 0 && s.indexOf(':', colon + 1) < 0) {
+                s = s.substring(0, colon);
+            }
+        }
+        int pct = s.indexOf('%');
+        if (pct >= 0) {
+            s = s.substring(0, pct);
+        }
+        return s.trim();
+    }
+
+    /**
+     * Pure numeric IPv4/IPv6 address representation (no DNS lookups).
+     * IPv4-mapped IPv6 addresses ({@code ::ffff:a.b.c.d}) are normalized to 4-byte IPv4.
+     */
+    static final class ParsedIp {
+        final byte[] bytes; // length 4 (IPv4) or 16 (IPv6)
+        final String canonical;
+
+        private ParsedIp(byte[] bytes, String canonical) {
+            this.bytes = bytes;
+            this.canonical = canonical;
+        }
+
+        static ParsedIp parse(String raw) {
+            if (raw == null) {
+                return null;
+            }
+            String s = raw.trim();
+            if (s.isEmpty()) {
+                return null;
+            }
+            if (s.startsWith("\"") && s.endsWith("\"") && s.length() >= 2) {
+                s = s.substring(1, s.length() - 1).trim();
+                if (s.isEmpty()) {
+                    return null;
+                }
+            }
+            if (s.startsWith("[")) {
+                int close = s.indexOf(']');
+                if (close <= 1) {
+                    return null;
+                }
+                String rest = s.substring(close + 1);
+                if (!rest.isEmpty()) {
+                    if (!rest.startsWith(":") || !isValidPort(rest.substring(1))) {
+                        return null;
+                    }
+                }
+                s = s.substring(1, close);
+            } else {
+                int firstColon = s.indexOf(':');
+                if (firstColon >= 0 && s.indexOf(':', firstColon + 1) < 0) {
+                    // Single colon -> IPv4:port
+                    if (!isValidPort(s.substring(firstColon + 1))) {
+                        return null;
+                    }
+                    s = s.substring(0, firstColon);
+                }
+            }
+
+            // Strip IPv6 zone ID (e.g. fe80::1%eth0 or fe80::1%25eth0)
+            int zone = s.indexOf('%');
+            if (zone >= 0) {
+                if (zone == 0 || zone == s.length() - 1) {
+                    return null;
+                }
+                s = s.substring(0, zone);
+            }
+
+            byte[] v4 = parseIpv4(s);
+            if (v4 != null) {
+                return new ParsedIp(v4, formatIpv4(v4));
+            }
+            byte[] v6 = parseIpv6(s);
+            if (v6 != null) {
+                if (isIpv4Mapped(v6)) {
+                    byte[] mapped = new byte[]{v6[12], v6[13], v6[14], v6[15]};
+                    return new ParsedIp(mapped, formatIpv4(mapped));
+                }
+                return new ParsedIp(v6, formatIpv6(v6));
+            }
+            return null;
+        }
+
+        private static boolean isValidPort(String port) {
+            if (port.isEmpty() || port.length() > 5) {
+                return false;
+            }
+            int val = 0;
+            for (int i = 0; i < port.length(); i++) {
+                char c = port.charAt(i);
+                if (c < '0' || c > '9') {
+                    return false;
+                }
+                val = val * 10 + (c - '0');
+            }
+            return val >= 0 && val <= 65535;
+        }
+
+        private static byte[] parseIpv4(String s) {
+            int len = s.length();
+            if (len < 7 || len > 15) {
+                return null;
+            }
+            byte[] out = new byte[4];
+            int part = 0;
+            int val = 0;
+            int digits = 0;
+            for (int i = 0; i < len; i++) {
+                char c = s.charAt(i);
+                if (c == '.') {
+                    if (digits == 0 || part >= 3) {
+                        return null;
+                    }
+                    out[part++] = (byte) val;
+                    val = 0;
+                    digits = 0;
+                } else if (c >= '0' && c <= '9') {
+                    val = val * 10 + (c - '0');
+                    digits++;
+                    if (digits > 3 || val > 255) {
+                        return null;
+                    }
+                } else {
+                    return null;
+                }
+            }
+            if (digits == 0 || part != 3) {
+                return null;
+            }
+            out[3] = (byte) val;
+            return out;
+        }
+
+        private static byte[] parseIpv6(String s) {
+            if (s.indexOf(':') < 0) {
+                return null;
+            }
+            int doubleColon = s.indexOf("::");
+            if (doubleColon >= 0 && s.indexOf("::", doubleColon + 2) >= 0) {
+                return null; // at most one "::"
+            }
+            String leftPart = doubleColon >= 0 ? s.substring(0, doubleColon) : s;
+            String rightPart = doubleColon >= 0 ? s.substring(doubleColon + 2) : null;
+
+            List<Integer> leftGroups = parseIpv6Groups(leftPart, rightPart == null);
+            if (leftGroups == null) {
+                return null;
+            }
+            List<Integer> rightGroups = rightPart != null ? parseIpv6Groups(rightPart, true) : List.of();
+            if (rightGroups == null) {
+                return null;
+            }
+
+            int total = leftGroups.size() + rightGroups.size();
+            if (doubleColon >= 0) {
+                if (total >= 8) {
+                    return null; // "::" must compress at least one group
+                }
+            } else if (total != 8) {
+                return null;
+            }
+
+            byte[] out = new byte[16];
+            int idx = 0;
+            for (int g : leftGroups) {
+                out[idx++] = (byte) ((g >>> 8) & 0xff);
+                out[idx++] = (byte) (g & 0xff);
+            }
+            int zeros = 8 - total;
+            idx += zeros * 2;
+            for (int g : rightGroups) {
+                out[idx++] = (byte) ((g >>> 8) & 0xff);
+                out[idx++] = (byte) (g & 0xff);
+            }
+            return out;
+        }
+
+        private static List<Integer> parseIpv6Groups(String segment, boolean allowTrailingIpv4) {
+            List<Integer> groups = new ArrayList<>();
+            if (segment.isEmpty()) {
+                return groups;
+            }
+            String[] tokens = segment.split(":", -1);
+            for (int i = 0; i < tokens.length; i++) {
+                String tok = tokens[i];
+                if (tok.isEmpty()) {
+                    return null;
+                }
+                if (allowTrailingIpv4 && i == tokens.length - 1 && tok.indexOf('.') >= 0) {
+                    byte[] v4 = parseIpv4(tok);
+                    if (v4 == null) {
+                        return null;
+                    }
+                    groups.add(((v4[0] & 0xff) << 8) | (v4[1] & 0xff));
+                    groups.add(((v4[2] & 0xff) << 8) | (v4[3] & 0xff));
+                    continue;
+                }
+                if (tok.length() > 4) {
+                    return null;
+                }
+                int val = 0;
+                for (int j = 0; j < tok.length(); j++) {
+                    int hex = Character.digit(tok.charAt(j), 16);
+                    if (hex < 0) {
+                        return null;
+                    }
+                    val = (val << 4) | hex;
+                }
+                groups.add(val);
+            }
+            return groups;
+        }
+
+        private static boolean isIpv4Mapped(byte[] v6) {
+            for (int i = 0; i < 10; i++) {
+                if (v6[i] != 0) return false;
+            }
+            return (v6[10] & 0xff) == 0xff && (v6[11] & 0xff) == 0xff;
+        }
+
+        private static String formatIpv4(byte[] b) {
+            return (b[0] & 0xff) + "." + (b[1] & 0xff) + "." + (b[2] & 0xff) + "." + (b[3] & 0xff);
+        }
+
+        /** RFC 5952 canonical lowercase IPv6 formatting (compresses longest run of >= 2 zero groups). */
+        private static String formatIpv6(byte[] b) {
+            int[] groups = new int[8];
+            for (int i = 0; i < 8; i++) {
+                groups[i] = ((b[i * 2] & 0xff) << 8) | (b[i * 2 + 1] & 0xff);
+            }
+            int bestStart = -1;
+            int bestLen = 1;
+            int curStart = -1;
+            int curLen = 0;
+            for (int i = 0; i < 8; i++) {
+                if (groups[i] == 0) {
+                    if (curStart < 0) {
+                        curStart = i;
+                        curLen = 1;
+                    } else {
+                        curLen++;
+                    }
+                    if (curLen > bestLen) {
+                        bestStart = curStart;
+                        bestLen = curLen;
+                    }
+                } else {
+                    curStart = -1;
+                    curLen = 0;
+                }
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 8; i++) {
+                if (i == bestStart) {
+                    sb.append("::");
+                    i += bestLen - 1;
+                    continue;
+                }
+                if (sb.length() > 0 && sb.charAt(sb.length() - 1) != ':') {
+                    sb.append(':');
+                }
+                sb.append(Integer.toHexString(groups[i]).toLowerCase(Locale.ROOT));
+            }
+            return sb.toString();
+        }
+    }
+
+    /** IPv4 or IPv6 CIDR matcher (single IPs are represented as /32 or /128). */
+    static final class CidrRange {
+        final byte[] network;
+        final int prefixLength;
+
+        private CidrRange(byte[] network, int prefixLength) {
+            this.network = network;
+            this.prefixLength = prefixLength;
+        }
+
+        static CidrRange mustParse(String cidr) {
+            CidrRange r = parse(cidr);
+            if (r == null) {
+                throw new IllegalArgumentException("Invalid built-in CIDR: " + cidr);
+            }
+            return r;
+        }
+
+        static CidrRange parse(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return null;
+            }
+            String trimmed = raw.trim();
+            int slash = trimmed.indexOf('/');
+            String ipPart = slash >= 0 ? trimmed.substring(0, slash) : trimmed;
+            ParsedIp ip = ParsedIp.parse(ipPart);
+            if (ip == null) {
+                return null;
+            }
+            int maxBits = ip.bytes.length * 8;
+            int prefix = maxBits;
+            if (slash >= 0) {
+                String bitsStr = trimmed.substring(slash + 1).trim();
+                try {
+                    prefix = Integer.parseInt(bitsStr);
+                } catch (NumberFormatException e) {
+                    return null;
+                }
+                if (prefix < 0 || prefix > maxBits) {
+                    return null;
+                }
+            }
+            return new CidrRange(ip.bytes, prefix);
+        }
+
+        boolean contains(ParsedIp ip) {
+            if (ip == null || ip.bytes.length != network.length) {
+                return false;
+            }
+            int fullBytes = prefixLength / 8;
+            for (int i = 0; i < fullBytes; i++) {
+                if (ip.bytes[i] != network[i]) {
+                    return false;
+                }
+            }
+            int remBits = prefixLength % 8;
+            if (remBits > 0) {
+                int mask = (0xff << (8 - remBits)) & 0xff;
+                return (ip.bytes[fullBytes] & mask) == (network[fullBytes] & mask);
+            }
+            return true;
+        }
     }
 
     /**

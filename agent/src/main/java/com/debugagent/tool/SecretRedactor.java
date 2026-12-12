@@ -290,7 +290,7 @@ public final class SecretRedactor {
                 JsonNode parsed = SHARED_MAPPER.readTree(text);
                 if (parsed != null && (parsed.isObject() || parsed.isArray())) {
                     JsonNode redacted = redactJsonNode(parsed, SHARED_MAPPER);
-                    return SHARED_MAPPER.writeValueAsString(redacted);
+                    return redacted == parsed ? text : SHARED_MAPPER.writeValueAsString(redacted);
                 }
             } catch (Exception ignored) {
                 // Not valid JSON - fall through to line-by-line config redaction.
@@ -350,7 +350,7 @@ public final class SecretRedactor {
                 JsonNode parsed = mapper.readTree(raw);
                 if (parsed != null && (parsed.isObject() || parsed.isArray())) {
                     JsonNode redacted = redactJsonNode(parsed, mapper);
-                    return mapper.writeValueAsString(redacted);
+                    return redacted == parsed ? raw : mapper.writeValueAsString(redacted);
                 }
             } catch (Exception ignored) {
                 // Fall through to plain-string value redaction.
@@ -361,39 +361,66 @@ public final class SecretRedactor {
 
     /**
      * Recursively redacts a Jackson {@link JsonNode} tree (objects, arrays, and nested
-     * JSON or plain strings).
+     * JSON or plain strings). Returns the original {@code node} reference unchanged when
+     * no value in the subtree required redaction (identity transform).
      */
     public static JsonNode redactJsonNode(JsonNode node, ObjectMapper mapper) {
         if (node == null || node.isNull()) {
             return node;
         }
         if (node.isObject()) {
-            ObjectNode copy = mapper.createObjectNode();
+            boolean changed = false;
+            List<Map.Entry<String, JsonNode>> updated = new ArrayList<>();
             Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> entry = fields.next();
                 String key = entry.getKey();
                 JsonNode value = entry.getValue();
+                JsonNode nextValue = value;
                 if (value == null || value.isNull()) {
-                    copy.set(key, value);
+                    nextValue = value;
                 } else if (isSensitiveKey(key)) {
                     if (isSessionIdKey(key) && value.isTextual() && isSessionIdFingerprint(value.asText())) {
-                        copy.set(key, value);
+                        nextValue = value;
                     } else if (value.isTextual() || value.isNumber() || value.isObject() || value.isArray()) {
-                        copy.put(key, REDACTED);
-                    } else {
-                        copy.set(key, value);
+                        if (!(value.isTextual() && REDACTED.equals(value.asText()))) {
+                            nextValue = TextNode.valueOf(REDACTED);
+                            changed = true;
+                        }
                     }
                 } else {
-                    copy.set(key, redactJsonNode(value, mapper));
+                    nextValue = redactJsonNode(value, mapper);
+                    if (nextValue != value) {
+                        changed = true;
+                    }
                 }
+                updated.add(Map.entry(key, nextValue));
+            }
+            if (!changed) {
+                return node;
+            }
+            ObjectNode copy = mapper.createObjectNode();
+            for (Map.Entry<String, JsonNode> e : updated) {
+                copy.set(e.getKey(), e.getValue());
             }
             return copy;
         }
         if (node.isArray()) {
-            ArrayNode copy = mapper.createArrayNode();
+            boolean changed = false;
+            List<JsonNode> items = new ArrayList<>(node.size());
             for (JsonNode item : node) {
-                copy.add(redactJsonNode(item, mapper));
+                JsonNode nextItem = redactJsonNode(item, mapper);
+                if (nextItem != item) {
+                    changed = true;
+                }
+                items.add(nextItem);
+            }
+            if (!changed) {
+                return node;
+            }
+            ArrayNode copy = mapper.createArrayNode();
+            for (JsonNode item : items) {
+                copy.add(item);
             }
             return copy;
         }
@@ -416,8 +443,7 @@ public final class SecretRedactor {
                 JsonNode parsed = mapper.readTree(text);
                 if (parsed != null && (parsed.isObject() || parsed.isArray())) {
                     JsonNode redacted = redactJsonNode(parsed, mapper);
-                    String serialized = mapper.writeValueAsString(redacted);
-                    return serialized;
+                    return redacted == parsed ? text : mapper.writeValueAsString(redacted);
                 }
             } catch (Exception ignored) {
                 // Not valid JSON - apply value-feature redaction below.

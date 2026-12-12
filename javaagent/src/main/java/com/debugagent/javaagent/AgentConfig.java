@@ -72,6 +72,8 @@ public class AgentConfig {
     private Boolean allowMutatingTools;
     /** null = not set by agent args or -D; the env var is consulted last. */
     private String endpointAllowedHosts;
+    /** null = not set by agent args or -D; the env var is consulted last. */
+    private String trustedProxies;
 
     /**
      * Parse agent args string (key=value pairs separated by commas).
@@ -125,6 +127,7 @@ public class AgentConfig {
             case "metrics-interval-seconds", "metricsinterval", "metricsintervalseconds" -> metricsIntervalSeconds = parseInt(value, metricsIntervalSeconds);
             case "allow-mutating-tools", "allowmutatingtools" -> allowMutatingTools = parseBool(value, false);
             case "endpoint-allowed-hosts", "endpointallowedhosts" -> endpointAllowedHosts = value;
+            case "trusted-proxies", "trustedproxies" -> trustedProxies = value;
             case "runtime-toggle", "runtimetoggle" -> runtimeToggle = parseBool(value, false);
             case "enabled-file", "enabledfile" -> enabledFile = value;
         }
@@ -160,6 +163,9 @@ public class AgentConfig {
         }
         if (endpointAllowedHosts == null) {
             endpointAllowedHosts = getStrProp("debug-agent.endpoint-allowed-hosts", null);
+        }
+        if (trustedProxies == null) {
+            trustedProxies = getStrProp("debug-agent.trusted-proxies", null);
         }
         if (runtimeToggle == null) {
             String flag = System.getProperty("debug-agent.runtime-toggle");
@@ -210,6 +216,9 @@ public class AgentConfig {
         if (endpointAllowedHosts == null) {
             endpointAllowedHosts = getEnv("DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS", "");
         }
+        if (trustedProxies == null) {
+            trustedProxies = getEnv("DEBUG_AGENT_TRUSTED_PROXIES", "");
+        }
         if (runtimeToggle == null) {
             runtimeToggle = getEnvBool("DEBUG_AGENT_RUNTIME_TOGGLE", false, false);
         }
@@ -259,6 +268,12 @@ public class AgentConfig {
      * {@code endpoint-allowed-hosts=a;b} there (or the -D / env form for a comma list).
      */
     public String getEndpointAllowedHosts() { return endpointAllowedHosts == null ? "" : endpointAllowedHosts; }
+
+    /**
+     * Extra trusted proxy IPs or CIDRs for {@code X-Forwarded-For}, comma- or semicolon-separated;
+     * "" = loopback and private ranges only.
+     */
+    public String getTrustedProxies() { return trustedProxies == null ? "" : trustedProxies; }
 
     // ---- Runtime switch ----
 

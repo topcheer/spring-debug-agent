@@ -49,6 +49,7 @@ public class DebugAgentProperties {
     public static final String ENV_RATE_LIMIT = "DEBUG_AGENT_RATE_LIMIT";
     public static final String ENV_ALLOW_MUTATING_TOOLS = "DEBUG_AGENT_ALLOW_MUTATING_TOOLS";
     public static final String ENV_ENDPOINT_ALLOWED_HOSTS = "DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS";
+    public static final String ENV_TRUSTED_PROXIES = "DEBUG_AGENT_TRUSTED_PROXIES";
     public static final String ENV_METRICS_INTERVAL_SECONDS = "DEBUG_AGENT_METRICS_INTERVAL_SECONDS";
     // LLM settings follow the same order as every other setting: the property if
     // set, otherwise the LLM_* environment variable (shared by all six ports),
@@ -150,6 +151,12 @@ public class DebugAgentProperties {
     private String endpointAllowedHosts;
 
     /**
+     * Comma-separated extra proxy IPs or CIDRs trusted to supply {@code X-Forwarded-For}
+     * (in addition to loopback and private ranges). Empty = loopback and private ranges only.
+     */
+    private String trustedProxies;
+
+    /**
      * Seconds between flight-recorder samples ({@code get_metric_history} / {@code get_metric_trends}); 720 samples
      * are kept regardless. {@code 0} disables metric history, any other value outside {@code 1..3600} falls back to
      * the default (normalised by {@code MetricRecorder} when it starts).
@@ -218,6 +225,12 @@ public class DebugAgentProperties {
         return resolveString(endpointAllowedHosts, ENV_ENDPOINT_ALLOWED_HOSTS, "");
     }
     public void setEndpointAllowedHosts(String endpointAllowedHosts) { this.endpointAllowedHosts = endpointAllowedHosts; }
+
+    /** Raw comma-separated trusted proxy IP/CIDR list; "" when unset (loopback and private ranges only). */
+    public String getTrustedProxies() {
+        return resolveString(trustedProxies, ENV_TRUSTED_PROXIES, "");
+    }
+    public void setTrustedProxies(String trustedProxies) { this.trustedProxies = trustedProxies; }
 
     /** Resolved interval (property -> env -> default), not yet normalised; {@code 0} is an explicit disable. */
     public int getMetricsIntervalSeconds() {

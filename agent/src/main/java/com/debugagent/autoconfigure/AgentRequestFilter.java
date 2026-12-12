@@ -102,8 +102,9 @@ public class AgentRequestFilter extends OncePerRequestFilter {
         }
 
         if ("POST".equalsIgnoreCase(request.getMethod()) && path.startsWith(apiPrefix)) {
-            String clientIp = AgentRequestGuard.clientIp(
-                    request.getHeader("X-Forwarded-For"), request.getRemoteAddr());
+            String clientIp = guard.resolveClientIp(
+                    request.getRemoteAddr(),
+                    AgentRequestGuard.joinHeaderValues(request.getHeaders("X-Forwarded-For")));
             if (path.equals(chatPath) && !guard.tryAcquire(clientIp)) {
                 writeJson(response, 429, AgentRequestGuard.TOO_MANY_REQUESTS_BODY);
                 return;

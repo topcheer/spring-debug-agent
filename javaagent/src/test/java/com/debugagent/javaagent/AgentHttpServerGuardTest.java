@@ -236,6 +236,12 @@ class AgentHttpServerGuardTest {
         // A different client IP has its own budget.
         Reply other = send(jsonPost(server, "/api/chat", big).header("X-Forwarded-For", "203.0.113.9").build());
         assertEquals(413, other.status(), "other IP must get its own budget");
+
+        // Spoofing different left-hand XFF entries behind the loopback proxy shares 203.0.113.9's quota.
+        Reply second = send(jsonPost(server, "/api/chat", big).header("X-Forwarded-For", "1.1.1.1, 203.0.113.9").build());
+        assertEquals(413, second.status());
+        Reply spoofedThird = send(jsonPost(server, "/api/chat", big).header("X-Forwarded-For", "2.2.2.2, 203.0.113.9").build());
+        assertEquals(429, spoofedThird.status(), "spoofed left-hand XFF hop must not grant extra quota");
     }
 
     @Test

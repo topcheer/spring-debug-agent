@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SecretRedactionM3Test {
@@ -464,5 +465,35 @@ class SecretRedactionM3Test {
         assertEquals("AUTH [REDACTED]", authCmd);
         String cfgCmd = SecretRedactor.redactRedisCommand("CONFIG SET requirepass anotherSecret");
         assertEquals("CONFIG SET requirepass [REDACTED]", cfgCmd);
+    }
+
+    @Test
+    void redactionIsIdentityForSecretFreeJsonAndPreservesKeyOrderAndNumberText() throws Exception {
+        // Non-alphabetical keys, varied numeric formatting (1.00, 1e5, large long, negative float),
+        // metadata keys, nested array/object, and an embedded clean JSON string.
+        String cleanJson = "{\"z_field\": 1.00, \"a_count\": 1e5, \"big_id\": 9007199254740993, "
+                + "\"neg\": -42.5, \"password_policy\": \"min-12\", \"token_count\": 7, "
+                + "\"nested\": {\"b\": [1, 2, 3], \"a\": true}, "
+                + "\"embeddedJson\": \"{\\\"second\\\":2,\\\"first\\\":1.50}\"}";
+
+        // 1. SecretRedactor.redactToolOutput must return the exact original string reference unchanged.
+        String out = SecretRedactor.redactToolOutput(cleanJson);
+        assertSame(cleanJson, out, "secret-free JSON string must be returned verbatim without re-serialization");
+        assertEquals(cleanJson, out);
+
+        // 2. SecretRedactor.redactJsonNode must return the exact same JsonNode reference for an unchanged tree.
+        JsonNode tree = JSON.readTree(cleanJson);
+        JsonNode redactedTree = SecretRedactor.redactJsonNode(tree, JSON);
+        assertSame(tree, redactedTree, "unchanged JsonNode tree must keep its exact reference");
+        assertSame(tree.get("nested"), redactedTree.get("nested"));
+        assertSame(tree.get("nested").get("b"), redactedTree.get("nested").get("b"));
+
+        // 3. Key order and numeric text remain identical.
+        List<String> keys = new java.util.ArrayList<>();
+        redactedTree.fieldNames().forEachRemaining(keys::add);
+        assertEquals(List.of("z_field", "a_count", "big_id", "neg", "password_policy", "token_count", "nested", "embeddedJson"),
+                keys);
+        assertEquals(9007199254740993L, redactedTree.get("big_id").longValue());
+        assertEquals("{\"second\":2,\"first\":1.50}", redactedTree.get("embeddedJson").asText());
     }
 }

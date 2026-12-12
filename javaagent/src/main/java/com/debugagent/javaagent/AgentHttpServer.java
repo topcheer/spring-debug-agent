@@ -57,8 +57,9 @@ public class AgentHttpServer {
         this.config = config;
         this.toolCount = toolCount;
         this.enabled = config.isEnabled();
+        AgentRequestGuard.setTrustedProxies(config.getTrustedProxies());
         this.guard = new AgentRequestGuard(config.getAgentApiKey(), config.getCorsOrigin(),
-                config.getMaxBodyBytes(), config.getRateLimitPerMinute());
+                config.getMaxBodyBytes(), config.getRateLimitPerMinute(), config.getTrustedProxies());
         // Default: all interfaces (container port mappings rely on it). Set
         // debug-agent.host=127.0.0.1 (agent arg host=..., env DEBUG_AGENT_HOST) to keep the
         // UI and API off the network.
@@ -168,11 +169,11 @@ public class AgentHttpServer {
         }
     }
 
-    /** Client IP for rate limiting: first X-Forwarded-For hop, else the remote address. */
-    private static String clientIp(com.sun.net.httpserver.HttpExchange exchange) {
-        return AgentRequestGuard.clientIp(
-                exchange.getRequestHeaders().getFirst("X-Forwarded-For"),
-                new ExchangeRequest(exchange).remoteAddress());
+    /** Client IP for rate limiting via the shared trusted-proxy resolver. */
+    private String clientIp(com.sun.net.httpserver.HttpExchange exchange) {
+        return guard.resolveClientIp(
+                new ExchangeRequest(exchange).remoteAddress(),
+                AgentRequestGuard.joinHeaderValues(exchange.getRequestHeaders().get("X-Forwarded-For")));
     }
 
     /**

@@ -679,6 +679,7 @@ public class DebugAgentAutoConfiguration {
      */
     @Bean
     public FilterRegistrationBean<AgentRequestFilter> agentRequestFilter(DebugAgentProperties props) {
+        AgentRequestGuard.setTrustedProxies(props.getTrustedProxies());
         AgentRequestFilter filter = new AgentRequestFilter(AgentRequestGuard.from(props), props.getBasePath(),
                 props.isEnabled());
         FilterRegistrationBean<AgentRequestFilter> registration = new FilterRegistrationBean<>(filter);

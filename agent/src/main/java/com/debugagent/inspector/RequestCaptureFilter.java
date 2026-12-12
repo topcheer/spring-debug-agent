@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.autoconfigure.AgentRequestGuard;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -186,7 +187,10 @@ public class RequestCaptureFilter implements Filter {
 
         long startTime = System.nanoTime();
         Throwable error = null;
-        InFlightRequest tracked = trackRequest(req.getMethod(), path, req.getRemoteAddr());
+        String clientIp = AgentRequestGuard.clientIp(
+                AgentRequestGuard.joinHeaderValues(req.getHeaders("X-Forwarded-For")),
+                req.getRemoteAddr());
+        InFlightRequest tracked = trackRequest(req.getMethod(), path, clientIp);
 
         try {
             chain.doFilter(request, response);
@@ -204,7 +208,7 @@ public class RequestCaptureFilter implements Filter {
                 entry.put("query", SensitiveDataMasker.redactString(req.getQueryString()));
                 entry.put("status", resp.getStatus());
                 entry.put("durationMs", durationMs);
-                entry.put("clientIp", req.getRemoteAddr());
+                entry.put("clientIp", clientIp);
                 entry.put("userAgent", truncate(req.getHeader("User-Agent"), 100));
                 entry.put("contentType", req.getContentType());
 

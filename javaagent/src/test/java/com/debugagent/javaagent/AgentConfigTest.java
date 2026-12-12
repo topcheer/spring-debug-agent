@@ -95,4 +95,20 @@ class AgentConfigTest {
             System.clearProperty("debug-agent.host");
         }
     }
+
+    @Test
+    void trustedProxiesSupportsAgentArgsAndSystemProperty() {
+        assertEquals("", AgentConfig.parse("").getTrustedProxies());
+        assertEquals("203.0.113.10;198.51.100.0/24",
+                AgentConfig.parse("trusted-proxies=203.0.113.10;198.51.100.0/24").getTrustedProxies());
+
+        System.setProperty("debug-agent.trusted-proxies", "203.0.113.20, 2001:db8::/32");
+        try {
+            assertEquals("203.0.113.20, 2001:db8::/32", AgentConfig.parse("").getTrustedProxies());
+            // Agent args beat -D system properties
+            assertEquals("203.0.113.10", AgentConfig.parse("trusted-proxies=203.0.113.10").getTrustedProxies());
+        } finally {
+            System.clearProperty("debug-agent.trusted-proxies");
+        }
+    }
 }
