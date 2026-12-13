@@ -316,12 +316,22 @@ class ToolResultFormattingM6Test {
     @Test
     void formatterKeysWinOverTheToolsOwnKeysAfterTrimming() throws Exception {
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("truncated", false);
         result.put("rows", rows(100, 200));
         result.put("rows_truncated", "stale");
+        result.put("truncated", false);
         JsonNode node = JSON.readTree(run(result));
-        assertTrue(node.get("truncated").asBoolean(), "the formatter's truncated flag wins");
-        assertEquals(80, node.get("rows_truncated").asInt(), "the formatter's count wins");
+        assertTrue(node.get("truncated").asBoolean(), "the formatter's truncated flag wins whatever the key order");
+        assertEquals(80, node.get("rows_truncated").asInt(), "the formatter's count wins even when the tool's key comes after rows");
+        assertEquals(20, node.get("rows").size());
+
+        // The tool's own key before the array: same result
+        Map<String, Object> reversed = new LinkedHashMap<>();
+        reversed.put("rows_truncated", "stale");
+        reversed.put("truncated", false);
+        reversed.put("rows", rows(100, 200));
+        node = JSON.readTree(run(reversed));
+        assertTrue(node.get("truncated").asBoolean());
+        assertEquals(80, node.get("rows_truncated").asInt());
         assertEquals(20, node.get("rows").size());
     }
 
@@ -387,18 +397,25 @@ class ToolResultFormattingM6Test {
 
     @Test
     void fallbackStaysWithinBudgetWhenThePreviewNeedsEscaping() throws Exception {
-        // 4000 short keys with empty-string values: no array and no long string to trim, and a
-        // preview in which two of every three characters are quotes that double when re-serialized.
-        Map<String, Object> quotes = new LinkedHashMap<>();
+        // 4000 short keys whose values are single backslashes: no array and no long string to trim,
+        // and a preview in which two of every three characters are quotes or backslashes that
+        // double when the preview is re-serialized.
+        Map<String, Object> backslashes = new LinkedHashMap<>();
         for (int i = 0; i < 4000; i++) {
-            quotes.put(String.valueOf(i), "");
+            backslashes.put(String.valueOf(i), "\\");
         }
-        ToolExecutor executor = executor(quotes, 1000);
+        ToolExecutor executor = executor(backslashes, 1000);
+        String plain = executor.unformattedJson(backslashes);
         String out = executor.execute("probe", "{}");
         JsonNode node = JSON.readTree(out);
         assertEquals("result too large", node.get("error").asText());
+        assertEquals(plain.length(), node.get("chars").asInt());
         assertTrue(node.get("preview").asText().endsWith("\u2026"));
         assertTrue(out.length() <= 1000, "fallback with an escaped preview must fit the budget: " + out.length());
+        // 600 characters escaped to more than the budget, so the preview was halved once: 300 + the ellipsis
+        assertEquals(301, node.get("preview").asText().length());
+        assertEquals(plain.substring(0, 300), node.get("preview").asText().substring(0, 300),
+                "the halved preview is still the head of the original");
     }
 
     // ==================== Budget setting ====================
@@ -410,13 +427,21 @@ class ToolResultFormattingM6Test {
         assertEquals(12000, ToolResultFormatter.parseBudget("   "));
         assertEquals(12000, ToolResultFormatter.parseBudget("abc"));
         assertEquals(12000, ToolResultFormatter.parseBudget("1500.7"), "a float is not an integer");
+        assertEquals(12000, ToolResultFormatter.parseBudget("1.0"), "even an integral float is not an integer");
+        assertEquals(12000, ToolResultFormatter.parseBudget("1e3"), "exponent notation is not an integer");
+        assertEquals(12000, ToolResultFormatter.parseBudget("1_000"), "digit separators are not integers");
+        assertEquals(12000, ToolResultFormatter.parseBudget(" 500 "), "the value is not trimmed");
+        assertEquals(12000, ToolResultFormatter.parseBudget("１２３"), "full-width digits are not ASCII digits");
+        assertEquals(12000, ToolResultFormatter.parseBudget("١٢٣"), "Arabic-Indic digits are not ASCII digits");
         assertEquals(12000, ToolResultFormatter.parseBudget("12abc"));
         assertEquals(1000, ToolResultFormatter.parseBudget("100"));
         assertEquals(1000, ToolResultFormatter.parseBudget("0"));
         assertEquals(1000, ToolResultFormatter.parseBudget("-5"));
         assertEquals(1000, ToolResultFormatter.parseBudget("1000"));
         assertEquals(12000, ToolResultFormatter.parseBudget("12000"));
-        assertEquals(1500, ToolResultFormatter.parseBudget(" 1500 "));
+        assertEquals(1000, ToolResultFormatter.parseBudget("+500"), "a leading plus is an integer (clamped)");
+        assertEquals(1000, ToolResultFormatter.parseBudget("0500"), "leading zeros are the integer 500 (clamped)");
+        assertEquals(1500, ToolResultFormatter.parseBudget("+1500"));
         assertEquals(100000, ToolResultFormatter.parseBudget("100000"));
         assertEquals(100000, ToolResultFormatter.parseBudget("999999"));
         assertEquals(100000, ToolResultFormatter.parseBudget("99999999999"), "an oversized integer clamps rather than failing");

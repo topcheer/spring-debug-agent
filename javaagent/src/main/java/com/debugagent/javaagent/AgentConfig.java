@@ -294,21 +294,16 @@ public class AgentConfig {
      */
     public int getToolResultMaxChars() { return toolResultMaxChars != null ? toolResultMaxChars : DEFAULT_TOOL_RESULT_MAX_CHARS; }
 
-    /** Parses a budget the way the M6 rule defines it; returns null when the text is not an integer. */
+    /**
+     * Parses a budget the way the M6 rule defines it: an integer is exactly an optional sign and
+     * ASCII digits, taken as written (not trimmed); anything else returns null so the next source
+     * applies, and the default is 12000.
+     */
     static Integer parseMaxChars(String raw) {
-        if (raw == null) {
+        if (raw == null || !raw.matches("[+-]?[0-9]+")) {
             return null;
         }
-        String text = raw.trim();
-        if (text.isEmpty()) {
-            return null;
-        }
-        final java.math.BigInteger value;
-        try {
-            value = new java.math.BigInteger(text);
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        java.math.BigInteger value = new java.math.BigInteger(raw);
         if (value.compareTo(java.math.BigInteger.valueOf(MIN_TOOL_RESULT_MAX_CHARS)) < 0) {
             return MIN_TOOL_RESULT_MAX_CHARS;
         }

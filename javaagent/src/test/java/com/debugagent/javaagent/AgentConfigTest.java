@@ -137,6 +137,11 @@ class AgentConfigTest {
         assertEquals(100000, AgentConfig.parse("tool-result-max-chars=999999").getToolResultMaxChars(), "above 100000 clamps down");
         assertEquals(12000, AgentConfig.parse("tool-result-max-chars=abc").getToolResultMaxChars(), "not an integer -> 12000");
         assertEquals(12000, AgentConfig.parse("tool-result-max-chars=1500.7").getToolResultMaxChars(), "a float is not an integer -> 12000");
+        assertEquals(12000, AgentConfig.parse("tool-result-max-chars=1_000").getToolResultMaxChars(), "digit separators are not integers -> 12000");
+        assertEquals(12000, AgentConfig.parse("tool-result-max-chars=1e3").getToolResultMaxChars(), "exponent notation is not an integer -> 12000");
+        assertEquals(12000, AgentConfig.parse("tool-result-max-chars=１２３").getToolResultMaxChars(), "non-ASCII digits are not integers -> 12000");
+        assertEquals(1000, AgentConfig.parse("tool-result-max-chars=+500").getToolResultMaxChars(), "a leading plus is the integer 500 (clamped)");
+        assertEquals(1000, AgentConfig.parse("tool-result-max-chars=0500").getToolResultMaxChars(), "leading zeros are the integer 500 (clamped)");
 
         System.setProperty("debug-agent.tool-result-max-chars", "3000");
         try {

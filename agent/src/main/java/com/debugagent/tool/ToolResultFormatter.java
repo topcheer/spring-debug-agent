@@ -61,6 +61,9 @@ public final class ToolResultFormatter {
     private static final int FALLBACK_PREVIEW_CHARS = 2000;
     private static final int FALLBACK_PREVIEW_RESERVE = 400;
 
+    /** The only text that counts as an integer for the budget: optional sign, ASCII digits, nothing else. */
+    private static final java.util.regex.Pattern INTEGER_PATTERN = java.util.regex.Pattern.compile("[+-]?[0-9]+");
+
     private ToolResultFormatter() {}
 
     /** Clamps an integer budget into {@value #MIN_MAX_CHARS}..{@value #MAX_MAX_CHARS}. */
@@ -70,24 +73,18 @@ public final class ToolResultFormatter {
 
     /**
      * Parses the raw text of a budget setting (property, agent arg or environment variable):
-     * unset, empty or not an integer (floats included) gives {@value #DEFAULT_MAX_CHARS}; an
-     * integer is clamped into {@value #MIN_MAX_CHARS}..{@value #MAX_MAX_CHARS}.
+     * unset, empty or not an integer gives {@value #DEFAULT_MAX_CHARS}; an integer is clamped into
+     * {@value #MIN_MAX_CHARS}..{@value #MAX_MAX_CHARS}.
+     *
+     * <p>An integer is exactly an optional {@code +} or {@code -} followed by ASCII digits, taken as
+     * written: the text is not trimmed, and {@code " 500 "}, {@code "1_000"}, {@code "1.0"},
+     * {@code "1e3"} and non-ASCII digits are not integers (leader's ruling, 2026-12-13).
      */
     public static int parseBudget(String raw) {
-        if (raw == null) {
+        if (raw == null || !INTEGER_PATTERN.matcher(raw).matches()) {
             return DEFAULT_MAX_CHARS;
         }
-        String text = raw.trim();
-        if (text.isEmpty()) {
-            return DEFAULT_MAX_CHARS;
-        }
-        final java.math.BigInteger value;
-        try {
-            // Accepts exactly what an integer literal is (optional sign, digits); "1500.7" is not one.
-            value = new java.math.BigInteger(text);
-        } catch (NumberFormatException e) {
-            return DEFAULT_MAX_CHARS;
-        }
+        final java.math.BigInteger value = new java.math.BigInteger(raw);
         if (value.compareTo(java.math.BigInteger.valueOf(MIN_MAX_CHARS)) < 0) {
             return MIN_MAX_CHARS;
         }
@@ -276,9 +273,9 @@ public final class ToolResultFormatter {
             if (text.length() <= budget || previewChars <= 0) {
                 return text;
             }
-            // Escaped characters in the preview made it longer than its character count: shorten it
-            // by the overflow (at least one character) and try again.
-            previewChars = Math.max(0, previewChars - Math.max(1, text.length() - budget));
+            // Escaped characters in the preview made it longer than its character count: halve the
+            // preview and rebuild, repeating until the fallback object fits (the same loop in every port).
+            previewChars /= 2;
         }
     }
 

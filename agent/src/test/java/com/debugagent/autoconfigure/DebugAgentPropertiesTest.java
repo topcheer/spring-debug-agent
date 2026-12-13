@@ -298,6 +298,24 @@ class DebugAgentPropertiesTest {
         env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "1500"));
         assertEquals(1500, new DebugAgentProperties().getToolResultMaxChars());
 
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", " 500 "));
+        assertEquals(12000, new DebugAgentProperties().getToolResultMaxChars(), "the environment value is not trimmed");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "1_000"));
+        assertEquals(12000, new DebugAgentProperties().getToolResultMaxChars(), "digit separators are not integers");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "1e3"));
+        assertEquals(12000, new DebugAgentProperties().getToolResultMaxChars(), "exponent notation is not an integer");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "１２３"));
+        assertEquals(12000, new DebugAgentProperties().getToolResultMaxChars(), "non-ASCII digits are not integers");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "+500"));
+        assertEquals(1000, new DebugAgentProperties().getToolResultMaxChars(), "a leading plus is the integer 500 (clamped)");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "0500"));
+        assertEquals(1000, new DebugAgentProperties().getToolResultMaxChars(), "leading zeros are the integer 500 (clamped)");
+
         env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "100"));
         assertEquals(1000, new DebugAgentProperties().getToolResultMaxChars(), "below 1000 clamps up");
 
