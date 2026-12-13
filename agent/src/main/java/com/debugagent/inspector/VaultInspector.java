@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -33,8 +34,10 @@ public class VaultInspector implements ApplicationContextAware {
         }
 
         try {
-            // First strategy: use VaultTemplate.read("sys/mounts") which returns a VaultResponse
-            Object response = readPath(vaultTemplate, "sys/mounts");
+            // First strategy: use VaultTemplate.read("sys/mounts") with 10s timeout
+            Object response = ToolTimeouts.callWithTimeoutSeconds(
+                    ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "Vault sys/mounts",
+                    () -> readPath(vaultTemplate, "sys/mounts"));
             if (response == null) {
                 engines.add(Map.of("error", "Failed to read sys/mounts. Vault may be unreachable or token may lack permission."));
                 return engines;

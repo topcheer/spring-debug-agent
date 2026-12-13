@@ -1,6 +1,7 @@
 package com.debugagent.inspector;
 
 import com.debugagent.tool.SecretRedactor;
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.slf4j.Logger;
@@ -54,7 +55,9 @@ public class ZookeeperInspector implements ApplicationContextAware {
             try {
                 Object builder = ReflectionHelper.invokeMethod(curator, "getChildren");
                 if (builder != null) {
-                    Object children = ReflectionHelper.invokeMethod(builder, "forPath", p);
+                    Object children = ToolTimeouts.callWithTimeoutSeconds(
+                            ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "ZooKeeper getChildren",
+                            () -> ReflectionHelper.invokeMethod(builder, "forPath", p));
                     if (children instanceof List) {
                         for (Object child : (List<?>) children) {
                             Map<String, Object> c = new LinkedHashMap<>();
@@ -124,9 +127,11 @@ public class ZookeeperInspector implements ApplicationContextAware {
         Object curator = getCuratorClient();
         if (curator != null) {
             try {
-                // Get data
-                Object data = ReflectionHelper.invokeMethod(curator, "getData");
-                data = ReflectionHelper.invokeMethod(data, "forPath", path);
+                // Get data with 10s timeout
+                Object dataBuilder = ReflectionHelper.invokeMethod(curator, "getData");
+                Object data = ToolTimeouts.callWithTimeoutSeconds(
+                        ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "ZooKeeper getData",
+                        () -> ReflectionHelper.invokeMethod(dataBuilder, "forPath", path));
                 if (data instanceof byte[]) {
                     byte[] bytes = (byte[]) data;
                     String rawStr = new String(bytes);

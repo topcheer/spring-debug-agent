@@ -23,20 +23,27 @@ public class ToolMethodInfo {
     private final Object bean;
     private final ToolDefinition toolDefinition;
     private final boolean mutating;
+    private final int timeoutSeconds;
 
     public ToolMethodInfo(String name, String description, Method method, Object bean,
                           ToolDefinition toolDefinition) {
-        this(name, description, method, bean, toolDefinition, false);
+        this(name, description, method, bean, toolDefinition, false, 0);
     }
 
     public ToolMethodInfo(String name, String description, Method method, Object bean,
                           ToolDefinition toolDefinition, boolean mutating) {
+        this(name, description, method, bean, toolDefinition, mutating, 0);
+    }
+
+    public ToolMethodInfo(String name, String description, Method method, Object bean,
+                          ToolDefinition toolDefinition, boolean mutating, int timeoutSeconds) {
         this.name = name;
         this.description = description;
         this.method = method;
         this.bean = bean;
         this.toolDefinition = toolDefinition;
         this.mutating = mutating;
+        this.timeoutSeconds = Math.max(0, timeoutSeconds);
     }
 
     public String getName() { return name; }
@@ -47,6 +54,9 @@ public class ToolMethodInfo {
 
     /** See {@link DebugTool#mutating()}. */
     public boolean isMutating() { return mutating; }
+
+    /** See {@link DebugTool#timeoutSeconds()}. {@code 0} means use the executor default. */
+    public int getTimeoutSeconds() { return timeoutSeconds; }
 
     /**
      * Build a ToolMethodInfo from an annotated method.
@@ -66,7 +76,8 @@ public class ToolMethodInfo {
         Map<String, Object> schema = buildParameterSchema(method);
 
         ToolDefinition toolDef = new ToolDefinition(name, description, schema);
-        return new ToolMethodInfo(name, description, method, bean, toolDef, annotation.mutating());
+        return new ToolMethodInfo(name, description, method, bean, toolDef,
+                annotation.mutating(), annotation.timeoutSeconds());
     }
 
     /**

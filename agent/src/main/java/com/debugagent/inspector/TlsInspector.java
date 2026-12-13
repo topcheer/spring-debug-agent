@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -9,6 +10,8 @@ import org.springframework.core.env.Environment;
 import javax.net.ssl.*;
 import java.io.*;
 import java.lang.reflect.Method;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
@@ -179,39 +182,41 @@ public class TlsInspector implements ApplicationContextAware {
             SSLContext sslContext = SSLContext.getInstance("TLS");
             sslContext.init(null, new TrustManager[]{new X509CapturingTrustManager()}, null);
             SSLSocketFactory factory = sslContext.getSocketFactory();
-            SSLSocket socket = (SSLSocket) factory.createSocket(host, port);
-            socket.setSoTimeout(10000);
+            try (Socket raw = new Socket()) {
+                raw.connect(new InetSocketAddress(host, port), ToolTimeouts.DEFAULT_CONNECT_TIMEOUT_MS);
+                try (SSLSocket socket = (SSLSocket) factory.createSocket(raw, host, port, true)) {
+                    socket.setSoTimeout(ToolTimeouts.DEFAULT_READ_TIMEOUT_MS);
 
-            // Start handshake
-            socket.startHandshake();
+                    // Start handshake
+                    socket.startHandshake();
 
-            long duration = System.currentTimeMillis() - start;
+                    long duration = System.currentTimeMillis() - start;
 
-            SSLSession session = socket.getSession();
-            result.put("status", "success");
-            result.put("host", host);
-            result.put("port", port);
-            result.put("protocol", session.getProtocol());
-            result.put("cipherSuite", session.getCipherSuite());
-            result.put("handshakeDurationMs", duration);
-            result.put("sessionValid", session.isValid());
+                    SSLSession session = socket.getSession();
+                    result.put("status", "success");
+                    result.put("host", host);
+                    result.put("port", port);
+                    result.put("protocol", session.getProtocol());
+                    result.put("cipherSuite", session.getCipherSuite());
+                    result.put("handshakeDurationMs", duration);
+                    result.put("sessionValid", session.isValid());
 
-            // Peer certificates
-            Certificate[] peerCerts = session.getPeerCertificates();
-            if (peerCerts != null && peerCerts.length > 0) {
-                List<Map<String, Object>> chain = new ArrayList<>();
-                for (int i = 0; i < peerCerts.length; i++) {
-                    chain.add(describeCert(peerCerts[i], i == 0 ? "server" : "CA(" + i + ")"));
+                    // Peer certificates
+                    Certificate[] peerCerts = session.getPeerCertificates();
+                    if (peerCerts != null && peerCerts.length > 0) {
+                        List<Map<String, Object>> chain = new ArrayList<>();
+                        for (int i = 0; i < peerCerts.length; i++) {
+                            chain.add(describeCert(peerCerts[i], i == 0 ? "server" : "CA(" + i + ")"));
+                        }
+                        result.put("certificateChain", chain);
+                    }
+
+                    // Peer principal
+                    try {
+                        result.put("peerPrincipal", session.getPeerPrincipal().toString());
+                    } catch (Exception ignored) {}
                 }
-                result.put("certificateChain", chain);
             }
-
-            // Peer principal
-            try {
-                result.put("peerPrincipal", session.getPeerPrincipal().toString());
-            } catch (Exception ignored) {}
-
-            socket.close();
 
         } catch (Exception e) {
             result.put("status", "failed");

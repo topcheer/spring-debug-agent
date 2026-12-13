@@ -9,29 +9,71 @@ import org.slf4j.LoggerFactory;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
- * Executes a tool by name, converting JSON arguments to Java method parameters
- * and serializing the result back to a JSON string for the LLM.
+ * Executes a tool by name, converting JSON arguments to Java method parameters,
+ * enforcing a per-call timeout backstop on a bounded daemon thread pool, redacting
+ * secrets, and serializing the result back to a JSON string for the LLM.
  */
 public class ToolExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(ToolExecutor.class);
 
+    /** Default per-tool timeout backstop (seconds), overridable via DEBUG_AGENT_TOOL_TIMEOUT_SECONDS. */
+    public static final int DEFAULT_TIMEOUT_SECONDS = 30;
+
+    /** Hard cap on concurrent tool worker threads across the process so stuck tools cannot leak threads. */
+    static final int MAX_WORKERS = 16;
+
+    private static final ExecutorService SHARED_POOL =
+            ToolTimeouts.createBoundedPool("debug-agent-tool-", 4, MAX_WORKERS, 64);
+
     private final ToolRegistry registry;
     private final ObjectMapper objectMapper;
+    private final long defaultTimeoutMillis;
+    private final ExecutorService executor;
 
     public ToolExecutor(ToolRegistry registry) {
+        this(registry, DEFAULT_TIMEOUT_SECONDS);
+    }
+
+    public ToolExecutor(ToolRegistry registry, int defaultTimeoutSeconds) {
+        this(registry,
+                (defaultTimeoutSeconds > 0 ? defaultTimeoutSeconds : DEFAULT_TIMEOUT_SECONDS) * 1000L,
+                SHARED_POOL);
+    }
+
+    /** Package-private constructor for deterministic millisecond timeout and bounded-pool tests. */
+    ToolExecutor(ToolRegistry registry, long defaultTimeoutMillis, ExecutorService executor) {
         this.registry = registry;
         this.objectMapper = new ObjectMapper();
+        this.defaultTimeoutMillis = defaultTimeoutMillis > 0
+                ? defaultTimeoutMillis
+                : DEFAULT_TIMEOUT_SECONDS * 1000L;
+        this.executor = executor != null ? executor : SHARED_POOL;
+    }
+
+    /** Configured default per-tool timeout in seconds. */
+    public int getDefaultTimeoutSeconds() {
+        return (int) Math.max(1L, (defaultTimeoutMillis + 999L) / 1000L);
+    }
+
+    /** Effective timeout in milliseconds for a specific tool (tool-declared limit beats default). */
+    public long effectiveTimeoutMillis(ToolMethodInfo toolInfo) {
+        if (toolInfo != null && toolInfo.getTimeoutSeconds() > 0) {
+            return toolInfo.getTimeoutSeconds() * 1000L;
+        }
+        return defaultTimeoutMillis;
     }
 
     /**
-     * Execute a tool call.
+     * Execute a tool call with the registry-wide timeout backstop and secret redaction.
      *
      * @param toolName   the tool name (snake_case)
      * @param arguments  JSON string of arguments from the LLM
@@ -49,10 +91,11 @@ public class ToolExecutor {
             return errorJson(toolName + " is " + ToolRegistry.MUTATING_DISABLED);
         }
 
+        final Object[] args;
+        final Method method = toolInfo.getMethod();
         try {
-            Method method = toolInfo.getMethod();
             Parameter[] params = method.getParameters();
-            Object[] args = new Object[params.length];
+            args = new Object[params.length];
 
             // Parse arguments JSON
             JsonNode argsNode = (arguments == null || arguments.isBlank())
@@ -79,9 +122,25 @@ public class ToolExecutor {
                     args[i] = getDefaultValue(param.getType());
                 }
             }
+        } catch (Throwable t) {
+            log.error("Error executing tool: " + toolName, t);
+            String message = t.getMessage() != null ? t.getMessage() : t.toString();
+            return errorJson("Error executing tool " + toolName + ": " + SecretRedactor.redactString(message));
+        }
 
-            log.info("Executing tool: {} with args: {}", toolName, arguments);
-            Object result = method.invoke(toolInfo.getBean(), args);
+        long timeoutMillis = effectiveTimeoutMillis(toolInfo);
+        log.info("Executing tool: {} with args: {}", toolName, arguments);
+
+        Future<Object> future;
+        try {
+            future = executor.submit(() -> method.invoke(toolInfo.getBean(), args));
+        } catch (RejectedExecutionException e) {
+            log.warn("Tool executor saturated; rejecting tool {}", toolName);
+            return errorJson("tool '" + toolName + "' rejected: tool executor is busy");
+        }
+
+        try {
+            Object result = future.get(timeoutMillis, TimeUnit.MILLISECONDS);
 
             JsonNode tree = objectMapper.valueToTree(result);
             JsonNode redactedTree = SecretRedactor.redactJsonNode(tree, objectMapper);
@@ -94,14 +153,25 @@ public class ToolExecutor {
             log.info("Tool {} returned {} chars", toolName, jsonResult.length());
             return jsonResult;
 
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            long displaySeconds = Math.max(1L, (timeoutMillis + 999L) / 1000L);
+            log.warn("Tool {} timed out after {} seconds", toolName, displaySeconds);
+            return errorJson("tool '" + toolName + "' timed out after " + displaySeconds + " seconds");
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            return errorJson("tool '" + toolName + "' was interrupted");
         } catch (Throwable t) {
             // Deliberately Throwable, not Exception: a diagnostic tool runs arbitrary code
             // against a live application (reflection, JDBC, JMX, ...). An Error such as
             // StackOverflowError, NoClassDefFoundError or a tool's own AssertionError must
             // be reported back to the LLM as a result - a diagnostic tool has to report
             // failures, not kill the request (or the host process's request thread).
-            Throwable cause = (t instanceof InvocationTargetException ite && ite.getCause() != null)
-                    ? ite.getCause() : t;
+            Throwable unwrapped = (t instanceof ExecutionException ee && ee.getCause() != null)
+                    ? ee.getCause() : t;
+            Throwable cause = (unwrapped instanceof InvocationTargetException ite && ite.getCause() != null)
+                    ? ite.getCause() : unwrapped;
             log.error("Error executing tool: " + toolName, cause);
             String message = cause.getMessage() != null ? cause.getMessage() : cause.toString();
             return errorJson("Error executing tool " + toolName + ": " + SecretRedactor.redactString(message));
@@ -127,7 +197,7 @@ public class ToolExecutor {
         if (targetType == float.class || targetType == Float.class) {
             return (float) node.asDouble();
         }
-        // Complex types → try Jackson conversion
+        // Complex types -> try Jackson conversion
         try {
             return objectMapper.treeToValue(node, targetType);
         } catch (Exception e) {

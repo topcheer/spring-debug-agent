@@ -188,6 +188,7 @@ system properties (`-Ddebug-agent.api-key=...`) or the env vars.
 | `max-body-bytes` | `DEBUG_AGENT_MAX_BODY_BYTES` | `1048576` | Request body limit for POST endpoints (413 beyond) |
 | `rate-limit-per-minute` | `DEBUG_AGENT_RATE_LIMIT` | `60` | `POST /api/chat` requests per client IP per minute (429 beyond); `0` = unlimited |
 | `trusted-proxies` | `DEBUG_AGENT_TRUSTED_PROXIES` | *(empty = loopback & private ranges)* | Comma-separated extra proxy IPs or CIDRs trusted for `X-Forwarded-For` (default trusts loopback and RFC 1918 / IPv6 ULA & link-local peers only). As a javaagent agent arg use `;` (`trusted-proxies=203.0.113.10;198.51.100.0/24`) |
+| `tool-timeout-seconds` | `DEBUG_AGENT_TOOL_TIMEOUT_SECONDS` | `30` | Per-tool execution timeout backstop in seconds (non-positive falls back to `30`). Heavy tools declare their own higher bound (`dump_heap`: 120s; `get_cpu_hotspots` / `get_allocation_hotspots`: 45s). Javaagent agent arg: `tool-timeout-seconds=30` |
 | `allow-mutating-tools` | `DEBUG_AGENT_ALLOW_MUTATING_TOOLS` | `false` | Opt in to tools that change state (watch points, `trigger_gc`, `dump_heap`, `evict_cache`, `invoke_bean_method`, `invoke_mbean_operation`, `invalidate_session`, `test_cassandra_query`). Off: hidden from the LLM and refused with a `disabled` error |
 | `endpoint-allowed-hosts` | `DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS` | *(empty = loopback only)* | Comma-separated extra hostnames `compare_endpoints` may call besides loopback (exact, case-insensitive). As a javaagent agent arg use `;` (`endpoint-allowed-hosts=a;b`) because agent args are comma-tokenised |
 | `metrics-interval-seconds` | `DEBUG_AGENT_METRICS_INTERVAL_SECONDS` | `10` | Seconds between flight-recorder samples for `get_metric_trends` / `get_metric_history` (720 samples kept = 2 h at the default); `0` disables metric history, any other value outside `1..3600` falls back to `10`. As a javaagent agent arg: `metrics-interval-seconds=5` |
@@ -218,6 +219,29 @@ is walked from right to left skipping trusted proxies so spoofed left-hand entri
 When deployed behind a public reverse proxy or CDN, you **must** add the proxy's IP or CIDR to
 `debug-agent.trusted-proxies` / `DEBUG_AGENT_TRUSTED_PROXIES`; otherwise every client is counted under
 the proxy's address and shares a single rate-limit quota.
+
+### Tool timeouts, parameter caps, and concurrency
+
+- **Registry-wide timeout backstop**: Every tool call runs on a bounded daemon worker pool with a
+  default 30s timeout (`debug-agent.tool-timeout-seconds` / `DEBUG_AGENT_TOOL_TIMEOUT_SECONDS`). A
+  timed-out call returns `{"error": "tool '<name>' timed out after <N> seconds"}` without stalling the
+  turn or leaking threads. Heavy tools declare their own upper bound (`dump_heap`: 120s;
+  `get_cpu_hotspots` / `get_allocation_hotspots`: 45s).
+- **In-tool I/O timeouts & host callbacks**: Network, database, directory, and Actuator health tools
+  bound connect timeouts (3–5s) and read/operation timeouts (10s) internally (`test_tls_handshake`,
+  `test_ldap_bind`, `search_ldap_directory`, `test_kerberos_login`, `test_data_source_connection`,
+  `get_health_status`, `get_health_component_detail`, `test_endpoint*`, `compare_endpoints`, and
+  Redis/Mongo/ZooKeeper/Nacos/S3/Vault/Cassandra/AMQP probes).
+- **Clamped parameters, batch caps & cooldowns**: `test_endpoint_batch` probes at most 20 endpoints
+  within a 20s total budget (10s max per request); `trigger_gc` clamps `wait_ms` to `0..10000` with a
+  5s cooldown; `dump_heap` enforces a 30s cooldown; `get_heap_histogram` clamps `limit` to `1..200`
+  with a 5s cooldown cache; `get_cpu_hotspots` / `get_allocation_hotspots` clamp `duration_seconds` to
+  `1..30`; `dump_thread_stack` clamps `max_frames` to `1..100`; `search_ldap_directory` clamps
+  `max_results` to `1..50`; `get_redis_slowlog` clamps `count` to `1..50`; Nacos/Mongo/S3 listing
+  tools cap N+1 expansion within a 10s budget.
+- **Concurrent read-only execution**: When the model requests multiple tool calls in a single turn,
+  consecutive read-only calls run concurrently (up to 4 at a time) and their results are returned in
+  the original call order. Mutating calls always run serially.
 
 > **Upgrade note (breaking):** before this change the mutating tools above were
 available by default. After upgrading they are hidden from the model and refused

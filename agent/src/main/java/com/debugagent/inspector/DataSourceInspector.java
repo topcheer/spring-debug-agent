@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -137,20 +138,28 @@ public class DataSourceInspector implements ApplicationContextAware {
                 Map<String, Object> info = new LinkedHashMap<>();
                 info.put("beanName", entry.getKey());
                 long start = System.currentTimeMillis();
-                try (var conn = entry.getValue().getConnection()) {
-                    long latency = System.currentTimeMillis() - start;
-                    info.put("status", "OK");
-                    info.put("latencyMs", latency);
-                    info.put("url", conn.getMetaData().getURL());
-                    info.put("driver", conn.getMetaData().getDriverName());
-                    info.put("databaseProductName", conn.getMetaData().getDatabaseProductName());
-                    info.put("databaseVersion", conn.getMetaData().getDatabaseProductVersion());
-                    try (var stmt = conn.createStatement();
-                         var rs = stmt.executeQuery("SELECT 1")) {
-                        if (rs.next()) {
-                            info.put("testQueryResult", rs.getInt(1));
-                        }
-                    }
+                try {
+                    ToolTimeouts.callWithTimeoutSeconds(
+                            ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "DataSource connection test", () -> {
+                                try (var conn = entry.getValue().getConnection()) {
+                                    long latency = System.currentTimeMillis() - start;
+                                    info.put("status", "OK");
+                                    info.put("latencyMs", latency);
+                                    info.put("url", SensitiveDataMasker.redactString(conn.getMetaData().getURL()));
+                                    info.put("driver", conn.getMetaData().getDriverName());
+                                    info.put("databaseProductName", conn.getMetaData().getDatabaseProductName());
+                                    info.put("databaseVersion", conn.getMetaData().getDatabaseProductVersion());
+                                    try (var stmt = conn.createStatement()) {
+                                        try { stmt.setQueryTimeout(ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS); } catch (Exception ignored) {}
+                                        try (var rs = stmt.executeQuery("SELECT 1")) {
+                                            if (rs.next()) {
+                                                info.put("testQueryResult", rs.getInt(1));
+                                            }
+                                        }
+                                    }
+                                }
+                                return null;
+                            });
                 } catch (Exception e) {
                     info.put("status", "FAILED");
                     info.put("latencyMs", System.currentTimeMillis() - start);

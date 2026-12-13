@@ -56,6 +56,18 @@ public class EndpointTestInspector implements ApplicationContextAware {
         return path != null && path.startsWith("/") ? null : PATH_REJECTED;
     }
 
+    /** Per-request read timeout (M5 contract: 10s). */
+    static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+
+    /** Maximum number of endpoints probed in a single test_endpoint_batch call. */
+    static final int MAX_BATCH_ENDPOINTS = 20;
+
+    /** Total wall-clock budget for test_endpoint_batch (package-visible for tests). */
+    long batchTotalBudgetMs = 20_000L;
+
+    /** Package-visible cap override for tests (defaults to MAX_BATCH_ENDPOINTS). */
+    int maxBatchEndpoints = MAX_BATCH_ENDPOINTS;
+
     // Shared, thread-safe HttpClients: reusing avoids spawning a new SelectorManager thread
     // and executor pool per probe (especially inside testEndpointBatch's endpoint loop).
     // Redirects are never followed so loopback probes cannot be bounced off-host.
@@ -106,7 +118,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
         try {
             HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(30));
+                    .timeout(REQUEST_TIMEOUT);
 
             if (body != null && !body.isBlank()) {
                 String ct = contentType != null ? contentType : "application/json";
@@ -170,7 +182,11 @@ public class EndpointTestInspector implements ApplicationContextAware {
 
             Map<RequestMappingInfo, HandlerMethod> handlerMethods = mapping.getHandlerMethods();
             Set<String> testedPaths = new TreeSet<>();
+            long batchDeadlineNanos = System.nanoTime() + batchTotalBudgetMs * 1_000_000L;
+            boolean stoppedByCap = false;
+            boolean stoppedByBudget = false;
 
+            outer:
             for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : handlerMethods.entrySet()) {
                 RequestMappingInfo info = entry.getKey();
 
@@ -201,6 +217,15 @@ public class EndpointTestInspector implements ApplicationContextAware {
                     }
 
                     if (testedPaths.contains(pattern)) continue;
+                    if (testedPaths.size() >= maxBatchEndpoints) {
+                        stoppedByCap = true;
+                        break outer;
+                    }
+                    long remainingMs = (batchDeadlineNanos - System.nanoTime()) / 1_000_000L;
+                    if (remainingMs <= 0) {
+                        stoppedByBudget = true;
+                        break outer;
+                    }
                     testedPaths.add(pattern);
 
                     // Only GET is ever issued here. The read-only gate is still applied per entry
@@ -221,16 +246,17 @@ public class EndpointTestInspector implements ApplicationContextAware {
                         continue;
                     }
 
-                    // Call the endpoint
+                    // Call the endpoint (clamped to remaining batch budget and 10s read cap)
                     Map<String, Object> testResult = new LinkedHashMap<>();
                     testResult.put("path", pattern);
                     testResult.put("method", "GET");
                     testResult.put("url", url);
 
                     try {
+                        long perReqMs = Math.min(REQUEST_TIMEOUT.toMillis(), Math.max(1L, remainingMs));
                         HttpRequest request = HttpRequest.newBuilder()
                                 .uri(URI.create(url))
-                                .timeout(Duration.ofSeconds(15))
+                                .timeout(Duration.ofMillis(perReqMs))
                                 .GET()
                                 .build();
 
@@ -259,6 +285,15 @@ public class EndpointTestInspector implements ApplicationContextAware {
 
                     results.add(testResult);
                 }
+            }
+            if (stoppedByCap) {
+                results.add(Map.of(
+                        "status", "truncated",
+                        "reason", "Reached batch endpoint cap (" + maxBatchEndpoints + "); use path_filter to narrow"));
+            } else if (stoppedByBudget) {
+                results.add(Map.of(
+                        "status", "truncated",
+                        "reason", "Reached batch total time budget (" + (batchTotalBudgetMs / 1000.0) + "s)"));
             }
         } catch (Exception e) {
             results.add(Map.of("error", "Failed to discover endpoints: " + e.getMessage()));
@@ -298,7 +333,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
         try {
             HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(30))
+                    .timeout(REQUEST_TIMEOUT)
                     .header(authHeader, authValue);
 
             if (body != null && !body.isBlank()) {
@@ -448,7 +483,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
             // Call instance A
             HttpRequest reqA = HttpRequest.newBuilder()
                     .uri(URI.create(baseUrlA + path))
-                    .timeout(Duration.ofSeconds(15))
+                    .timeout(REQUEST_TIMEOUT)
                     .method(httpMethod, HttpRequest.BodyPublishers.noBody())
                     .build();
             long startA = System.currentTimeMillis();
@@ -458,7 +493,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
             // Call instance B
             HttpRequest reqB = HttpRequest.newBuilder()
                     .uri(URI.create(baseUrlB + path))
-                    .timeout(Duration.ofSeconds(15))
+                    .timeout(REQUEST_TIMEOUT)
                     .method(httpMethod, HttpRequest.BodyPublishers.noBody())
                     .build();
             long startB = System.currentTimeMillis();

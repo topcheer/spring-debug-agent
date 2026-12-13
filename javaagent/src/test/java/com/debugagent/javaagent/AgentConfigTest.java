@@ -111,4 +111,19 @@ class AgentConfigTest {
             System.clearProperty("debug-agent.trusted-proxies");
         }
     }
+
+    @Test
+    void toolTimeoutSecondsSupportsAgentArgsAndSystemProperty() {
+        assertEquals(30, AgentConfig.parse("").getToolTimeoutSeconds());
+        assertEquals(45, AgentConfig.parse("tool-timeout-seconds=45").getToolTimeoutSeconds());
+        assertEquals(30, AgentConfig.parse("tool-timeout-seconds=0").getToolTimeoutSeconds());
+
+        System.setProperty("debug-agent.tool-timeout-seconds", "15");
+        try {
+            assertEquals(15, AgentConfig.parse("").getToolTimeoutSeconds());
+            assertEquals(25, AgentConfig.parse("tool-timeout-seconds=25").getToolTimeoutSeconds());
+        } finally {
+            System.clearProperty("debug-agent.tool-timeout-seconds");
+        }
+    }
 }

@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -182,11 +183,15 @@ public class LdapInspector implements ApplicationContextAware {
             Object dirContext;
             if (getReadOnly != null) {
                 getReadOnly.setAccessible(true);
-                dirContext = getReadOnly.invoke(contextSource);
+                dirContext = ToolTimeouts.callWithTimeoutSeconds(
+                        ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "LDAP bind",
+                        () -> getReadOnly.invoke(contextSource));
                 result.put("contextType", "readOnly");
             } else if (getReadWrite != null) {
                 getReadWrite.setAccessible(true);
-                dirContext = getReadWrite.invoke(contextSource);
+                dirContext = ToolTimeouts.callWithTimeoutSeconds(
+                        ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "LDAP bind",
+                        () -> getReadWrite.invoke(contextSource));
                 result.put("contextType", "readWrite");
             } else {
                 result.put("status", "no_context_method");
@@ -385,7 +390,7 @@ public class LdapInspector implements ApplicationContextAware {
             @ToolParam(description = "Max results to return (default 20)") Integer maxResults
     ) {
         List<Map<String, Object>> entries = new ArrayList<>();
-        int limit = maxResults != null ? Math.min(maxResults, 50) : 20;
+        int limit = maxResults != null ? Math.min(Math.max(maxResults, 1), 50) : 20;
 
         try {
             Object contextSource = ReflectionHelper.getFirstBeanOfType(ctx,
@@ -405,44 +410,50 @@ public class LdapInspector implements ApplicationContextAware {
                 return entries;
             }
             getReadOnly.setAccessible(true);
-            DirContext dirContext = (DirContext) getReadOnly.invoke(contextSource);
+            DirContext dirContext = ToolTimeouts.callWithTimeoutSeconds(
+                    ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "LDAP search",
+                    () -> (DirContext) getReadOnly.invoke(contextSource));
 
-            SearchControls controls = new SearchControls();
-            controls.setSearchScope(SearchControls.SUBTREE_SCOPE);
-            controls.setCountLimit(limit);
+            try {
+                SearchControls controls = new SearchControls();
+                controls.setSearchScope(SearchControls.SUBTREE_SCOPE);
+                controls.setCountLimit(limit);
+                controls.setTimeLimit(ToolTimeouts.DEFAULT_READ_TIMEOUT_MS);
 
-            NamingEnumeration<SearchResult> results =
-                    dirContext.search(searchBase, filter, controls);
+                NamingEnumeration<SearchResult> results = ToolTimeouts.callWithTimeoutSeconds(
+                        ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "LDAP search",
+                        () -> dirContext.search(searchBase, filter, controls));
 
-            while (results.hasMore() && entries.size() < limit) {
-                SearchResult sr = results.next();
-                Map<String, Object> entry = new LinkedHashMap<>();
-                entry.put("dn", sr.getNameInNamespace());
+                while (results.hasMore() && entries.size() < limit) {
+                    SearchResult sr = results.next();
+                    Map<String, Object> entry = new LinkedHashMap<>();
+                    entry.put("dn", sr.getNameInNamespace());
 
-                Attributes attrs = sr.getAttributes();
-                Map<String, Object> attrMap = new LinkedHashMap<>();
-                NamingEnumeration<? extends Attribute> attrEnum = attrs.getAll();
-                while (attrEnum.hasMore()) {
-                    Attribute attr = attrEnum.next();
-                    String attrId = attr.getID();
-                    if (SensitiveDataMasker.isSensitiveKey(attrId)) {
-                        attrMap.put(attrId, SensitiveDataMasker.REDACTED);
-                        continue;
+                    Attributes attrs = sr.getAttributes();
+                    Map<String, Object> attrMap = new LinkedHashMap<>();
+                    NamingEnumeration<? extends Attribute> attrEnum = attrs.getAll();
+                    while (attrEnum.hasMore()) {
+                        Attribute attr = attrEnum.next();
+                        String attrId = attr.getID();
+                        if (SensitiveDataMasker.isSensitiveKey(attrId)) {
+                            attrMap.put(attrId, SensitiveDataMasker.REDACTED);
+                            continue;
+                        }
+                        List<String> values = new ArrayList<>();
+                        NamingEnumeration<?> valEnum = attr.getAll();
+                        while (valEnum.hasMore()) {
+                            String val = SensitiveDataMasker.redactString(String.valueOf(valEnum.next()));
+                            if (val.length() > 200) val = val.substring(0, 200) + "...";
+                            values.add(val);
+                        }
+                        attrMap.put(attrId, values.size() == 1 ? values.get(0) : values);
                     }
-                    List<String> values = new ArrayList<>();
-                    NamingEnumeration<?> valEnum = attr.getAll();
-                    while (valEnum.hasMore()) {
-                        String val = SensitiveDataMasker.redactString(String.valueOf(valEnum.next()));
-                        if (val.length() > 200) val = val.substring(0, 200) + "...";
-                        values.add(val);
-                    }
-                    attrMap.put(attrId, values.size() == 1 ? values.get(0) : values);
+                    entry.put("attributes", attrMap);
+                    entries.add(entry);
                 }
-                entry.put("attributes", attrMap);
-                entries.add(entry);
+            } finally {
+                try { dirContext.close(); } catch (Exception ignored) {}
             }
-
-            dirContext.close();
 
             if (entries.isEmpty()) {
                 Map<String, Object> note = new LinkedHashMap<>();

@@ -11,19 +11,47 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * System-level control tools (GC trigger, runtime system info).
  */
 public class SystemControlInspector {
 
+    /** Maximum wait time after System.gc() (ms). */
+    public static final int MAX_GC_WAIT_MS = 10_000;
+    /** Minimum interval between trigger_gc invocations (ms). */
+    static final long GC_COOLDOWN_MS = 5_000L;
+    /** Minimum interval between dump_heap invocations (ms). */
+    static final long HEAP_DUMP_COOLDOWN_MS = 30_000L;
+    /** Maximum stack frames per thread in dump_thread_stack. */
+    static final int MAX_STACK_FRAMES = 100;
+
+    private final AtomicLong lastGcMs = new AtomicLong(0);
+    private final AtomicLong lastHeapDumpMs = new AtomicLong(0);
+
+    /** Tests only: clears cooldown timestamps. */
+    void resetCooldowns() {
+        lastGcMs.set(0);
+        lastHeapDumpMs.set(0);
+    }
+
     @DebugTool(mutating = true, description = "Trigger a garbage collection and show before/after memory comparison. Useful for detecting memory leaks or analyzing object retention.")
     public Map<String, Object> triggerGc(
-            @ToolParam(description = "Wait for GC completion (milliseconds, default 1000)", required = false) Integer waitMs
+            @ToolParam(description = "Wait for GC completion (milliseconds, default 1000, max 10000)", required = false) Integer waitMs
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
+        long now = System.currentTimeMillis();
+        long prev = lastGcMs.get();
+        if (prev > 0 && now - prev < GC_COOLDOWN_MS) {
+            long waitSec = Math.max(1, (GC_COOLDOWN_MS - (now - prev) + 999) / 1000);
+            result.put("error", "trigger_gc is on cooldown; retry after " + waitSec + " seconds");
+            return result;
+        }
+        lastGcMs.set(now);
+
         MemoryMXBean memoryBean = ManagementFactory.getMemoryMXBean();
-        int wait = waitMs != null && waitMs > 0 ? waitMs : 1000;
+        int wait = waitMs != null ? Math.min(Math.max(waitMs, 0), MAX_GC_WAIT_MS) : 1000;
 
         // Snapshot before
         MemoryUsage beforeHeap = memoryBean.getHeapMemoryUsage();
@@ -35,7 +63,11 @@ public class SystemControlInspector {
 
         // Wait briefly
         if (wait > 0) {
-            try { Thread.sleep(wait); } catch (InterruptedException ignored) {}
+            try {
+                Thread.sleep(wait);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
 
         // Snapshot after
@@ -60,10 +92,10 @@ public class SystemControlInspector {
     @DebugTool(description = "Capture a full thread dump of all running threads with their stack traces. "
             + "Returns a compact summary (thread name, state, top stack frames) and detect deadlocks.")
     public Map<String, Object> dumpThreadStack(
-            @ToolParam(description = "Max stack frames per thread (default 15)", required = false) Integer maxFrames
+            @ToolParam(description = "Max stack frames per thread (default 15, max 100)", required = false) Integer maxFrames
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
-        int frames = maxFrames != null && maxFrames > 0 ? maxFrames : 15;
+        int frames = maxFrames != null ? Math.min(Math.max(maxFrames, 1), MAX_STACK_FRAMES) : 15;
 
         ThreadMXBean threadBean = ManagementFactory.getThreadMXBean();
         result.put("threadCount", threadBean.getThreadCount());
@@ -108,7 +140,7 @@ public class SystemControlInspector {
         return result;
     }
 
-    @DebugTool(mutating = true, description = "Trigger a heap dump (hprof format) to a temporary file. "
+    @DebugTool(mutating = true, timeoutSeconds = 120, description = "Trigger a heap dump (hprof format) to a temporary file. "
             + "Returns the file path. The dump can be analyzed with MAT, VisualVM, or jhat. "
             + "Warning: may be large and cause a brief JVM pause.")
     public Map<String, Object> dumpHeap(
@@ -123,6 +155,13 @@ public class SystemControlInspector {
                 result.put("error", "output_path must be inside the temporary directory (" + tmpDir + ")");
                 return result;
             }
+            long now = System.currentTimeMillis();
+            long prev = lastHeapDumpMs.get();
+            if (prev > 0 && now - prev < HEAP_DUMP_COOLDOWN_MS) {
+                long waitSec = Math.max(1, (HEAP_DUMP_COOLDOWN_MS - (now - prev) + 999) / 1000);
+                result.put("error", "dump_heap is on cooldown; retry after " + waitSec + " seconds");
+                return result;
+            }
             String path = resolvedPath.toString();
 
             // Try HotSpot Diagnostic MXBean (Oracle/OpenJDK)
@@ -135,6 +174,7 @@ public class SystemControlInspector {
                 java.lang.reflect.Method dumpHeap = diagBean.getClass()
                         .getMethod("dumpHeap", String.class, boolean.class);
                 dumpHeap.invoke(diagBean, path, true);
+                lastHeapDumpMs.set(System.currentTimeMillis());
 
                 java.io.File f = new java.io.File(path);
                 result.put("status", "OK");

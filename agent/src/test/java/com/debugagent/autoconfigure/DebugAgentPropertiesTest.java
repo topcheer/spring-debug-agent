@@ -263,5 +263,22 @@ class DebugAgentPropertiesTest {
         assertEquals(15, bind(Map.of("debug-agent.llm.timeout-seconds", "15")).getLlm().getTimeoutSeconds(),
                 "explicit property beats LLM_TIMEOUT_SECONDS");
     }
+
+    @Test
+    void toolTimeoutResolvesPropertyThenEnvironmentThenDefault() {
+        env(Map.of());
+        assertEquals(30, new DebugAgentProperties().getToolTimeoutSeconds());
+
+        env(Map.of("DEBUG_AGENT_TOOL_TIMEOUT_SECONDS", "45"));
+        assertEquals(45, new DebugAgentProperties().getToolTimeoutSeconds());
+
+        env(Map.of("DEBUG_AGENT_TOOL_TIMEOUT_SECONDS", "0"));
+        assertEquals(30, new DebugAgentProperties().getToolTimeoutSeconds(),
+                "non-positive env falls back to default 30s");
+
+        env(Map.of("DEBUG_AGENT_TOOL_TIMEOUT_SECONDS", "45"));
+        assertEquals(12, bind(Map.of("debug-agent.tool-timeout-seconds", "12")).getToolTimeoutSeconds(),
+                "explicit property beats DEBUG_AGENT_TOOL_TIMEOUT_SECONDS");
+    }
 }
 

@@ -34,6 +34,7 @@ public class AgentConfig {
     static final int DEFAULT_MAX_BODY_BYTES = 1 << 20;
     static final int DEFAULT_RATE_LIMIT_PER_MINUTE = 60;
     static final int DEFAULT_METRICS_INTERVAL_SECONDS = 10;
+    static final int DEFAULT_TOOL_TIMEOUT_SECONDS = 30;
 
     private boolean enabled = true;
     private int port = 9900;
@@ -60,6 +61,8 @@ public class AgentConfig {
 
     // ---- Flight recorder (mirrors debug-agent.metrics-interval-seconds / DEBUG_AGENT_METRICS_INTERVAL_SECONDS) ----
     private int metricsIntervalSeconds = DEFAULT_METRICS_INTERVAL_SECONDS;
+    /** null = not set by agent args or -D; env var consulted last. */
+    private Integer toolTimeoutSeconds;
 
     // ---- Runtime switch (mirrors debug-agent.runtime-toggle / debug-agent.enabled-file) ----
     /** null = not set by agent args or -D; the env var is consulted last. */
@@ -125,6 +128,10 @@ public class AgentConfig {
             case "max-body-bytes", "maxbodybytes" -> maxBodyBytes = parseInt(value, maxBodyBytes);
             case "rate-limit", "ratelimit", "rate-limit-per-minute" -> rateLimitPerMinute = parseInt(value, rateLimitPerMinute);
             case "metrics-interval-seconds", "metricsinterval", "metricsintervalseconds" -> metricsIntervalSeconds = parseInt(value, metricsIntervalSeconds);
+            case "tool-timeout-seconds", "tooltimeoutseconds", "tool-timeout" -> {
+                int parsed = parseInt(value, -1);
+                if (parsed > 0) toolTimeoutSeconds = parsed;
+            }
             case "allow-mutating-tools", "allowmutatingtools" -> allowMutatingTools = parseBool(value, false);
             case "endpoint-allowed-hosts", "endpointallowedhosts" -> endpointAllowedHosts = value;
             case "trusted-proxies", "trustedproxies" -> trustedProxies = value;
@@ -155,6 +162,10 @@ public class AgentConfig {
         maxBodyBytes = getIntProp("debug-agent.max-body-bytes", maxBodyBytes);
         rateLimitPerMinute = getIntProp("debug-agent.rate-limit-per-minute", rateLimitPerMinute);
         metricsIntervalSeconds = getIntProp("debug-agent.metrics-interval-seconds", metricsIntervalSeconds);
+        if (toolTimeoutSeconds == null) {
+            int propToolTimeout = getIntProp("debug-agent.tool-timeout-seconds", -1);
+            if (propToolTimeout > 0) toolTimeoutSeconds = propToolTimeout;
+        }
         // Agent args win: -D only fills what the args did not set. An unparsable value keeps the
         // safe default (off).
         if (allowMutatingTools == null) {
@@ -205,6 +216,10 @@ public class AgentConfig {
         maxBodyBytes = getEnvInt("DEBUG_AGENT_MAX_BODY_BYTES", maxBodyBytes, DEFAULT_MAX_BODY_BYTES);
         rateLimitPerMinute = getEnvInt("DEBUG_AGENT_RATE_LIMIT", rateLimitPerMinute, DEFAULT_RATE_LIMIT_PER_MINUTE);
         metricsIntervalSeconds = getEnvInt("DEBUG_AGENT_METRICS_INTERVAL_SECONDS", metricsIntervalSeconds, DEFAULT_METRICS_INTERVAL_SECONDS);
+        if (toolTimeoutSeconds == null) {
+            int envToolTimeout = getEnvInt("DEBUG_AGENT_TOOL_TIMEOUT_SECONDS", DEFAULT_TOOL_TIMEOUT_SECONDS, DEFAULT_TOOL_TIMEOUT_SECONDS);
+            if (envToolTimeout > 0) toolTimeoutSeconds = envToolTimeout;
+        }
         port = getEnvInt("DEBUG_AGENT_PORT", port, port);
         if (host == null || host.isBlank()) {
             host = getEnv("DEBUG_AGENT_HOST", null);
@@ -256,6 +271,9 @@ public class AgentConfig {
 
     /** Seconds between flight-recorder samples (raw configured value; 0 disables, the recorder normalises the rest). */
     public int getMetricsIntervalSeconds() { return metricsIntervalSeconds; }
+
+    /** Per-tool execution timeout backstop in seconds (default 30). */
+    public int getToolTimeoutSeconds() { return toolTimeoutSeconds != null ? toolTimeoutSeconds : DEFAULT_TOOL_TIMEOUT_SECONDS; }
 
     // ---- Read-only-by-default gate ----
 

@@ -38,4 +38,12 @@ public @interface DebugTool {
      * {@code debug-agent.allow-mutating-tools=true} / {@code DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true}.
      */
     boolean mutating() default false;
+
+    /**
+     * Optional per-tool execution timeout in seconds. {@code 0} (default) uses the
+     * registry/executor default ({@code debug-agent.tool-timeout-seconds} /
+     * {@code DEBUG_AGENT_TOOL_TIMEOUT_SECONDS}, default 30 s). Heavy tools such as
+     * {@code dump_heap} declare a higher bound (e.g. 120 s).
+     */
+    int timeoutSeconds() default 0;
 }

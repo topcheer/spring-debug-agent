@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -14,6 +15,8 @@ import java.util.*;
 public class HealthInspector implements ApplicationContextAware {
 
     private ApplicationContext ctx;
+    /** Timeout for host Actuator health callbacks (default 10s; package-visible override for tests). */
+    long healthTimeoutMillis = ToolTimeouts.DEFAULT_READ_TIMEOUT_MS;
 
     @Override
     public void setApplicationContext(ApplicationContext ctx) {
@@ -32,8 +35,10 @@ public class HealthInspector implements ApplicationContextAware {
                 return result;
             }
 
-            // Call health() via reflection
-            Object healthResult = ReflectionHelper.invokeMethod(healthEndpoint, "health");
+            // Call health() via reflection with a bounded timeout so hung indicators cannot stall the turn
+            Object healthResult = ToolTimeouts.callWithTimeoutMillis(
+                    healthTimeoutMillis, "Health check",
+                    () -> ReflectionHelper.invokeMethod(healthEndpoint, "health"));
             if (healthResult == null) {
                 result.put("error", "HealthEndpoint.health() returned null");
                 return result;
@@ -69,7 +74,7 @@ public class HealthInspector implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
-            result.put("error", "Failed to get health: " + e.getMessage());
+            result.put("error", "Failed to get health: " + ReflectionHelper.describe(e));
         }
 
         return result;
@@ -90,15 +95,22 @@ public class HealthInspector implements ApplicationContextAware {
                 return result;
             }
 
-            // Call healthForPath(componentName) — Spring Boot 2.x/3.x
-            Object healthResult = null;
-            try {
-                java.lang.reflect.Method healthForPath = healthEndpoint.getClass()
-                        .getMethod("healthForPath", String[].class);
-                healthResult = healthForPath.invoke(healthEndpoint, new Object[]{new String[]{componentName}});
-            } catch (NoSuchMethodException e) {
+            // Call healthForPath(componentName) with a bounded timeout
+            Object healthResult = ToolTimeouts.callWithTimeoutMillis(
+                    healthTimeoutMillis, "Health component check", () -> {
+                        try {
+                            java.lang.reflect.Method healthForPath = healthEndpoint.getClass()
+                                    .getMethod("healthForPath", String[].class);
+                            return healthForPath.invoke(healthEndpoint, new Object[]{new String[]{componentName}});
+                        } catch (NoSuchMethodException e) {
+                            return null;
+                        }
+                    });
+            if (healthResult == null) {
                 // Fall back to health() and extract component
-                healthResult = ReflectionHelper.invokeMethod(healthEndpoint, "health");
+                healthResult = ToolTimeouts.callWithTimeoutMillis(
+                        healthTimeoutMillis, "Health check",
+                        () -> ReflectionHelper.invokeMethod(healthEndpoint, "health"));
                 if (healthResult != null) {
                     Object details = ReflectionHelper.invokeMethod(healthResult, "getDetails");
                     if (details instanceof Map<?, ?> detailMap) {
@@ -132,7 +144,7 @@ public class HealthInspector implements ApplicationContextAware {
                 result.put("details", d);
             }
         } catch (Exception e) {
-            result.put("error", "Failed to get health component: " + e.getMessage());
+            result.put("error", "Failed to get health component: " + ReflectionHelper.describe(e));
         }
 
         return result;

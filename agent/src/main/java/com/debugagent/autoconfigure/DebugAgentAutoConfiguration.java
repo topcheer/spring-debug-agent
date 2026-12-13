@@ -649,8 +649,8 @@ public class DebugAgentAutoConfiguration {
     }
 
     @Bean
-    public ToolExecutor toolExecutor(ToolRegistry registry) {
-        return new ToolExecutor(registry);
+    public ToolExecutor toolExecutor(ToolRegistry registry, DebugAgentProperties props) {
+        return new ToolExecutor(registry, props.getToolTimeoutSeconds());
     }
 
     @Bean

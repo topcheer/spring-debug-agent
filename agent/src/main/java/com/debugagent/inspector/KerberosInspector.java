@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -269,7 +270,9 @@ public class KerberosInspector implements ApplicationContextAware {
 
         try {
             LoginContext lc = new LoginContext(entryName, new KerberosCallbackHandler(principal, keytabPath));
-            lc.login();
+            ToolTimeouts.callWithTimeoutSeconds(
+                    ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "Kerberos login",
+                    () -> { lc.login(); return null; });
 
             long duration = System.currentTimeMillis() - start;
             result.put("status", "success");

@@ -1,0 +1,89 @@
+package com.debugagent.tool;
+
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Bounded in-tool timeout helper for inspectors performing blocking external I/O
+ * (database, Redis, LDAP, Kerberos, ZooKeeper, Nacos, S3, Mongo, Vault, Cassandra,
+ * AMQP, and host health-check callbacks).
+ *
+ * <p>Uses a dedicated bounded daemon pool separate from {@link ToolExecutor}'s pool
+ * so nested timeout calls can never deadlock the top-level tool worker pool or spawn
+ * unbounded threads.
+ */
+public final class ToolTimeouts {
+
+    public static final int DEFAULT_CONNECT_TIMEOUT_MS = 5_000;
+    public static final int DEFAULT_READ_TIMEOUT_MS = 10_000;
+    public static final int DEFAULT_IO_TIMEOUT_SECONDS = 10;
+
+    private static final int MAX_IO_WORKERS = 16;
+
+    private static final ThreadPoolExecutor IO_POOL = createBoundedPool("debug-agent-io-", 2, MAX_IO_WORKERS, 64);
+
+    private ToolTimeouts() {}
+
+    static ThreadPoolExecutor createBoundedPool(String prefix, int core, int max, int queueCapacity) {
+        AtomicInteger counter = new AtomicInteger(1);
+        ThreadFactory factory = r -> {
+            Thread t = new Thread(r, prefix + counter.getAndIncrement());
+            t.setDaemon(true);
+            return t;
+        };
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                core, max, 60L, TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(queueCapacity),
+                factory,
+                new ThreadPoolExecutor.AbortPolicy());
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
+
+    /** Runs a blocking operation with a timeout in seconds on the bounded I/O pool. */
+    public static <T> T callWithTimeoutSeconds(int timeoutSeconds, String operationLabel, Callable<T> task)
+            throws Exception {
+        long ms = Math.max(1, timeoutSeconds) * 1000L;
+        return callWithTimeoutMillis(ms, operationLabel, task);
+    }
+
+    /** Runs a blocking operation with a timeout in milliseconds on the bounded I/O pool. */
+    public static <T> T callWithTimeoutMillis(long timeoutMillis, String operationLabel, Callable<T> task)
+            throws Exception {
+        long boundedMs = Math.max(1L, timeoutMillis);
+        Future<T> future;
+        try {
+            future = IO_POOL.submit(task);
+        } catch (RejectedExecutionException e) {
+            throw new TimeoutException(operationLabel + " could not start: I/O timeout executor is busy");
+        }
+        try {
+            return future.get(boundedMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            long displaySec = Math.max(1L, (boundedMs + 999L) / 1000L);
+            throw new TimeoutException(operationLabel + " timed out after " + displaySec + " seconds");
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new TimeoutException(operationLabel + " was interrupted");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof Exception ex) {
+                throw ex;
+            }
+            if (cause instanceof Error err) {
+                throw err;
+            }
+            throw new RuntimeException(cause);
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -46,7 +47,9 @@ public class AmqpInspector implements ApplicationContextAware {
         // First try live broker via RabbitAdmin
         if (admin != null) {
             try {
-                Object queueNames = ReflectionHelper.invokeMethod(admin, "getQueueNames");
+                Object queueNames = ToolTimeouts.callWithTimeoutSeconds(
+                        ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "AMQP getQueueNames",
+                        () -> ReflectionHelper.invokeMethod(admin, "getQueueNames"));
                 if (queueNames instanceof String[]) {
                     for (String name : (String[]) queueNames) {
                         Map<String, Object> q = new LinkedHashMap<>();

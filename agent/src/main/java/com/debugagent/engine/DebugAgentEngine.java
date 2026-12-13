@@ -5,12 +5,21 @@ import com.debugagent.llm.OpenAiClient;
 import com.debugagent.llm.model.*;
 import com.debugagent.tool.SecretRedactor;
 import com.debugagent.tool.ToolExecutor;
+import com.debugagent.tool.ToolMethodInfo;
 import com.debugagent.tool.ToolRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The core agent reasoning engine.
@@ -30,6 +39,27 @@ import java.util.concurrent.ConcurrentHashMap;
 public class DebugAgentEngine {
 
     private static final Logger log = LoggerFactory.getLogger(DebugAgentEngine.class);
+
+    /** Maximum number of read-only tool calls executed concurrently within one turn. */
+    public static final int MAX_CONCURRENT_TOOL_CALLS = 4;
+
+    private static final ExecutorService BATCH_DISPATCH_POOL = createBatchPool();
+
+    private static ExecutorService createBatchPool() {
+        AtomicInteger n = new AtomicInteger(1);
+        ThreadFactory factory = r -> {
+            Thread t = new Thread(r, "debug-agent-batch-" + n.getAndIncrement());
+            t.setDaemon(true);
+            return t;
+        };
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                4, 16, 60L, TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(64),
+                factory,
+                new ThreadPoolExecutor.CallerRunsPolicy());
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
 
     private final OpenAiClient llmClient;
     private final ToolRegistry toolRegistry;
@@ -258,25 +288,9 @@ public class DebugAgentEngine {
             // LLM wants to call tools → add the assistant message with tool calls
             session.addMessage(ChatMessage.assistant(contentBuilder.toString(), toolCalls));
 
-            // Execute each tool call
-            for (ToolCall tc : toolCalls) {
-                String toolName = tc.getFunction().getName();
-                String arguments = tc.getFunction().getArguments();
-
-                callback.onToolStart(toolName, arguments);
-
-                try {
-                    String result = SecretRedactor.redactToolOutput(toolExecutor.execute(toolName, arguments));
-                    callback.onToolResult(toolName, result);
-
-                    // Add tool result to conversation
-                    session.addMessage(ChatMessage.tool(tc.getId(), result));
-                } catch (Exception e) {
-                    String errorResult = SecretRedactor.errorJson(e.getMessage());
-                    callback.onToolResult(toolName, errorResult);
-                    session.addMessage(ChatMessage.tool(tc.getId(), errorResult));
-                }
-            }
+            // Execute tool calls: consecutive read-only calls run concurrently (max 4) with
+            // results emitted in original call order; mutating calls run strictly serially.
+            executeToolCalls(toolCalls, callback, session);
 
             // Loop continues → LLM will analyze tool results in the next round
         }
@@ -331,5 +345,95 @@ public class DebugAgentEngine {
                 callback.onComplete();
             }
         });
+    }
+
+    private void executeToolCalls(List<ToolCall> toolCalls, ChatCallback callback, ChatSession session) {
+        List<ToolCall> readOnlyBatch = new ArrayList<>();
+        for (ToolCall tc : toolCalls) {
+            if (isReadOnlyTool(tc)) {
+                readOnlyBatch.add(tc);
+            } else {
+                flushReadOnlyBatch(readOnlyBatch, callback, session);
+                readOnlyBatch.clear();
+                executeSingleToolCall(tc, callback, session);
+            }
+        }
+        flushReadOnlyBatch(readOnlyBatch, callback, session);
+    }
+
+    private boolean isReadOnlyTool(ToolCall tc) {
+        if (tc == null || tc.getFunction() == null) {
+            return false;
+        }
+        ToolMethodInfo info = toolRegistry.getTool(tc.getFunction().getName());
+        return info != null && !info.isMutating();
+    }
+
+    private void executeSingleToolCall(ToolCall tc, ChatCallback callback, ChatSession session) {
+        String toolName = tc.getFunction().getName();
+        String arguments = tc.getFunction().getArguments();
+        callback.onToolStart(toolName, arguments);
+        String result = invokeAndRedact(toolName, arguments);
+        callback.onToolResult(toolName, result);
+        session.addMessage(ChatMessage.tool(tc.getId(), result));
+    }
+
+    private void flushReadOnlyBatch(List<ToolCall> batch, ChatCallback callback, ChatSession session) {
+        if (batch.isEmpty()) {
+            return;
+        }
+        if (batch.size() == 1) {
+            executeSingleToolCall(batch.get(0), callback, session);
+            return;
+        }
+        for (ToolCall tc : batch) {
+            callback.onToolStart(tc.getFunction().getName(), tc.getFunction().getArguments());
+        }
+
+        int n = batch.size();
+        String[] results = new String[n];
+        Semaphore concurrencyLimit = new Semaphore(MAX_CONCURRENT_TOOL_CALLS);
+        List<CompletableFuture<Void>> futures = new ArrayList<>(n);
+
+        for (int i = 0; i < n; i++) {
+            final int idx = i;
+            final ToolCall tc = batch.get(i);
+            final String toolName = tc.getFunction().getName();
+            final String arguments = tc.getFunction().getArguments();
+            futures.add(CompletableFuture.runAsync(() -> {
+                boolean acquired = false;
+                try {
+                    concurrencyLimit.acquire();
+                    acquired = true;
+                    results[idx] = invokeAndRedact(toolName, arguments);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    results[idx] = SecretRedactor.errorJson("tool '" + toolName + "' was interrupted");
+                } finally {
+                    if (acquired) {
+                        concurrencyLimit.release();
+                    }
+                }
+            }, BATCH_DISPATCH_POOL));
+        }
+
+        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+
+        for (int i = 0; i < n; i++) {
+            ToolCall tc = batch.get(i);
+            String result = results[i] != null
+                    ? results[i]
+                    : SecretRedactor.errorJson("tool '" + tc.getFunction().getName() + "' produced no result");
+            callback.onToolResult(tc.getFunction().getName(), result);
+            session.addMessage(ChatMessage.tool(tc.getId(), result));
+        }
+    }
+
+    private String invokeAndRedact(String toolName, String arguments) {
+        try {
+            return SecretRedactor.redactToolOutput(toolExecutor.execute(toolName, arguments));
+        } catch (Exception e) {
+            return SecretRedactor.errorJson(e.getMessage());
+        }
     }
 }

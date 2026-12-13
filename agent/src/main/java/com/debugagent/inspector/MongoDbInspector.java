@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.bson.Document;
@@ -67,7 +68,9 @@ public class MongoDbInspector implements ApplicationContextAware {
 
         // Server status via executeCommand (requires admin)
         try {
-            Document serverStatus = template.executeCommand(new Document("serverStatus", 1));
+            Document serverStatus = ToolTimeouts.callWithTimeoutSeconds(
+                    ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "MongoDB serverStatus",
+                    () -> template.executeCommand(new Document("serverStatus", 1)));
             if (serverStatus != null) {
                 Map<String, Object> info = new LinkedHashMap<>();
                 info.put("version", serverStatus.get("version"));
@@ -135,8 +138,17 @@ public class MongoDbInspector implements ApplicationContextAware {
         }
 
         try {
-            Set<String> names = template.getCollectionNames();
+            Set<String> names = ToolTimeouts.callWithTimeoutSeconds(
+                    ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "MongoDB getCollectionNames",
+                    template::getCollectionNames);
+            long deadline = System.nanoTime() + ToolTimeouts.DEFAULT_READ_TIMEOUT_MS * 1_000_000L;
+            int maxCollections = 50;
             for (String name : names) {
+                if (collections.size() >= maxCollections || System.nanoTime() > deadline) {
+                    collections.add(Map.of("truncated", true, "totalCollections", names.size(),
+                            "note", "Stopped after " + collections.size() + " collections (cap " + maxCollections + ", 10s budget)"));
+                    break;
+                }
                 Map<String, Object> info = new LinkedHashMap<>();
                 info.put("name", name);
                 try {

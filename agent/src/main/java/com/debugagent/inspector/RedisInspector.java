@@ -1,6 +1,7 @@
 package com.debugagent.inspector;
 
 import com.debugagent.tool.SecretRedactor;
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -50,7 +51,9 @@ public class RedisInspector implements ApplicationContextAware {
     }
 
     private ConnectionHandle openConnection() throws Exception {
-        return new ConnectionHandle(getConnection());
+        Object conn = ToolTimeouts.callWithTimeoutSeconds(
+                ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "Redis connection", this::getConnection);
+        return new ConnectionHandle(conn);
     }
 
     @DebugTool(description = "Get Redis server info: version, memory usage, connected clients, keyspace stats, replication status. Useful for diagnosing Redis performance or connectivity issues.")
@@ -62,7 +65,8 @@ public class RedisInspector implements ApplicationContextAware {
 
             // Get server info
             Method info = conn.getClass().getMethod("info");
-            Object infoProps = info.invoke(conn);
+            Object infoProps = ToolTimeouts.callWithTimeoutSeconds(
+                    ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "Redis info", () -> info.invoke(conn));
             Map<String, String> serverInfo = new LinkedHashMap<>();
 
             if (infoProps instanceof java.util.Properties props) {
@@ -131,7 +135,7 @@ public class RedisInspector implements ApplicationContextAware {
             @ToolParam(description = "Number of entries to retrieve (default 10)") Integer count
     ) {
         List<Map<String, Object>> slowlog = new ArrayList<>();
-        int n = count != null ? Math.min(count, 50) : 10;
+        int n = count != null ? Math.min(Math.max(count, 1), 50) : 10;
 
         try (ConnectionHandle handle = openConnection()) {
             Object conn = handle.connection();
@@ -245,7 +249,9 @@ public class RedisInspector implements ApplicationContextAware {
                     }
                 } else if (type.contains("HASH")) {
                     Method hGetAll = conn.getClass().getMethod("hGetAll", byte[].class);
-                    Object hash = hGetAll.invoke(conn, key.getBytes());
+                    Object hash = ToolTimeouts.callWithTimeoutSeconds(
+                            ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "Redis hGetAll",
+                            () -> hGetAll.invoke(conn, key.getBytes()));
                     if (hash instanceof Map<?, ?> map) {
                         Map<String, String> simplified = new LinkedHashMap<>();
                         int i = 0;

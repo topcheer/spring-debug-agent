@@ -268,13 +268,23 @@ public class JvmInspector {
 
     // ==================== Heap Histogram & Buffer Tools ====================
 
+    private static final int MAX_HISTOGRAM_CLASSES = 200;
+    private static final long HISTOGRAM_COOLDOWN_MS = 5_000L;
+    private volatile long lastHistogramAtMs;
+    private volatile List<Map<String, Object>> cachedHistogram;
+
     @DebugTool(description = "Get heap histogram: object count and estimated size per class. Useful for finding memory leaks by identifying classes with unusually high instance counts. Uses com.sun.management的热点 API or falls back to instrumentation estimate.")
     public List<Map<String, Object>> getHeapHistogram(
-            @ToolParam(description = "Maximum number of classes to return (default 30, sorted by size)") Integer limit
+            @ToolParam(description = "Maximum number of classes to return (default 30, max 200, sorted by size)") Integer limit
     ) {
         List<Map<String, Object>> result = new ArrayList<>();
         try {
-            int max = limit != null && limit > 0 ? limit : 30;
+            int max = limit != null && limit > 0 ? Math.min(limit, MAX_HISTOGRAM_CLASSES) : 30;
+            long now = System.currentTimeMillis();
+            List<Map<String, Object>> cached = this.cachedHistogram;
+            if (cached != null && now - lastHistogramAtMs < HISTOGRAM_COOLDOWN_MS) {
+                return cached.size() > max ? new ArrayList<>(cached.subList(0, max)) : new ArrayList<>(cached);
+            }
 
             // Try com.sun.management.ThreadMXBean (HotSpot-specific) for per-thread allocation
             // For heap classes, we use the diagnostic command via reflection
@@ -306,9 +316,11 @@ public class JvmInspector {
                         }
                     }
                 }
+                this.cachedHistogram = List.copyOf(result);
+                this.lastHistogramAtMs = System.currentTimeMillis();
                 // Truncate to limit
                 if (result.size() > max) {
-                    result = result.subList(0, max);
+                    result = new ArrayList<>(result.subList(0, max));
                 }
                 return result;
             } catch (Exception diagEx) {

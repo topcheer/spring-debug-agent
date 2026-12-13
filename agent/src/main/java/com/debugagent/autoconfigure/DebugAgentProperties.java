@@ -50,6 +50,7 @@ public class DebugAgentProperties {
     public static final String ENV_ALLOW_MUTATING_TOOLS = "DEBUG_AGENT_ALLOW_MUTATING_TOOLS";
     public static final String ENV_ENDPOINT_ALLOWED_HOSTS = "DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS";
     public static final String ENV_TRUSTED_PROXIES = "DEBUG_AGENT_TRUSTED_PROXIES";
+    public static final String ENV_TOOL_TIMEOUT_SECONDS = "DEBUG_AGENT_TOOL_TIMEOUT_SECONDS";
     public static final String ENV_METRICS_INTERVAL_SECONDS = "DEBUG_AGENT_METRICS_INTERVAL_SECONDS";
     // LLM settings follow the same order as every other setting: the property if
     // set, otherwise the LLM_* environment variable (shared by all six ports),
@@ -70,6 +71,8 @@ public class DebugAgentProperties {
     public static final String DEFAULT_CORS_ORIGIN = "*";
     /** Seconds between flight-recorder samples; 0 disables, anything else outside 1..3600 falls back to this. */
     public static final int DEFAULT_METRICS_INTERVAL_SECONDS = 10;
+    /** Default per-tool timeout backstop in seconds. */
+    public static final int DEFAULT_TOOL_TIMEOUT_SECONDS = 30;
 
     /**
      * Reads the process environment. Package-visible so tests can substitute a
@@ -163,6 +166,12 @@ public class DebugAgentProperties {
      */
     private Integer metricsIntervalSeconds;
 
+    /**
+     * Registry-wide per-tool execution timeout backstop in seconds (default 30).
+     * Individual tools (such as {@code dump_heap}) may declare a higher bound.
+     */
+    private Integer toolTimeoutSeconds;
+
     private Llm llm = new Llm();
 
     public boolean isEnabled() {
@@ -237,6 +246,13 @@ public class DebugAgentProperties {
         return resolveInt(metricsIntervalSeconds, ENV_METRICS_INTERVAL_SECONDS, DEFAULT_METRICS_INTERVAL_SECONDS);
     }
     public void setMetricsIntervalSeconds(int metricsIntervalSeconds) { this.metricsIntervalSeconds = metricsIntervalSeconds; }
+
+    /** Resolved per-tool timeout backstop (property -> DEBUG_AGENT_TOOL_TIMEOUT_SECONDS -> 30; non-positive falls back to 30). */
+    public int getToolTimeoutSeconds() {
+        int val = resolveInt(toolTimeoutSeconds, ENV_TOOL_TIMEOUT_SECONDS, DEFAULT_TOOL_TIMEOUT_SECONDS);
+        return val > 0 ? val : DEFAULT_TOOL_TIMEOUT_SECONDS;
+    }
+    public void setToolTimeoutSeconds(int toolTimeoutSeconds) { this.toolTimeoutSeconds = toolTimeoutSeconds; }
 
     public Llm getLlm() { return llm; }
     public void setLlm(Llm llm) { this.llm = llm; }

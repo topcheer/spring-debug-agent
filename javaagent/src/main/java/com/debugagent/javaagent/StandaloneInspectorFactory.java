@@ -75,6 +75,7 @@ public class StandaloneInspectorFactory {
         props.setMaxHistoryMessages(config.getMaxHistory());
         props.setMaxBodyBytes(config.getMaxBodyBytes());
         props.setRateLimitPerMinute(config.getRateLimitPerMinute());
+        props.setToolTimeoutSeconds(config.getToolTimeoutSeconds());
 
         // 2. Create LLM client
         OpenAiClient llmClient = new OpenAiClient(
@@ -90,8 +91,8 @@ public class StandaloneInspectorFactory {
         // the paths that build the engine without the bootstrap (tests, a launcher used on its own).
         MetricRecorder.getInstance().start(config.getMetricsIntervalSeconds());
 
-        // 5. Create executor
-        ToolExecutor executor = new ToolExecutor(registry);
+        // 5. Create executor (with configured per-tool timeout backstop)
+        ToolExecutor executor = new ToolExecutor(registry, config.getToolTimeoutSeconds());
 
         // 6. Create engine
         DebugAgentEngine engine = new DebugAgentEngine(llmClient, registry, executor, props);

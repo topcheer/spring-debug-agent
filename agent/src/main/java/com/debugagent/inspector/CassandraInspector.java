@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -266,7 +267,9 @@ public class CassandraInspector implements ApplicationContextAware {
         }
 
         try {
-            Object rs = ReflectionHelper.invokeMethod(session, "execute", query);
+            Object rs = ToolTimeouts.callWithTimeoutSeconds(
+                    ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "Cassandra query",
+                    () -> ReflectionHelper.invokeMethod(session, "execute", query));
             if (rs != null) {
                 Object columns = ReflectionHelper.invokeMethod(rs, "getColumnDefinitions");
                 if (columns != null) {

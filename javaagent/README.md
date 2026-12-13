@@ -72,13 +72,14 @@ All settings can be provided via agent args, system properties (`-D`), or enviro
 | POST body limit in bytes (`0` = unlimited) | `debug-agent.max-body-bytes` | `DEBUG_AGENT_MAX_BODY_BYTES` | `1048576` |
 | `POST /api/chat` per client IP per minute (`0` = unlimited) | `debug-agent.rate-limit-per-minute` | `DEBUG_AGENT_RATE_LIMIT` | `60` |
 | Extra trusted proxy IPs/CIDRs for `X-Forwarded-For` (comma-separated; `;` in agent args) | `debug-agent.trusted-proxies` | `DEBUG_AGENT_TRUSTED_PROXIES` | *(empty = loopback & private ranges)* |
+| Per-tool execution timeout backstop in seconds (heavy tools declare their own limit, e.g. `dump_heap` 120s) | `debug-agent.tool-timeout-seconds` | `DEBUG_AGENT_TOOL_TIMEOUT_SECONDS` | `30` |
 | Allow tools that change state (watch points, GC, cache eviction, bean/MBean invocation, ...) | `debug-agent.allow-mutating-tools` | `DEBUG_AGENT_ALLOW_MUTATING_TOOLS` | `false` |
 | Extra hosts `compare_endpoints` may call besides loopback (comma-separated, exact match) | `debug-agent.endpoint-allowed-hosts` | `DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS` | *(empty = loopback only)* |
 | Seconds between flight-recorder samples for `get_metric_trends` / `get_metric_history` (720 kept; `0` disables, other values outside `1..3600` mean `10`) | `debug-agent.metrics-interval-seconds` | `DEBUG_AGENT_METRICS_INTERVAL_SECONDS` | `10` |
 
 Agent args for the same settings: `allow-mutating-tools=true`,
 `endpoint-allowed-hosts=staging.example.com;10.0.0.5`, and
-`trusted-proxies=203.0.113.10;198.51.100.0/24` (agent args are comma-tokenised, so lists
+`trusted-proxies=203.0.113.10;198.51.100.0/24`, and `tool-timeout-seconds=30` (agent args are comma-tokenised, so lists
 use `;` there; the `-D` and env forms take a comma list). When deployed behind a public reverse proxy,
 add the proxy's IP or CIDR to `trusted-proxies` / `DEBUG_AGENT_TRUSTED_PROXIES`, otherwise all clients
 are counted under the proxy's address and share one rate-limit quota. The flight-recorder cadence as an agent

@@ -1,6 +1,7 @@
 package com.debugagent.inspector;
 
 import com.debugagent.tool.SecretRedactor;
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -35,20 +36,31 @@ public class NacosInspector implements ApplicationContextAware {
         }
 
         try {
-            // Get all services from naming service
-            Object listView = ReflectionHelper.invokeMethod(namingService, "getServicesOfServer",
-                    1, Integer.MAX_VALUE);
+            // Cap services fetched to avoid N+1 blowup (max 50, 10s total budget)
+            int maxServices = 50;
+            Object listView = ToolTimeouts.callWithTimeoutSeconds(
+                    ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "Nacos getServicesOfServer",
+                    () -> ReflectionHelper.invokeMethod(namingService, "getServicesOfServer", 1, maxServices));
             if (listView != null) {
                 Object data = ReflectionHelper.invokeMethod(listView, "getData");
-                if (data instanceof List) {
-                    for (Object serviceName : (List<?>) data) {
+                if (data instanceof List<?> svcList) {
+                    long deadline = System.nanoTime() + ToolTimeouts.DEFAULT_READ_TIMEOUT_MS * 1_000_000L;
+                    for (Object serviceName : svcList) {
+                        if (result.size() >= maxServices || System.nanoTime() > deadline) {
+                            result.add(Map.of("truncated", true,
+                                    "note", "Stopped after " + result.size() + " services (cap " + maxServices + ", 10s budget)"));
+                            break;
+                        }
                         Map<String, Object> svc = new LinkedHashMap<>();
                         svc.put("name", serviceName.toString());
 
-                        // Get instances for this service
+                        // Get instances for this service within remaining budget
                         try {
-                            Object instances = ReflectionHelper.invokeMethod(namingService,
-                                    "getAllInstances", serviceName.toString());
+                            long remMs = Math.max(1L, (deadline - System.nanoTime()) / 1_000_000L);
+                            Object instances = ToolTimeouts.callWithTimeoutMillis(
+                                    remMs, "Nacos getAllInstances",
+                                    () -> ReflectionHelper.invokeMethod(namingService,
+                                            "getAllInstances", serviceName.toString()));
                             if (instances instanceof List) {
                                 List<Map<String, Object>> instanceList = new ArrayList<>();
                                 for (Object inst : (List<?>) instances) {

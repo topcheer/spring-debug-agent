@@ -1,5 +1,6 @@
 package com.debugagent.inspector;
 
+import com.debugagent.tool.ToolTimeouts;
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
 import org.springframework.context.ApplicationContext;
@@ -30,11 +31,21 @@ public class ObjectStorageInspector implements ApplicationContextAware {
         if (s3Client != null) {
             try {
                 Method listBuckets = s3Client.getClass().getMethod("listBuckets");
-                Object response = listBuckets.invoke(s3Client);
+                Object response = ToolTimeouts.callWithTimeoutSeconds(
+                        ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "S3 listBuckets",
+                        () -> listBuckets.invoke(s3Client));
                 if (response != null) {
                     Object bucketList = ReflectionHelper.invokeMethod(response, "buckets");
                     if (bucketList instanceof List<?> list) {
+                        int maxBuckets = 20;
+                        long deadline = System.nanoTime() + ToolTimeouts.DEFAULT_READ_TIMEOUT_MS * 1_000_000L;
                         for (Object bucket : list) {
+                            if (buckets.size() >= maxBuckets || System.nanoTime() > deadline) {
+                                buckets.add(Map.of("provider", "AWS S3", "truncated", true,
+                                        "totalBuckets", list.size(),
+                                        "note", "Stopped after " + buckets.size() + " buckets (cap " + maxBuckets + ", 10s budget)"));
+                                break;
+                            }
                             Map<String, Object> b = new LinkedHashMap<>();
                             b.put("provider", "AWS S3");
                             b.put("name", ReflectionHelper.invokeMethod(bucket, "name"));
@@ -47,9 +58,16 @@ public class ObjectStorageInspector implements ApplicationContextAware {
                                 if (regionVal != null) b.put("region", regionVal.toString());
                             } catch (Exception ignored) {}
 
-                            // Object count (best-effort)
-                            Object count = getObjectCount(s3Client, String.valueOf(b.get("name")));
-                            if (count != null) b.put("objectCount", count);
+                            // Object count (best-effort within remaining budget)
+                            long remMs = (deadline - System.nanoTime()) / 1_000_000L;
+                            if (remMs > 0) {
+                                try {
+                                    Object count = ToolTimeouts.callWithTimeoutMillis(
+                                            remMs, "S3 listObjects",
+                                            () -> getObjectCount(s3Client, String.valueOf(b.get("name"))));
+                                    if (count != null) b.put("objectCount", count);
+                                } catch (Exception ignored) {}
+                            }
 
                             buckets.add(b);
                         }
@@ -69,7 +87,9 @@ public class ObjectStorageInspector implements ApplicationContextAware {
         if (minioClient != null) {
             try {
                 Method listBuckets = minioClient.getClass().getMethod("listBuckets");
-                Object bucketList = listBuckets.invoke(minioClient);
+                Object bucketList = ToolTimeouts.callWithTimeoutSeconds(
+                        ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "MinIO listBuckets",
+                        () -> listBuckets.invoke(minioClient));
                 if (bucketList instanceof List<?> list) {
                     for (Object bucket : list) {
                         Map<String, Object> b = new LinkedHashMap<>();
