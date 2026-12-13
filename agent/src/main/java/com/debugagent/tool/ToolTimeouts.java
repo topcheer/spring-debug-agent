@@ -3,8 +3,8 @@ package com.debugagent.tool;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -26,13 +26,20 @@ public final class ToolTimeouts {
     public static final int DEFAULT_READ_TIMEOUT_MS = 10_000;
     public static final int DEFAULT_IO_TIMEOUT_SECONDS = 10;
 
-    private static final int MAX_IO_WORKERS = 16;
+    static final int MAX_IO_WORKERS = 16;
 
-    private static final ThreadPoolExecutor IO_POOL = createBoundedPool("debug-agent-io-", 2, MAX_IO_WORKERS, 64);
+    private static final ThreadPoolExecutor IO_POOL = createBoundedPool("debug-agent-io-", MAX_IO_WORKERS);
 
     private ToolTimeouts() {}
 
-    static ThreadPoolExecutor createBoundedPool(String prefix, int core, int max, int queueCapacity) {
+    /**
+     * Creates a bounded daemon pool with zero queueing ({@link SynchronousQueue}): every accepted
+     * task starts running immediately on a worker thread (lazily created up to {@code maxWorkers},
+     * timed out after 60 s idle), and submissions above {@code maxWorkers} are rejected immediately
+     * with {@link RejectedExecutionException} instead of queueing behind stuck tasks.
+     */
+    static ThreadPoolExecutor createBoundedPool(String prefix, int maxWorkers) {
+        int bound = Math.max(1, maxWorkers);
         AtomicInteger counter = new AtomicInteger(1);
         ThreadFactory factory = r -> {
             Thread t = new Thread(r, prefix + counter.getAndIncrement());
@@ -40,12 +47,20 @@ public final class ToolTimeouts {
             return t;
         };
         ThreadPoolExecutor pool = new ThreadPoolExecutor(
-                core, max, 60L, TimeUnit.SECONDS,
-                new LinkedBlockingQueue<>(queueCapacity),
+                bound, bound, 60L, TimeUnit.SECONDS,
+                new SynchronousQueue<>(),
                 factory,
                 new ThreadPoolExecutor.AbortPolicy());
         pool.allowCoreThreadTimeOut(true);
         return pool;
+    }
+
+    /**
+     * Compatibility overload kept for callers/tests; {@code core} and {@code queueCapacity} are
+     * ignored so accepted tasks always start immediately up to {@code max} with zero queueing.
+     */
+    static ThreadPoolExecutor createBoundedPool(String prefix, int core, int max, int queueCapacity) {
+        return createBoundedPool(prefix, max);
     }
 
     /** Runs a blocking operation with a timeout in seconds on the bounded I/O pool. */

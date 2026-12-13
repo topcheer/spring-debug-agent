@@ -223,8 +223,10 @@ the proxy's address and shares a single rate-limit quota.
 ### Tool timeouts, parameter caps, and concurrency
 
 - **Registry-wide timeout backstop**: Every tool call runs on a bounded daemon worker pool with a
-  default 30s timeout (`debug-agent.tool-timeout-seconds` / `DEBUG_AGENT_TOOL_TIMEOUT_SECONDS`). A
-  timed-out call returns `{"error": "tool '<name>' timed out after <N> seconds"}` without stalling the
+  default 30s timeout (`debug-agent.tool-timeout-seconds` / `DEBUG_AGENT_TOOL_TIMEOUT_SECONDS`). An
+  accepted tool call always starts running immediately on a worker slot, and calls above the bound
+  are rejected immediately rather than queued behind stuck tools. A timed-out call returns
+  `{"error": "tool '<name>' timed out after <N> seconds"}` without stalling the
   turn or leaking threads. Heavy tools declare their own upper bound (`dump_heap`: 120s;
   `get_cpu_hotspots` / `get_allocation_hotspots`: 45s).
 - **In-tool I/O timeouts & host callbacks**: Network, database, directory, and Actuator health tools

@@ -32,7 +32,7 @@ public class ToolExecutor {
     static final int MAX_WORKERS = 16;
 
     private static final ExecutorService SHARED_POOL =
-            ToolTimeouts.createBoundedPool("debug-agent-tool-", 4, MAX_WORKERS, 64);
+            ToolTimeouts.createBoundedPool("debug-agent-tool-", MAX_WORKERS);
 
     private final ToolRegistry registry;
     private final ObjectMapper objectMapper;

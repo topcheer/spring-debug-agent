@@ -32,12 +32,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ToolTimeoutAndConcurrencyM5Test {
@@ -432,7 +438,7 @@ class ToolTimeoutAndConcurrencyM5Test {
     @Test
     void toolTimeoutsHelperCancelsHungCallbackPromptly() {
         long start = System.currentTimeMillis();
-        Exception err = org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.TimeoutException.class,
+        Exception err = assertThrows(TimeoutException.class,
                 () -> ToolTimeouts.callWithTimeoutMillis(120L, "Health check", () -> {
                     Thread.sleep(5_000);
                     return "never";
@@ -440,5 +446,164 @@ class ToolTimeoutAndConcurrencyM5Test {
         long elapsed = System.currentTimeMillis() - start;
         assertTrue(err.getMessage().contains("Health check timed out"), err.getMessage());
         assertTrue(elapsed < 1000, "hung callback must time out promptly, took " + elapsed + "ms");
+    }
+
+    @Test
+    void createBoundedPoolStartsAllBoundTasksConcurrentlyAndRejectsOverflowImmediately() throws Exception {
+        int bound = 8;
+        ThreadPoolExecutor pool = ToolTimeouts.createBoundedPool("test-noqueue-", 4, bound, 64);
+        CountDownLatch allStarted = new CountDownLatch(bound);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            for (int i = 0; i < bound; i++) {
+                pool.submit(() -> {
+                    allStarted.countDown();
+                    try {
+                        release.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+            }
+            assertTrue(allStarted.await(2, TimeUnit.SECONDS),
+                    "all " + bound + " accepted tasks must start immediately (poolSize=" + pool.getPoolSize()
+                            + ", queueSize=" + pool.getQueue().size() + ")");
+            assertEquals(bound, pool.getPoolSize());
+
+            // The (bound + 1)-th task must be rejected immediately rather than queued.
+            assertThrows(RejectedExecutionException.class, () -> pool.submit(() -> {}));
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    static class SaturationTools {
+        final CountDownLatch allSixteenStarted = new CountDownLatch(ToolExecutor.MAX_WORKERS);
+        final CountDownLatch releaseSlotZero = new CountDownLatch(1);
+        final CountDownLatch releaseRemaining = new CountDownLatch(1);
+
+        @DebugTool(description = "Blocks ignoring interruption until released.")
+        public Map<String, Object> stuckSlot(@ToolParam(description = "Slot index", required = true) Integer slot) {
+            allSixteenStarted.countDown();
+            CountDownLatch gate = (slot != null && slot == 0) ? releaseSlotZero : releaseRemaining;
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (System.nanoTime() < deadline) {
+                try {
+                    if (gate.await(50, TimeUnit.MILLISECONDS)) {
+                        break;
+                    }
+                } catch (InterruptedException ignored) {
+                    // Simulate uninterruptible native/driver wait
+                }
+            }
+            return Map.of("slot", slot != null ? slot : -1);
+        }
+
+        @DebugTool(description = "Fast healthy tool.")
+        public Map<String, Object> healthyQuick() {
+            return Map.of("ok", true);
+        }
+    }
+
+    @Test
+    void toolExecutorRejectsOverflowImmediatelyAndRecoversHealthyToolOnceOneSlotFrees() throws Exception {
+        SaturationTools tools = new SaturationTools();
+        ToolRegistry registry = new ToolRegistry();
+        registry.register(tools);
+        ThreadPoolExecutor pool = ToolTimeouts.createBoundedPool("test-sat-", 4, ToolExecutor.MAX_WORKERS, 64);
+        ToolExecutor executor = new ToolExecutor(registry, 2_000L, pool);
+        ExecutorService callers = Executors.newFixedThreadPool(ToolExecutor.MAX_WORKERS);
+        try {
+            List<Future<String>> stuckFutures = new ArrayList<>();
+            for (int i = 0; i < ToolExecutor.MAX_WORKERS; i++) {
+                final int slot = i;
+                stuckFutures.add(callers.submit(() -> executor.execute("stuck_slot", "{\"slot\":" + slot + "}")));
+            }
+            assertTrue(tools.allSixteenStarted.await(2, TimeUnit.SECONDS),
+                    "all 16 stuck tools must be running concurrently (poolSize=" + pool.getPoolSize()
+                            + ", queueSize=" + pool.getQueue().size() + ")");
+
+            // 17th call while saturated must be rejected immediately, NOT queued to time out.
+            long rejStart = System.currentTimeMillis();
+            String rejectedRaw = executor.execute("healthy_quick", "{}");
+            long rejElapsed = System.currentTimeMillis() - rejStart;
+            String rejErr = JSON.readTree(rejectedRaw).get("error").asText();
+            assertTrue(rejErr.contains("rejected: tool executor is busy"), "expected busy rejection, got: " + rejErr);
+            assertFalse(rejErr.contains("timed out"), "must reject immediately rather than queue-timeout: " + rejErr);
+            assertTrue(rejElapsed < 500, "17th call should reject immediately, took " + rejElapsed + "ms");
+
+            // Free just 1 slot (slot 0) while the other 15 stay stuck -> healthy tool must succeed immediately.
+            tools.releaseSlotZero.countDown();
+            stuckFutures.get(0).get(2, TimeUnit.SECONDS);
+
+            // Brief spin until slot 0's worker returns to SynchronousQueue.poll()
+            String healthyRaw = null;
+            long recStart = System.currentTimeMillis();
+            for (int attempt = 0; attempt < 20; attempt++) {
+                healthyRaw = executor.execute("healthy_quick", "{}");
+                if (JSON.readTree(healthyRaw).has("ok")) {
+                    break;
+                }
+                Thread.sleep(10);
+            }
+            long recElapsed = System.currentTimeMillis() - recStart;
+            assertTrue(JSON.readTree(healthyRaw).path("ok").asBoolean(),
+                    "healthy tool must succeed immediately after 1 slot frees, got: " + healthyRaw);
+            assertTrue(recElapsed < 500, "recovery should not wait for other 15 stuck tools, took " + recElapsed + "ms");
+        } finally {
+            tools.releaseSlotZero.countDown();
+            tools.releaseRemaining.countDown();
+            callers.shutdownNow();
+            pool.shutdownNow();
+        }
+    }
+
+    static class NestedIoTools {
+        final CountDownLatch allInIo = new CountDownLatch(ToolExecutor.MAX_WORKERS);
+        final CountDownLatch releaseIo = new CountDownLatch(1);
+
+        @DebugTool(description = "Runs a nested ToolTimeouts I/O call.")
+        public Map<String, Object> nestedIoCall() throws Exception {
+            Boolean ok = ToolTimeouts.callWithTimeoutMillis(3_000L, "nested I/O", () -> {
+                allInIo.countDown();
+                return releaseIo.await(3, TimeUnit.SECONDS);
+            });
+            return Map.of("ok", Boolean.TRUE.equals(ok));
+        }
+    }
+
+    @Test
+    void sixteenConcurrentNestedIoCallsAllSucceedAndSeventeenthIsRejectedImmediately() throws Exception {
+        NestedIoTools tools = new NestedIoTools();
+        ToolRegistry registry = new ToolRegistry();
+        registry.register(tools);
+        ToolExecutor executor = new ToolExecutor(registry, 5);
+        ExecutorService callers = Executors.newFixedThreadPool(ToolExecutor.MAX_WORKERS);
+        try {
+            List<Future<String>> futures = new ArrayList<>();
+            for (int i = 0; i < ToolExecutor.MAX_WORKERS; i++) {
+                futures.add(callers.submit(() -> executor.execute("nested_io_call", "{}")));
+            }
+            assertTrue(tools.allInIo.await(2, TimeUnit.SECONDS),
+                    "all 16 concurrent nested I/O calls must run simultaneously without queueing");
+
+            // A 17th concurrent nested I/O call while all 16 I/O workers are busy must reject immediately.
+            long start = System.currentTimeMillis();
+            TimeoutException busy = assertThrows(TimeoutException.class,
+                    () -> ToolTimeouts.callWithTimeoutMillis(2_000L, "extra I/O", () -> "nope"));
+            long elapsed = System.currentTimeMillis() - start;
+            assertTrue(busy.getMessage().contains("I/O timeout executor is busy"), busy.getMessage());
+            assertTrue(elapsed < 500, "17th I/O call should reject immediately, took " + elapsed + "ms");
+
+            tools.releaseIo.countDown();
+            for (Future<String> f : futures) {
+                String raw = f.get(3, TimeUnit.SECONDS);
+                assertTrue(JSON.readTree(raw).path("ok").asBoolean(), "expected ok, got: " + raw);
+            }
+        } finally {
+            tools.releaseIo.countDown();
+            callers.shutdownNow();
+        }
     }
 }
