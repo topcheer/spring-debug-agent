@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.15.1</version>
+    <version>0.16.0</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.15.1'
+implementation 'dev.ggcode:spring-debug-agent:0.16.0'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.15.1/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.16.0/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1414,6 +1414,15 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.16.0 (2026-12-14)
+
+**Tool results are now trimmed by budget and shape instead of being cut at 8000 characters.** No new tools; the tool list is unchanged.
+
+- **Old behaviour**: a serialized tool result longer than 8000 characters was cut at exactly 8000 characters with a note appended, so the model could receive half a JSON document.
+- **New behaviour**: a result is measured after secret redaction, in characters. Within the budget it is returned untouched. Over the budget it is trimmed by shape in rounds that each start from the original result: arrays with more than 50 items keep the first 20 items (then 10, 5, 2 until the result fits) and the object holding the array gets a `<field>_truncated` count; string values longer than 2000 characters keep their first 2000 characters followed by `… [truncated, total N chars]`; objects and arrays nested seven levels deep or deeper become `[object, depth limit]`. A trimmed result carries `"truncated": true` (a top-level array becomes `{"items": [...], "items_truncated": N, "truncated": true}`, a top-level string becomes `{"result": "...", "truncated": true}`).
+- **Fallback**: a result that still does not fit becomes `{"error": "result too large", "chars": N, "preview": "..."}` with the first 2000 characters (or `budget - 400` below a 2400 budget) as the preview; the preview is shortened until that object itself fits. Output is always valid JSON and never splits a character.
+- **Budget setting** (embedded starter): `debug-agent.tool-result-max-chars` property or `DEBUG_AGENT_TOOL_RESULT_MAX_CHARS` environment variable. (javaagent): agent arg `tool-result-max-chars`, `-Ddebug-agent.tool-result-max-chars` or `DEBUG_AGENT_TOOL_RESULT_MAX_CHARS`. Default `12000` characters. An integer (optional sign, ASCII digits, not trimmed) is clamped to `1000`..`100000`; any other text (unset, empty, `1.0`, `1_000`, ` 500 `) gives the default.
 
 ### v0.15.1 (2026-12-13)
 
