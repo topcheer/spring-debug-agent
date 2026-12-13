@@ -280,5 +280,41 @@ class DebugAgentPropertiesTest {
         assertEquals(12, bind(Map.of("debug-agent.tool-timeout-seconds", "12")).getToolTimeoutSeconds(),
                 "explicit property beats DEBUG_AGENT_TOOL_TIMEOUT_SECONDS");
     }
+
+    @Test
+    void toolResultMaxCharsResolvesPropertyThenEnvironmentWithM6Parsing() {
+        env(Map.of());
+        assertEquals(12000, new DebugAgentProperties().getToolResultMaxChars(), "unset -> 12000");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", ""));
+        assertEquals(12000, new DebugAgentProperties().getToolResultMaxChars(), "empty -> 12000");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "abc"));
+        assertEquals(12000, new DebugAgentProperties().getToolResultMaxChars(), "not an integer -> 12000");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "1500.7"));
+        assertEquals(12000, new DebugAgentProperties().getToolResultMaxChars(), "a float is not an integer -> 12000");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "1500"));
+        assertEquals(1500, new DebugAgentProperties().getToolResultMaxChars());
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "100"));
+        assertEquals(1000, new DebugAgentProperties().getToolResultMaxChars(), "below 1000 clamps up");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "0"));
+        assertEquals(1000, new DebugAgentProperties().getToolResultMaxChars(), "0 clamps up to 1000 (unlike the timeout)");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "-5"));
+        assertEquals(1000, new DebugAgentProperties().getToolResultMaxChars(), "negative clamps up to 1000");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "999999"));
+        assertEquals(100000, new DebugAgentProperties().getToolResultMaxChars(), "above 100000 clamps down");
+
+        env(Map.of("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", "45"));
+        assertEquals(2000, bind(Map.of("debug-agent.tool-result-max-chars", "2000")).getToolResultMaxChars(),
+                "explicit property beats DEBUG_AGENT_TOOL_RESULT_MAX_CHARS");
+        assertEquals(1000, bind(Map.of("debug-agent.tool-result-max-chars", "10")).getToolResultMaxChars(),
+                "an explicit property is clamped too");
+    }
 }
 

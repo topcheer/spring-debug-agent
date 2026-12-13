@@ -35,6 +35,9 @@ public class AgentConfig {
     static final int DEFAULT_RATE_LIMIT_PER_MINUTE = 60;
     static final int DEFAULT_METRICS_INTERVAL_SECONDS = 10;
     static final int DEFAULT_TOOL_TIMEOUT_SECONDS = 30;
+    static final int DEFAULT_TOOL_RESULT_MAX_CHARS = 12000;
+    static final int MIN_TOOL_RESULT_MAX_CHARS = 1000;
+    static final int MAX_TOOL_RESULT_MAX_CHARS = 100000;
 
     private boolean enabled = true;
     private int port = 9900;
@@ -63,6 +66,8 @@ public class AgentConfig {
     private int metricsIntervalSeconds = DEFAULT_METRICS_INTERVAL_SECONDS;
     /** null = not set by agent args or -D; env var consulted last. */
     private Integer toolTimeoutSeconds;
+    /** null = not set by agent args or -D; env var consulted last (M6 result budget in characters). */
+    private Integer toolResultMaxChars;
 
     // ---- Runtime switch (mirrors debug-agent.runtime-toggle / debug-agent.enabled-file) ----
     /** null = not set by agent args or -D; the env var is consulted last. */
@@ -132,6 +137,7 @@ public class AgentConfig {
                 int parsed = parseInt(value, -1);
                 if (parsed > 0) toolTimeoutSeconds = parsed;
             }
+            case "tool-result-max-chars", "toolresultmaxchars" -> toolResultMaxChars = parseMaxChars(value);
             case "allow-mutating-tools", "allowmutatingtools" -> allowMutatingTools = parseBool(value, false);
             case "endpoint-allowed-hosts", "endpointallowedhosts" -> endpointAllowedHosts = value;
             case "trusted-proxies", "trustedproxies" -> trustedProxies = value;
@@ -165,6 +171,9 @@ public class AgentConfig {
         if (toolTimeoutSeconds == null) {
             int propToolTimeout = getIntProp("debug-agent.tool-timeout-seconds", -1);
             if (propToolTimeout > 0) toolTimeoutSeconds = propToolTimeout;
+        }
+        if (toolResultMaxChars == null) {
+            toolResultMaxChars = parseMaxChars(System.getProperty("debug-agent.tool-result-max-chars"));
         }
         // Agent args win: -D only fills what the args did not set. An unparsable value keeps the
         // safe default (off).
@@ -220,6 +229,9 @@ public class AgentConfig {
             int envToolTimeout = getEnvInt("DEBUG_AGENT_TOOL_TIMEOUT_SECONDS", DEFAULT_TOOL_TIMEOUT_SECONDS, DEFAULT_TOOL_TIMEOUT_SECONDS);
             if (envToolTimeout > 0) toolTimeoutSeconds = envToolTimeout;
         }
+        if (toolResultMaxChars == null) {
+            toolResultMaxChars = parseMaxChars(getEnv("DEBUG_AGENT_TOOL_RESULT_MAX_CHARS", null));
+        }
         port = getEnvInt("DEBUG_AGENT_PORT", port, port);
         if (host == null || host.isBlank()) {
             host = getEnv("DEBUG_AGENT_HOST", null);
@@ -274,6 +286,37 @@ public class AgentConfig {
 
     /** Per-tool execution timeout backstop in seconds (default 30). */
     public int getToolTimeoutSeconds() { return toolTimeoutSeconds != null ? toolTimeoutSeconds : DEFAULT_TOOL_TIMEOUT_SECONDS; }
+
+    /**
+     * Budget in characters for one serialized tool result (M6). An integer is clamped to
+     * 1000..100000; anything else (unset, empty, non-integer) leaves this unset so the next source
+     * applies, and the default is 12000.
+     */
+    public int getToolResultMaxChars() { return toolResultMaxChars != null ? toolResultMaxChars : DEFAULT_TOOL_RESULT_MAX_CHARS; }
+
+    /** Parses a budget the way the M6 rule defines it; returns null when the text is not an integer. */
+    static Integer parseMaxChars(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String text = raw.trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        final java.math.BigInteger value;
+        try {
+            value = new java.math.BigInteger(text);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        if (value.compareTo(java.math.BigInteger.valueOf(MIN_TOOL_RESULT_MAX_CHARS)) < 0) {
+            return MIN_TOOL_RESULT_MAX_CHARS;
+        }
+        if (value.compareTo(java.math.BigInteger.valueOf(MAX_TOOL_RESULT_MAX_CHARS)) > 0) {
+            return MAX_TOOL_RESULT_MAX_CHARS;
+        }
+        return value.intValue();
+    }
 
     // ---- Read-only-by-default gate ----
 

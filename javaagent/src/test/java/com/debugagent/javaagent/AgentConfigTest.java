@@ -126,4 +126,30 @@ class AgentConfigTest {
             System.clearProperty("debug-agent.tool-timeout-seconds");
         }
     }
+
+    @Test
+    void toolResultMaxCharsSupportsAgentArgsAndSystemPropertyWithM6Parsing() {
+        assertEquals(12000, AgentConfig.parse("").getToolResultMaxChars(), "unset -> 12000");
+        assertEquals(2500, AgentConfig.parse("tool-result-max-chars=2500").getToolResultMaxChars());
+        assertEquals(1000, AgentConfig.parse("tool-result-max-chars=100").getToolResultMaxChars(), "below 1000 clamps up");
+        assertEquals(1000, AgentConfig.parse("tool-result-max-chars=0").getToolResultMaxChars(), "0 clamps up to 1000");
+        assertEquals(1000, AgentConfig.parse("tool-result-max-chars=-5").getToolResultMaxChars(), "negative clamps up");
+        assertEquals(100000, AgentConfig.parse("tool-result-max-chars=999999").getToolResultMaxChars(), "above 100000 clamps down");
+        assertEquals(12000, AgentConfig.parse("tool-result-max-chars=abc").getToolResultMaxChars(), "not an integer -> 12000");
+        assertEquals(12000, AgentConfig.parse("tool-result-max-chars=1500.7").getToolResultMaxChars(), "a float is not an integer -> 12000");
+
+        System.setProperty("debug-agent.tool-result-max-chars", "3000");
+        try {
+            assertEquals(3000, AgentConfig.parse("").getToolResultMaxChars());
+            // Agent args beat -D system properties
+            assertEquals(2500, AgentConfig.parse("tool-result-max-chars=2500").getToolResultMaxChars());
+            // An invalid agent arg does not hide a valid -D value
+            assertEquals(3000, AgentConfig.parse("tool-result-max-chars=abc").getToolResultMaxChars());
+        } finally {
+            System.clearProperty("debug-agent.tool-result-max-chars");
+        }
+
+        assertEquals(100000, AgentConfig.parse("tool-result-max-chars=99999999999").getToolResultMaxChars(),
+                "an oversized integer clamps rather than failing");
+    }
 }

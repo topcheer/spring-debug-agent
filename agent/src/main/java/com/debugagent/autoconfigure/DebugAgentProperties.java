@@ -1,5 +1,6 @@
 package com.debugagent.autoconfigure;
 
+import com.debugagent.tool.ToolResultFormatter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.function.Function;
@@ -51,6 +52,7 @@ public class DebugAgentProperties {
     public static final String ENV_ENDPOINT_ALLOWED_HOSTS = "DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS";
     public static final String ENV_TRUSTED_PROXIES = "DEBUG_AGENT_TRUSTED_PROXIES";
     public static final String ENV_TOOL_TIMEOUT_SECONDS = "DEBUG_AGENT_TOOL_TIMEOUT_SECONDS";
+    public static final String ENV_TOOL_RESULT_MAX_CHARS = "DEBUG_AGENT_TOOL_RESULT_MAX_CHARS";
     public static final String ENV_METRICS_INTERVAL_SECONDS = "DEBUG_AGENT_METRICS_INTERVAL_SECONDS";
     // LLM settings follow the same order as every other setting: the property if
     // set, otherwise the LLM_* environment variable (shared by all six ports),
@@ -73,6 +75,8 @@ public class DebugAgentProperties {
     public static final int DEFAULT_METRICS_INTERVAL_SECONDS = 10;
     /** Default per-tool timeout backstop in seconds. */
     public static final int DEFAULT_TOOL_TIMEOUT_SECONDS = 30;
+    /** Default budget in characters for one serialized tool result (M6). */
+    public static final int DEFAULT_TOOL_RESULT_MAX_CHARS = ToolResultFormatter.DEFAULT_MAX_CHARS;
 
     /**
      * Reads the process environment. Package-visible so tests can substitute a
@@ -172,6 +176,12 @@ public class DebugAgentProperties {
      */
     private Integer toolTimeoutSeconds;
 
+    /**
+     * Budget in characters for one serialized tool result (default 12000, M6). Set from
+     * {@code debug-agent.tool-result-max-chars}; otherwise {@link #ENV_TOOL_RESULT_MAX_CHARS} applies.
+     */
+    private Integer toolResultMaxChars;
+
     private Llm llm = new Llm();
 
     public boolean isEnabled() {
@@ -253,6 +263,20 @@ public class DebugAgentProperties {
         return val > 0 ? val : DEFAULT_TOOL_TIMEOUT_SECONDS;
     }
     public void setToolTimeoutSeconds(int toolTimeoutSeconds) { this.toolTimeoutSeconds = toolTimeoutSeconds; }
+
+    /**
+     * Resolved budget in characters for one serialized tool result (property -&gt;
+     * DEBUG_AGENT_TOOL_RESULT_MAX_CHARS -&gt; 12000). Unlike the timeout, a smaller budget is still
+     * usable: an integer is clamped to 1000..100000 (0 and negatives become 1000); unset, empty or
+     * non-integer text (floats included) gives 12000.
+     */
+    public int getToolResultMaxChars() {
+        if (toolResultMaxChars != null) {
+            return ToolResultFormatter.clampBudget(toolResultMaxChars);
+        }
+        return ToolResultFormatter.parseBudget(envReader.apply(ENV_TOOL_RESULT_MAX_CHARS));
+    }
+    public void setToolResultMaxChars(int toolResultMaxChars) { this.toolResultMaxChars = toolResultMaxChars; }
 
     public Llm getLlm() { return llm; }
     public void setLlm(Llm llm) { this.llm = llm; }

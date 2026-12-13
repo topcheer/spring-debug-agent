@@ -189,6 +189,7 @@ system properties (`-Ddebug-agent.api-key=...`) or the env vars.
 | `rate-limit-per-minute` | `DEBUG_AGENT_RATE_LIMIT` | `60` | `POST /api/chat` requests per client IP per minute (429 beyond); `0` = unlimited |
 | `trusted-proxies` | `DEBUG_AGENT_TRUSTED_PROXIES` | *(empty = loopback & private ranges)* | Comma-separated extra proxy IPs or CIDRs trusted for `X-Forwarded-For` (default trusts loopback and RFC 1918 / IPv6 ULA & link-local peers only). As a javaagent agent arg use `;` (`trusted-proxies=203.0.113.10;198.51.100.0/24`) |
 | `tool-timeout-seconds` | `DEBUG_AGENT_TOOL_TIMEOUT_SECONDS` | `30` | Per-tool execution timeout backstop in seconds (non-positive falls back to `30`). Heavy tools declare their own higher bound (`dump_heap`: 120s; `get_cpu_hotspots` / `get_allocation_hotspots`: 45s). Javaagent agent arg: `tool-timeout-seconds=30` |
+| `tool-result-max-chars` | `DEBUG_AGENT_TOOL_RESULT_MAX_CHARS` | `12000` | Budget in characters for one serialized tool result. Integers clamp to `1000`..`100000`; unset, empty or non-integer values (floats included) give `12000`. Over the budget the result is trimmed by shape into valid JSON and marked `"truncated": true`. Javaagent agent arg: `tool-result-max-chars=12000` |
 | `allow-mutating-tools` | `DEBUG_AGENT_ALLOW_MUTATING_TOOLS` | `false` | Opt in to tools that change state (watch points, `trigger_gc`, `dump_heap`, `evict_cache`, `invoke_bean_method`, `invoke_mbean_operation`, `invalidate_session`, `test_cassandra_query`). Off: hidden from the LLM and refused with a `disabled` error |
 | `endpoint-allowed-hosts` | `DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS` | *(empty = loopback only)* | Comma-separated extra hostnames `compare_endpoints` may call besides loopback (exact, case-insensitive). As a javaagent agent arg use `;` (`endpoint-allowed-hosts=a;b`) because agent args are comma-tokenised |
 | `metrics-interval-seconds` | `DEBUG_AGENT_METRICS_INTERVAL_SECONDS` | `10` | Seconds between flight-recorder samples for `get_metric_trends` / `get_metric_history` (720 samples kept = 2 h at the default); `0` disables metric history, any other value outside `1..3600` falls back to `10`. As a javaagent agent arg: `metrics-interval-seconds=5` |
@@ -244,6 +245,18 @@ the proxy's address and shares a single rate-limit quota.
 - **Concurrent read-only execution**: When the model requests multiple tool calls in a single turn,
   consecutive read-only calls run concurrently (up to 4 at a time) and their results are returned in
   the original call order. Mutating calls always run serially.
+- **Tool result budget**: A serialized tool result is returned untouched while it fits the budget
+  (`debug-agent.tool-result-max-chars` / `DEBUG_AGENT_TOOL_RESULT_MAX_CHARS`, default 12000
+  characters; unset, empty or non-integer values give 12000, integers are clamped to 1000..100000).
+  Over the budget it is trimmed by shape into valid JSON instead of being cut: arrays with more
+  than 50 items keep the first 20 items (then 10, 5, 2 until it fits) and the object holding the
+  array gains a `<field>_truncated` count, string values longer than 2000 characters are shortened
+  with `… [truncated, total N chars]`, containers nested 7 levels or deeper become
+  `[object, depth limit]`, and the top level carries `"truncated": true`. A top-level array
+  becomes `{"items": [...], "items_truncated": N, "truncated": true}` and a top-level string
+  becomes `{"result": "...", "truncated": true}`. If even that does not fit, the result is
+  `{"error": "result too large", "chars": N, "preview": "..."}`. The budget is measured on the
+  final string after secret redaction, in characters (UTF-16 units), and a character is never split.
 
 > **Upgrade note (breaking):** before this change the mutating tools above were
 available by default. After upgrading they are hidden from the model and refused

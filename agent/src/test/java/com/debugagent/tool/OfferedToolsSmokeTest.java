@@ -203,7 +203,7 @@ class OfferedToolsSmokeTest {
         try {
             root = JSON.readTree(json);
         } catch (Exception truncated) {
-            // Results over 8000 chars are cut by the executor; an executor error never is.
+            // Results over the budget are trimmed by the executor into valid JSON; an executor error never is.
             return json.startsWith("{\"error\":") ? List.of(json) : out;
         }
         collectErrors(root, out);

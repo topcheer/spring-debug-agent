@@ -1,5 +1,6 @@
 package com.debugagent.tool;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.debugagent.tool.annotation.ToolParam;
@@ -28,6 +29,9 @@ public class ToolExecutor {
     /** Default per-tool timeout backstop (seconds), overridable via DEBUG_AGENT_TOOL_TIMEOUT_SECONDS. */
     public static final int DEFAULT_TIMEOUT_SECONDS = 30;
 
+    /** Default budget for one serialized tool result (characters), overridable via DEBUG_AGENT_TOOL_RESULT_MAX_CHARS. */
+    public static final int DEFAULT_MAX_RESULT_CHARS = ToolResultFormatter.DEFAULT_MAX_CHARS;
+
     /** Hard cap on concurrent tool worker threads across the process so stuck tools cannot leak threads. */
     static final int MAX_WORKERS = 16;
 
@@ -37,26 +41,52 @@ public class ToolExecutor {
     private final ToolRegistry registry;
     private final ObjectMapper objectMapper;
     private final long defaultTimeoutMillis;
+    private final int maxResultChars;
     private final ExecutorService executor;
 
     public ToolExecutor(ToolRegistry registry) {
-        this(registry, DEFAULT_TIMEOUT_SECONDS);
+        this(registry, DEFAULT_TIMEOUT_SECONDS, DEFAULT_MAX_RESULT_CHARS);
     }
 
     public ToolExecutor(ToolRegistry registry, int defaultTimeoutSeconds) {
+        this(registry, defaultTimeoutSeconds, DEFAULT_MAX_RESULT_CHARS);
+    }
+
+    /**
+     * @param maxResultChars budget in characters for one serialized tool result (see
+     *                       {@link ToolResultFormatter}); unset or invalid values fall back to the
+     *                       default, integers are clamped to 1000..100000
+     */
+    public ToolExecutor(ToolRegistry registry, int defaultTimeoutSeconds, int maxResultChars) {
         this(registry,
                 (defaultTimeoutSeconds > 0 ? defaultTimeoutSeconds : DEFAULT_TIMEOUT_SECONDS) * 1000L,
+                ToolResultFormatter.clampBudget(maxResultChars),
                 SHARED_POOL);
     }
 
     /** Package-private constructor for deterministic millisecond timeout and bounded-pool tests. */
     ToolExecutor(ToolRegistry registry, long defaultTimeoutMillis, ExecutorService executor) {
+        this(registry, defaultTimeoutMillis, DEFAULT_MAX_RESULT_CHARS, executor);
+    }
+
+    /** Package-private constructor for deterministic timeout, result budget and bounded-pool tests. */
+    ToolExecutor(ToolRegistry registry, long defaultTimeoutMillis, int maxResultChars, ExecutorService executor) {
         this.registry = registry;
         this.objectMapper = new ObjectMapper();
         this.defaultTimeoutMillis = defaultTimeoutMillis > 0
                 ? defaultTimeoutMillis
                 : DEFAULT_TIMEOUT_SECONDS * 1000L;
+        this.maxResultChars = maxResultChars;
         this.executor = executor != null ? executor : SHARED_POOL;
+    }
+
+    /**
+     * Configured budget in characters for one serialized tool result; an integer passed to the
+     * public constructor is clamped to 1000..100000, text settings are parsed by
+     * {@link ToolResultFormatter#parseBudget} before they get here.
+     */
+    public int getMaxResultChars() {
+        return maxResultChars;
     }
 
     /** Configured default per-tool timeout in seconds. */
@@ -144,12 +174,8 @@ public class ToolExecutor {
 
             JsonNode tree = objectMapper.valueToTree(result);
             JsonNode redactedTree = SecretRedactor.redactJsonNode(tree, objectMapper);
-            String jsonResult = objectMapper.writeValueAsString(redactedTree);
-            // Truncate very long results to avoid blowing up the context
-            if (jsonResult.length() > 8000) {
-                jsonResult = jsonResult.substring(0, 8000) + "\n... (truncated, total "
-                        + jsonResult.length() + " chars)";
-            }
+            String jsonResult = ToolResultFormatter.format(
+                    objectMapper.writeValueAsString(redactedTree), redactedTree, maxResultChars, objectMapper);
             log.info("Tool {} returned {} chars", toolName, jsonResult.length());
             return jsonResult;
 
@@ -176,6 +202,15 @@ public class ToolExecutor {
             String message = cause.getMessage() != null ? cause.getMessage() : cause.toString();
             return errorJson("Error executing tool " + toolName + ": " + SecretRedactor.redactString(message));
         }
+    }
+
+    /**
+     * The string the result budget is measured against: the tool result redacted and serialized
+     * exactly as {@link #execute} does it, without any budget trimming. Package-visible for tests.
+     */
+    String unformattedJson(Object result) throws JsonProcessingException {
+        JsonNode tree = objectMapper.valueToTree(result);
+        return objectMapper.writeValueAsString(SecretRedactor.redactJsonNode(tree, objectMapper));
     }
 
     private Object convertValue(JsonNode node, Class<?> targetType) {
@@ -215,7 +250,18 @@ public class ToolExecutor {
     }
 
     private String errorJson(String message) {
-        return SecretRedactor.errorJson(message);
+        // Executor errors are short, so this is a plain length check in practice; a pathologically
+        // long message is still trimmed by the formatter instead of being cut mid-JSON.
+        String json = SecretRedactor.errorJson(message);
+        if (json.length() <= maxResultChars) {
+            return json;
+        }
+        try {
+            JsonNode tree = objectMapper.readTree(json);
+            return ToolResultFormatter.format(json, tree, maxResultChars, objectMapper);
+        } catch (Exception e) {
+            return json;
+        }
     }
 
     private static String camelToSnake(String camel) {
