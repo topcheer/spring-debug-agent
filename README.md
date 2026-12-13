@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.15.0</version>
+    <version>0.15.1</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.15.0'
+implementation 'dev.ggcode:spring-debug-agent:0.15.1'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.15.0/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.15.1/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1401,6 +1401,15 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.15.1 (2026-12-13)
+
+**Fix release: accepted tool calls now always start running immediately instead of queueing behind stuck tools.** No new tools.
+
+- **Zero-queue bounded worker pools**: both `ToolExecutor` and `ToolTimeouts` now use `SynchronousQueue` pools with `core = max = 16` (`allowCoreThreadTimeOut(true)`, `AbortPolicy`), so every accepted call starts immediately on a worker slot and a burst of stuck tools drains in one stuck duration rather than a few core threads draining a queue.
+- **Immediate overflow rejection**: calls above the 16-slot bound are rejected immediately with `tool '<name>' rejected: tool executor is busy` instead of queueing behind stuck tools and reporting a timeout without ever having run.
+- **Full nested I/O concurrency**: the I/O timeout pool allows all 16 concurrent tool workers to run a nested I/O or host-callback operation simultaneously without queueing, rejecting a 17th concurrent I/O call immediately with `I/O timeout executor is busy`.
+- **Timeout behaviour unchanged**: 30 s default (`debug-agent.tool-timeout-seconds` / `DEBUG_AGENT_TOOL_TIMEOUT_SECONDS`), per-tool overrides (`dump_heap` 120 s, profiling 45 s), and the unified `tool '<name>' timed out after <N> seconds` error once the deadline fires.
 
 ### v0.15.0 (2026-12-13)
 
