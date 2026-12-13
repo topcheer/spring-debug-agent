@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.14.0</version>
+    <version>0.15.0</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.14.0'
+implementation 'dev.ggcode:spring-debug-agent:0.15.0'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.14.0/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.15.0/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1399,6 +1399,19 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.15.0 (2026-12-13)
+
+**Every tool call is now bounded by a timeout backstop and bounded worker pools, and read-only calls run concurrently.** No new tools.
+
+- **Per-tool timeout backstop**: every tool call defaults to a 30-second limit (`debug-agent.tool-timeout-seconds` / `DEBUG_AGENT_TOOL_TIMEOUT_SECONDS`). Exceeding the limit interrupts execution and returns `{"error": "tool '<name>' timed out after <N> seconds"}` without holding up the turn.
+- **Per-tool limits**: heavy tools declare their own upper bound via `@DebugTool(timeoutSeconds = ...)`, including `dump_heap` at 120 seconds and `get_cpu_hotspots` / `get_allocation_hotspots` at 45 seconds.
+- **Bounded worker pools**: tool execution (`ToolExecutor`, max 16 daemon threads) and in-tool I/O waits (`ToolTimeouts`, separate pool, max 16 daemon threads) are strictly bounded so stuck tools cannot leak threads, returning a clear rejection error when saturated.
+- **In-tool I/O timeouts**: connect (3-5 s), read (10 s) and total budgets added across database (`DataSourceInspector`), Redis, LDAP, Kerberos, TLS handshake, Nacos, ZooKeeper, object storage (S3/MinIO), MongoDB, Vault, Cassandra, AMQP, endpoint probing, and existing subprocess checks.
+- **Capped batch and duration parameters**: `test_endpoint_batch` caps at 20 endpoints and a 20 s total budget; `trigger_gc` clamps `wait_ms` to `0..10000` (5 s cooldown); `dump_heap` adds a 30 s cooldown; `get_heap_histogram` clamps `limit` to `1..200` (5 s cooldown cache); `dump_thread_stack`, `search_ldap_directory`, `get_redis_slowlog` and profiling durations are clamped; Nacos, MongoDB and S3 listing tools cap N+1 expansion within a 10 s budget.
+- **Health checks and host callbacks**: Actuator `get_health_status` and `get_health_component_detail` run with a 10-second timeout.
+- **Concurrent read-only calls**: contiguous read-only tool calls in a single turn run concurrently (max 4) with results emitted in call order, while mutating calls stay strictly serial — in both the embedded starter and the javaagent.
+- **Javaagent argument**: new `tool-timeout-seconds` agent arg (alongside `-Ddebug-agent.tool-timeout-seconds` and `DEBUG_AGENT_TOOL_TIMEOUT_SECONDS`).
 
 ### v0.14.0 (2026-12-13)
 
