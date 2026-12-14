@@ -10,7 +10,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.core.type.ClassMetadata;
+import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
 
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Field;
@@ -212,51 +217,121 @@ public class WatchPointManager implements ApplicationContextAware {
     public List<Map<String, Object>> searchLoadedClasses(
             @ToolParam(description = "Search pattern (case-insensitive partial match)", required = true) String pattern
     ) {
-        installAgentIfNeeded();
+        // A read-only tool never installs the ByteBuddy agent (M8, old defect 3): the Instrumentation is
+        // the one the javaagent injected at premain, or the one a mutating watch point installed.
+        Instrumentation current = instrumentation;
+        if (current != null) {
+            return searchLoadedClassesWithInstrumentation(current, pattern);
+        }
+        return searchClasspathClasses(pattern);
+    }
+
+    private List<Map<String, Object>> searchLoadedClassesWithInstrumentation(Instrumentation current, String pattern) {
         List<Map<String, Object>> result = new ArrayList<>();
+        Class<?>[] allClasses = current.getAllLoadedClasses();
+        String lowerPattern = pattern.toLowerCase();
+        int count = 0;
 
-        if (instrumentation != null) {
-            Class<?>[] allClasses = instrumentation.getAllLoadedClasses();
-            String lowerPattern = pattern.toLowerCase();
-            int count = 0;
-
-            for (Class<?> clazz : allClasses) {
-                if (clazz.getName().toLowerCase().contains(lowerPattern)) {
-                    Map<String, Object> info = new LinkedHashMap<>();
-                    info.put("className", clazz.getName());
-                    info.put("simpleName", clazz.getSimpleName());
-                    info.put("isInterface", clazz.isInterface());
-                    info.put("isAnnotation", clazz.isAnnotation());
-
-                    // List public methods (useful for setting watch points)
-                    try {
-                        List<String> methods = Arrays.stream(clazz.getDeclaredMethods())
-                                .filter(m -> !m.isSynthetic())
-                                .map(m -> m.getName() + "("
-                                        + Arrays.stream(m.getParameterTypes())
-                                                .map(Class::getSimpleName)
-                                                .reduce((a, b) -> a + ", " + b)
-                                                .orElse("")
-                                        + ")")
-                                .limit(20)
-                                .toList();
-                        info.put("methods", methods);
-                    } catch (Exception ignored) {
-                    }
-
-                    result.add(info);
-                    count++;
-                    if (count >= 30) {
-                        Map<String, Object> truncated = new LinkedHashMap<>();
-                        truncated.put("note", "Results truncated. Refine your search pattern for more specific results.");
-                        result.add(truncated);
-                        break;
-                    }
+        for (Class<?> clazz : allClasses) {
+            if (clazz.getName().toLowerCase().contains(lowerPattern)) {
+                result.add(describeClass(clazz.getName(), clazz));
+                count++;
+                if (count >= 30) {
+                    result.add(truncatedNote());
+                    break;
                 }
             }
         }
-
         return result;
+    }
+
+    /**
+     * Class search without an Instrumentation (embedded mode before any watch point was set): the
+     * classes are enumerated from the class path - directories and jars, including the nested jars of
+     * a Boot fat jar - and the matching ones are loaded without initialization to list their methods.
+     * Class names come from the class file headers, so nothing is loaded for the non-matching classes.
+     */
+    private List<Map<String, Object>> searchClasspathClasses(String pattern) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        String lowerPattern = pattern == null ? "" : pattern.toLowerCase();
+        ClassLoader loader = ctx != null ? ctx.getClassLoader() : ClassUtils.getDefaultClassLoader();
+        if (loader == null) {
+            result.add(Map.of("error", "No class loader available to scan the class path."));
+            return result;
+        }
+        try {
+            PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver(loader);
+            CachingMetadataReaderFactory readers = new CachingMetadataReaderFactory(resolver);
+            int count = 0;
+            for (Resource resource : resolver.getResources("classpath*:**/*.class")) {
+                ClassMetadata metadata = readers.getMetadataReader(resource).getClassMetadata();
+                String className = metadata.getClassName();
+                if (!className.toLowerCase().contains(lowerPattern)) {
+                    continue;
+                }
+                result.add(describeClass(className, metadata, loader));
+                if (++count >= 30) {
+                    result.add(truncatedNote());
+                    break;
+                }
+            }
+        } catch (Exception e) {
+            result.add(Map.of("error", ReflectionHelper.describe(e)));
+        }
+        return result;
+    }
+
+    private static Map<String, Object> truncatedNote() {
+        Map<String, Object> truncated = new LinkedHashMap<>();
+        truncated.put("note", "Results truncated. Refine your search pattern for more specific results.");
+        return truncated;
+    }
+
+    private static Map<String, Object> describeClass(String className, Class<?> clazz) {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("className", className);
+        info.put("simpleName", clazz.getSimpleName());
+        info.put("isInterface", clazz.isInterface());
+        info.put("isAnnotation", clazz.isAnnotation());
+        try {
+            info.put("methods", Arrays.stream(clazz.getDeclaredMethods())
+                    .filter(m -> !m.isSynthetic())
+                    .map(m -> m.getName() + "("
+                            + Arrays.stream(m.getParameterTypes())
+                            .map(Class::getSimpleName)
+                            .reduce((a, b) -> a + ", " + b)
+                            .orElse("")
+                            + ")")
+                    .limit(20)
+                    .toList());
+        } catch (Exception ignored) {
+        }
+        return info;
+    }
+
+    private static Map<String, Object> describeClass(String className, ClassMetadata metadata, ClassLoader loader) {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("className", className);
+        info.put("isInterface", metadata.isInterface());
+        info.put("isAnnotation", metadata.isAnnotation());
+        info.put("simpleName", className.substring(className.lastIndexOf('.') + 1));
+        try {
+            Class<?> clazz = Class.forName(className, false, loader);
+            info.put("simpleName", clazz.getSimpleName());
+            info.put("methods", Arrays.stream(clazz.getDeclaredMethods())
+                    .filter(m -> !m.isSynthetic())
+                    .map(m -> m.getName() + "("
+                            + Arrays.stream(m.getParameterTypes())
+                            .map(Class::getSimpleName)
+                            .reduce((a, b) -> a + ", " + b)
+                            .orElse("")
+                            + ")")
+                    .limit(20)
+                    .toList());
+        } catch (Throwable t) {
+            info.put("methodsNote", "methods unavailable: " + ReflectionHelper.describe(t));
+        }
+        return info;
     }
 
     // ==================== Helpers ====================
