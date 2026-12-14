@@ -79,7 +79,7 @@ class WatchPointRecordingM8Test {
             assertNull(warning, "a supported JVM gets no warning: " + warning);
             return;
         }
-        assertTrue(warning.contains("Java " + version) && warning.contains("net.bytebuddy.experimental"),
+        assertTrue(warning.contains("Java " + version) && warning.contains(WatchPointManager.documentedExperimentalFlag()),
                 "the warning names the JVM and the flag: " + warning);
         // The answer of add_watch_point carries it, next to "active".
         if (Boolean.getBoolean("jdk.attach.allowAttachSelf")) {

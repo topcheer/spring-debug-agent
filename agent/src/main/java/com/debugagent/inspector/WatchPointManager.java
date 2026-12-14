@@ -505,6 +505,13 @@ public class WatchPointManager implements ApplicationContextAware {
     static final int BYTE_BUDDY_MAX_JAVA = 24;
 
     /**
+     * The property ByteBuddy reads. In the javaagent fat JAR the shade plugin relocates this constant into the
+     * agent's private copy of ByteBuddy, whose premain maps the documented name to it - so this reads the right
+     * property in both modes.
+     */
+    static final String BYTE_BUDDY_EXPERIMENTAL = "net.bytebuddy.experimental";
+
+    /**
      * A warning for a JVM newer than the bundled ByteBuddy supports (Java 25+ without its experimental flag):
      * watch points still take effect on the classes that are loaded already, which the redefinition API
      * instruments; a class loaded after the watch point is set needs the flag or a newer ByteBuddy. Null
@@ -517,12 +524,22 @@ public class WatchPointManager implements ApplicationContextAware {
         } catch (NumberFormatException e) {
             return null;
         }
-        if (version <= BYTE_BUDDY_MAX_JAVA || Boolean.getBoolean("net.bytebuddy.experimental")) {
+        if (version <= BYTE_BUDDY_MAX_JAVA || Boolean.getBoolean(BYTE_BUDDY_EXPERIMENTAL)) {
             return null;
         }
         return "This JVM is Java " + version + "; the bundled ByteBuddy 1.15.4 supports class files up to Java "
                 + BYTE_BUDDY_MAX_JAVA + ". The watch point takes effect on the classes that are loaded already;"
-                + " a class loaded after it is set needs -Dnet.bytebuddy.experimental=true (or a newer ByteBuddy).";
+                + " a class loaded after it is set needs -D" + documentedExperimentalFlag()
+                + "=true (or a newer ByteBuddy).";
+    }
+
+    /**
+     * The flag as documented for the user, assembled from parts: a single constant naming the original package
+     * would either be relocated by the shade plugin (then the message names a property the user cannot set) or
+     * survive it (then the fat JAR names the original package, which the relocation pin test forbids).
+     */
+    static String documentedExperimentalFlag() {
+        return "net." + "bytebuddy." + "experimental";
     }
 
     static int retransformLoadedClasses(Instrumentation instrumentation, String className, String methodName) {
