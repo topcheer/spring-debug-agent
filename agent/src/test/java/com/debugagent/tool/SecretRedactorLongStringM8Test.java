@@ -23,11 +23,17 @@ class SecretRedactorLongStringM8Test {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    /** The regexes SecretRedactor used before M8, kept here as the reference for the scanners. */
+    /** The regex SecretRedactor used before M8, kept here as the reference for the scanner. */
     private static final Pattern REFERENCE_URL_USERINFO = Pattern.compile(
             "([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\\s:@?#]+):([^/\\s@?#]+)@");
+    /**
+     * The shared reference pattern of docs/design/probes/m8/jwt-vectors.json (rule revised on 2026-12-14:
+     * every further dot-separated segment belongs to the token; later segments may be empty or short;
+     * a letter, digit or underscore next to the token blocks it, a hyphen or dot does not). The M8
+     * scanner implements exactly this.
+     */
     private static final Pattern REFERENCE_JWT = Pattern.compile(
-            "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9_-])");
+            "(?<![A-Za-z0-9_])eyJ[A-Za-z0-9_-]{4,}(?:\\.[A-Za-z0-9_-]*){2,}(?![A-Za-z0-9_])");
 
     /** R2 L3: JWT-shaped, about 15,166 characters. */
     private static String l3Value() {
@@ -182,19 +188,21 @@ class SecretRedactorLongStringM8Test {
         List<String> samples = List.of(
                 "",
                 "no token here",
-                "eyJabc.def.ghi",            // segments of three are too short
-                "eyJabcd.defg.hijk",         // a syntactically valid token: three segments of JWT characters
-                "eyJabcd.defg.hij",
-                "xeyJabcd.defg.hijk",        // the character before must not be a JWT character
+                "eyJabc.def.ghi",            // only 3 characters after eyJ: not a token
+                "eyJabcd.defg.hijk",         // a plain token
+                "eyJabcd.defg.hij",          // a short later segment is fine (revised rule)
+                "xeyJabcd.defg.hijk",        // a letter before blocks it
                 "_eyJabcd.defg.hijk",
-                "-eyJabcd.defg.hijk",
+                "-eyJabcd.defg.hijk",        // a hyphen before is not a neighbour (ruling of 2026-12-14)
                 ".eyJabcd.defg.hijk",        // a dot before is fine
                 "eyJabcd.defg.hijkx",
                 "eyJab-cd.def_g.hij-k",
                 "eyJabcd.defg.hijk.eyJwxyz.abcd.efgh",
                 "eyJabcd.defg.hijk-",
                 "eyJabcd.defg.hijk_",
-                "eyJabcd..hijk",
+                "eyJabcd..hijk",             // an empty segment after the first is fine (revised rule)
+                "eyJabcd.a.b.c.d.e",         // five segments: all of them belong to the token
+                "eyJabcd.hijk...",           // trailing dots: empty segments belong to the token
                 "eyJ.abcd.efgh",
                 "eyJabcd.defg.",
                 l3Value(),

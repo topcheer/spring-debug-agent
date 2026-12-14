@@ -68,9 +68,11 @@ public final class SecretRedactor {
 
     // URL userinfo and JWT values are matched by the linear scanners redactUrlUserInfo and redactJwtTokens
     // below (M8 rule R): their regex forms backtracked quadratically on long strings (about 7 s for
-    // 50,000 characters). The regexes they are equivalent to:
+    // 50,000 characters). The regexes they are equivalent to (JWT boundaries per the ruling of
+    // 2026-12-14: a letter, digit or underscore next to the token blocks it, a hyphen or dot does not):
     //   URL userinfo: ([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s:@?#]+):([^/\s@?#]+)@  ->  "$1" + REDACTED + "@"
-    //   JWT:          (?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9_-])
+    //   JWT (revised 2026-12-14, same as jwt-vectors.json):
+    //                (?<![A-Za-z0-9_])eyJ[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*){2,}(?![A-Za-z0-9_])
     // The PEM block regex became redactPemBlocks (M8, pem_flood): its lazy [\s\S]*? scanned to the end
     // of the text from every BEGIN header that has no END, which is quadratic on a flood of headers.
     //   block:     -----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----
@@ -451,6 +453,11 @@ public final class SecretRedactor {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
     }
 
+    /** A letter, digit or underscore right before a candidate blocks it; a hyphen or dot does not (ruling of 2026-12-14). */
+    private static boolean isJwtNeighbourChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    }
+
     /** End (exclusive) of the run of JWT characters starting at {@code from}. */
     private static int jwtRunEnd(String s, int from) {
         int len = s.length();
@@ -462,15 +469,20 @@ public final class SecretRedactor {
     }
 
     /**
-     * Linear-time equivalent of
-     * {@code (?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9_-])}
-     * replaced by {@link #REDACTED}.
+     * Linear-time equivalent of the shared reference pattern
+     * {@code (?<![A-Za-z0-9_])eyJ[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*){2,}(?![A-Za-z0-9_])}
+     * (rule revised on 2026-12-14) replaced by {@link #REDACTED}: a token starts with {@code eyJ},
+     * goes on with at least 4 base64url characters and is followed by two or more dot-separated
+     * segments, every further segment included (a five-segment JWE is masked whole); a segment after
+     * the first may be empty (an encrypted token whose key is not in the token) or short; a letter,
+     * digit or underscore right before or after the token blocks it, a hyphen or dot does not.
      *
-     * <p>Every {@code eyJ} occurrence is one candidate. Its three segments are the runs of JWT
-     * characters that follow; the greedy quantifiers consume a whole run, so the lookahead is implied
-     * and backtracking can never swap a shorter segment for a valid one. After a failed candidate the
-     * scan skips to the end of its first segment: every later {@code eyJ} inside that run would see the
-     * same, already failed, segment boundaries.
+     * <p>Every {@code eyJ} occurrence is one candidate. The first segment is the run of JWT
+     * characters that follows, and the dot groups are consumed while a dot keeps following, so the
+     * greedy quantifiers never need to backtrack: the lookahead is implied because a letter, digit or
+     * underscore is a JWT character and can never sit right after a consumed run. After a failed
+     * candidate the scan skips to the end of its first segment: every later {@code eyJ} inside that
+     * run would see the same, already failed, first segment and the same dot groups.
      */
     private static String redactJwtTokens(String s) {
         int len = s.length();
@@ -482,28 +494,28 @@ public final class SecretRedactor {
             if (p < 0) {
                 break;
             }
-            if (p > 0 && isJwtChar(s.charAt(p - 1))) {
+            if (p > 0 && isJwtNeighbourChar(s.charAt(p - 1))) {
                 from = p + 1;
                 continue;
             }
             int seg1 = p + 3;
             int end1 = jwtRunEnd(s, seg1);
             boolean matched = false;
-            if (end1 - seg1 >= 4 && end1 < len && s.charAt(end1) == '.') {
-                int seg2 = end1 + 1;
-                int end2 = jwtRunEnd(s, seg2);
-                if (end2 - seg2 >= 4 && end2 < len && s.charAt(end2) == '.') {
-                    int seg3 = end2 + 1;
-                    int end3 = jwtRunEnd(s, seg3);
-                    if (end3 - seg3 >= 4) {
-                        if (out == null) {
-                            out = new StringBuilder(len);
-                        }
-                        out.append(s, copied, p).append(REDACTED);
-                        copied = end3;
-                        from = end3;
-                        matched = true;
+            if (end1 - seg1 >= 4) {
+                int end = end1;
+                int groups = 0;
+                while (end < len && s.charAt(end) == '.') {
+                    end = jwtRunEnd(s, end + 1);
+                    groups++;
+                }
+                if (groups >= 2) {
+                    if (out == null) {
+                        out = new StringBuilder(len);
                     }
+                    out.append(s, copied, p).append(REDACTED);
+                    copied = end;
+                    from = end;
+                    matched = true;
                 }
             }
             if (!matched) {
