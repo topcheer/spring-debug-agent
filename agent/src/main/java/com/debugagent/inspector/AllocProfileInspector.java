@@ -154,12 +154,14 @@ public class AllocProfileInspector {
         result.put("event", jdk >= SAMPLE_EVENT_JDK ? "jdk.ObjectAllocationSample"
                 : "jdk.ObjectAllocationInNewTLAB, jdk.ObjectAllocationOutsideTLAB");
         result.put("object_classes", topClasses(classes, 10));
-        result.put("message", message(samples, noStack, noStacks, jdkOnlyBytes, withAgent, agentSamples, seconds));
+        result.put("message", message(samples, noStack, noStacks, jdkOnlyBytes, withAgent, agentSamples, seconds,
+                totalBytes, agentBytes));
         return result;
     }
 
-    private static String message(int samples, int noStack, boolean noStacks, long jdkOnlyBytes, boolean withAgent,
-                                  int agentSamples, int seconds) {
+    /** The top-level message; says it in so many words when most of total_bytes is the agent's own (K15). */
+    static String message(int samples, int noStack, boolean noStacks, long jdkOnlyBytes, boolean withAgent,
+                          int agentSamples, int seconds, long totalBytes, long agentBytes) {
         if (samples == 0) {
             return "No allocation was sampled in the " + seconds + " s window: the process allocated little in it"
                     + " (the sampler sees one allocation in many), so the sites are empty and total_bytes is 0."
@@ -171,6 +173,10 @@ public class AllocProfileInspector {
                     + " stack depth of the sampling events is 64 by default) or remove -XX:FlightRecorderOptions=stackdepth=0.";
         }
         StringBuilder m = new StringBuilder();
+        if (totalBytes > 0 && agentBytes * 2 >= totalBytes) {
+            m.append("Most of total_bytes (").append(Math.round(100.0 * agentBytes / totalBytes)).append(" %) is the")
+                    .append(" debug agent's own allocation in this window: the host allocated little in it. ");
+        }
         m.append("Sampled and scaled: the JDK saw one allocation in many and scaled the weights up; the figures are")
                 .append(" estimates for the ").append(seconds).append(" s window, sites are grouped by the first frame")
                 .append(" outside the JDK");

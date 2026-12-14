@@ -149,6 +149,17 @@ class AllocProfileContractM8Test {
                 "no recording left behind on the exception path");
     }
 
+    @Test
+    void theMessageSaysWhenMostOfTheTotalIsTheAgentsOwnAllocation() {
+        String idle = AllocProfileInspector.message(4, 0, false, 0, false, 3, 5, 89_352, 73_584);
+        assertTrue(idle.startsWith("Most of total_bytes (82 %) is the debug agent's own allocation"),
+                "the top-level message names it (K15): " + idle);
+        assertTrue(idle.contains("kept out of sites"), idle);
+        String busy = AllocProfileInspector.message(2_418, 0, false, 0, false, 1, 5, 909_792_160, 15_604_944);
+        assertTrue(busy.startsWith("Sampled and scaled"), "a small agent share is not headlined: " + busy);
+        assertTrue(busy.contains("No allocation was sampled") == false, busy);
+    }
+
     private static List<Path> windowFiles() throws Exception {
         try (Stream<Path> files = Files.list(Path.of(System.getProperty("java.io.tmpdir")))) {
             return files.filter(p -> p.getFileName().toString().startsWith("debug-agent-jfr-window-")).toList();
