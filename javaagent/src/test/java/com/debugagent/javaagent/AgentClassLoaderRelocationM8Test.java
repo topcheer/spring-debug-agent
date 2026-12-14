@@ -188,11 +188,11 @@ class AgentClassLoaderRelocationM8Test {
                 "no class name or resource path of the original packages may survive");
         assertEquals(new java.util.TreeSet<>(List.of(JavaAgentBootstrap.BYTE_BUDDY_PROPERTIES)), relocatedPropertyConstants,
                 "the ByteBuddy system properties the bootstrap maps must be the ones the JAR really relocated");
-        // The version is not written down here: the test broke on every version bump while it did (it was
-        // pinned to 0.17.0 until the 0.18.0 release). The guard that matters for a release is that the fat
-        // JAR embeds the agent of its own version - the previous release's agent is what a stale
-        // javaagent/pom.xml would quietly put in - so the two versions inside the JAR must be equal, for a
-        // SNAPSHOT and a release alike, and both must look like a Maven version.
+        // No version is written down here (the test broke on every version bump while it did). Two states
+        // are normal for the fat JAR: at a release the embedded agent equals the javaagent module's own
+        // version; on main after a release the agent module is the next SNAPSHOT while the javaagent module,
+        // which inherits the root pom, still carries the released version. Everything else is the defect
+        // this guard exists for - a stale javaagent/pom.xml that quietly embeds the previous release's agent.
         assertNotNull(pomProperties, "the module's own pom.properties must be inside the fat JAR");
         assertNotNull(embeddedAgentPomProperties, "the embedded agent's pom.properties must be inside the fat JAR");
         assertTrue(pomProperties.contains("artifactId=spring-debug-agent-javaagent"), pomProperties);
@@ -201,11 +201,98 @@ class AgentClassLoaderRelocationM8Test {
         String agentVersion = versionOf(embeddedAgentPomProperties);
         assertNotNull(moduleVersion, pomProperties);
         assertNotNull(agentVersion, embeddedAgentPomProperties);
-        assertTrue(moduleVersion.matches("\\d+\\.\\d+\\.\\d+(-SNAPSHOT)?"), "a Maven version: " + moduleVersion);
         System.out.println("EVIDENCE fat JAR versions: javaagent module " + moduleVersion + ", embedded agent " + agentVersion);
-        assertEquals(moduleVersion, agentVersion,
-                "the fat JAR must embed the agent of its own version (release.yml rewrites only agent/pom.xml:"
-                        + " a stale javaagent/pom.xml embeds the previous release's agent)");
+        assertTrue(embeddedAgentVersionIsConsistent(moduleVersion, agentVersion),
+                "the fat JAR must embed the agent of its own version (release state) or the next SNAPSHOT of it"
+                        + " (main after a release); anything older is a stale javaagent/pom.xml quietly embedding the"
+                        + " previous release's agent. Module " + moduleVersion + ", embedded agent " + agentVersion);
+    }
+
+    /** The rule of the fat JAR guard: see {@link #embeddedAgentVersionIsConsistent(String, String)}. */
+    static boolean embeddedAgentVersionIsConsistent(String moduleVersion, String agentVersion) {
+        Version module = Version.parse(moduleVersion);
+        Version agent = Version.parse(agentVersion);
+        if (module == null || agent == null) {
+            return false;
+        }
+        if (module.equals(agent)) {
+            return true;   // release state: the tag's version everywhere
+        }
+        // main after a release: the agent is the next SNAPSHOT of the released module version.
+        return !module.snapshot && agent.snapshot && agent.major == module.major && agent.minor == module.minor
+                && agent.patch == module.patch + 1;
+    }
+
+    private static final class Version {
+        final int major;
+        final int minor;
+        final int patch;
+        final boolean snapshot;
+
+        private Version(int major, int minor, int patch, boolean snapshot) {
+            this.major = major;
+            this.minor = minor;
+            this.patch = patch;
+            this.snapshot = snapshot;
+        }
+
+        /** {@code x.y.z} or {@code x.y.z-SNAPSHOT}; null for anything else. */
+        static Version parse(String text) {
+            if (text == null) {
+                return null;
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("^(\\d+)\\.(\\d+)\\.(\\d+)(-SNAPSHOT)?$").matcher(text.trim());
+            if (!m.matches()) {
+                return null;
+            }
+            try {
+                return new Version(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+                        Integer.parseInt(m.group(3)), m.group(4) != null);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Version v && v.major == major && v.minor == minor && v.patch == patch
+                    && v.snapshot == snapshot;
+        }
+
+        @Override
+        public int hashCode() {
+            return (major * 31 + minor) * 31 + patch;
+        }
+
+        @Override
+        public String toString() {
+            return major + "." + minor + "." + patch + (snapshot ? "-SNAPSHOT" : "");
+        }
+    }
+
+    @Test
+    void theVersionRuleAcceptsTheReleaseStateAndTheNextSnapshotAndRejectsEverythingElse() {
+        // the two normal states
+        assertTrue(embeddedAgentVersionIsConsistent("0.18.0", "0.18.0"), "release state: equal versions");
+        assertTrue(embeddedAgentVersionIsConsistent("0.18.0", "0.18.1-SNAPSHOT"), "main after a release: next SNAPSHOT");
+        assertTrue(embeddedAgentVersionIsConsistent("0.18.1-SNAPSHOT", "0.18.1-SNAPSHOT"), "both the same SNAPSHOT");
+        // the defect the guard exists for: an older agent, released or snapshot
+        assertFalse(embeddedAgentVersionIsConsistent("0.18.0", "0.17.0"), "previous release's agent");
+        assertFalse(embeddedAgentVersionIsConsistent("0.18.0", "0.17.1-SNAPSHOT"), "older snapshot");
+        assertFalse(embeddedAgentVersionIsConsistent("0.18.0", "0.17.2-SNAPSHOT"), "older snapshot, patch higher");
+        // other mismatches
+        assertFalse(embeddedAgentVersionIsConsistent("0.18.0", "0.19.0-SNAPSHOT"), "a different minor version");
+        assertFalse(embeddedAgentVersionIsConsistent("0.18.0", "1.18.1-SNAPSHOT"), "a different major version");
+        assertFalse(embeddedAgentVersionIsConsistent("0.18.0", "0.18.1"), "the next version, released, not a SNAPSHOT");
+        assertFalse(embeddedAgentVersionIsConsistent("0.18.0", "0.18.2-SNAPSHOT"), "two patches ahead");
+        assertFalse(embeddedAgentVersionIsConsistent("0.18.1-SNAPSHOT", "0.18.2-SNAPSHOT"), "SNAPSHOT module: only equality");
+        // not versions
+        assertFalse(embeddedAgentVersionIsConsistent("0.18", "0.18.0"), "two components");
+        assertFalse(embeddedAgentVersionIsConsistent("0.18.0", "latest"), "not a version");
+        assertFalse(embeddedAgentVersionIsConsistent("0.18.0", null), "missing");
+        assertFalse(embeddedAgentVersionIsConsistent(null, null), "nothing");
+        assertFalse(embeddedAgentVersionIsConsistent("0.18.0-RC1", "0.18.0-RC1"), "a pre-release is not handled: fails closed");
     }
 
     /** The {@code version} line of a {@code pom.properties} content, or null. */
