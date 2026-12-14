@@ -22,7 +22,8 @@ public class JvmInspector {
         ThreadMXBean tb = ManagementFactory.getThreadMXBean();
         Map<String, Object> result = new LinkedHashMap<>();
 
-        result.put("totalThreadCount", tb.getThreadCount());
+        int totalThreads = tb.getThreadCount();
+        result.put("totalThreadCount", totalThreads);
         result.put("daemonThreadCount", tb.getDaemonThreadCount());
         result.put("peakThreadCount", tb.getPeakThreadCount());
 
@@ -40,6 +41,15 @@ public class JvmInspector {
         // Deadlock check
         long[] deadlocks = tb.findDeadlockedThreads();
         result.put("deadlockedThreads", deadlocks != null ? deadlocks.length : 0);
+
+        // Contract get_thread_summary (docs/design/m8-rules.md): the common keys next to the camelCase ones.
+        // threads is null: the JVM gives states and counts, not names, unless asked (get_thread_dump).
+        result.put("total_threads", totalThreads);
+        result.put("threads", null);
+        result.put("threads_truncated", null);
+        result.put("thread_states", new LinkedHashMap<>(stateCounts));
+        result.put("daemon_threads", tb.getDaemonThreadCount());
+        result.put("peak_threads", tb.getPeakThreadCount());
 
         return result;
     }
