@@ -2,9 +2,12 @@ package com.debugagent.inspector;
 
 import com.debugagent.tool.annotation.DebugTool;
 import com.debugagent.tool.annotation.ToolParam;
+import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.agent.ByteBuddyAgent;
 import net.bytebuddy.asm.Advice;
+import net.bytebuddy.dynamic.ClassFileLocator;
 import net.bytebuddy.dynamic.DynamicType;
+import net.bytebuddy.dynamic.loading.ClassReloadingStrategy;
 import net.bytebuddy.matcher.ElementMatchers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -90,6 +93,15 @@ public class WatchPointManager implements ApplicationContextAware {
 
             // Only instrument once per class+method
             if (!instrumentedKeys.contains(instrumentationKey)) {
+                // Classes that are loaded already - every class of a running application - get the advice
+                // through the redefinition API, before the load-time transformer below exists: the
+                // AgentBuilder transformation adds a static initializer (ByteBuddy's Nexus) to the type, which
+                // a JVMTI retransformation rejects ("class redefinition failed: attempted to add a method"),
+                // so the class kept its old bytecode and the watch point never recorded (M8 step 2; located
+                // with a minimal program on JDK 17 and 27).
+                int retransformed = retransformLoadedClasses(instrumentation, className, methodName);
+
+                // Classes loaded after this point get the advice at load time.
                 new net.bytebuddy.agent.builder.AgentBuilder.Default()
                         .with(net.bytebuddy.agent.builder.AgentBuilder.RedefinitionStrategy.RETRANSFORMATION)
                         .with(net.bytebuddy.agent.builder.AgentBuilder.TypeStrategy.Default.REDEFINE)
@@ -101,7 +113,9 @@ public class WatchPointManager implements ApplicationContextAware {
                         .installOn(instrumentation);
 
                 instrumentedKeys.add(instrumentationKey);
-                log.info("ByteBuddy instrumentation installed for {}.{}", className, methodName);
+                log.info("ByteBuddy instrumentation installed for {}.{} ({} loaded class(es) retransformed)",
+                        className, methodName, retransformed);
+                result.put("instrumentedLoadedClasses", retransformed);
             } else {
                 log.info("Watch point re-activated for {}.{} (instrumentation already in place)", className, methodName);
             }
@@ -475,6 +489,44 @@ public class WatchPointManager implements ApplicationContextAware {
     }
 
     // ==================== Helpers ====================
+
+    /**
+     * Applies the watch advice to the classes that are loaded already: the named class and its nested classes.
+     * ByteBuddy's redefinition API retransforms each class without changing its shape (the AgentBuilder
+     * transformer adds a static initializer, which a retransformation cannot do), so the advice runs from
+     * the next call on. Returns how many classes were retransformed; a class it cannot redefine (no class
+     * file to read) is logged and skipped, and still gets the advice when it is loaded again.
+     */
+    static int retransformLoadedClasses(Instrumentation instrumentation, String className, String methodName) {
+        int retransformed = 0;
+        for (Class<?> clazz : instrumentation.getAllLoadedClasses()) {
+            String name = clazz.getName();
+            if (!name.equals(className) && !name.startsWith(className + "$")) {
+                continue;
+            }
+            try {
+                ClassReloadingStrategy reloading = new ClassReloadingStrategy(instrumentation,
+                        ClassReloadingStrategy.Strategy.RETRANSFORMATION);
+                net.bytebuddy.dynamic.DynamicType.Unloaded<?> redefined;
+                try {
+                    redefined = new ByteBuddy().redefine(clazz)
+                            .visit(Advice.to(WatchAdvice.class).on(ElementMatchers.named(methodName)))
+                            .make();
+                } catch (Exception noClassFile) {
+                    // A class generated at runtime has no class file for its loader; the Instrumentation keeps it.
+                    redefined = new ByteBuddy().redefine(clazz, ClassFileLocator.ForInstrumentation.of(instrumentation, clazz))
+                            .visit(Advice.to(WatchAdvice.class).on(ElementMatchers.named(methodName)))
+                            .make();
+                }
+                redefined.load(clazz.getClassLoader(), reloading);
+                retransformed++;
+            } catch (Exception e) {
+                log.warn("Could not instrument the loaded class {} for the watch point on {}: {}",
+                        name, methodName, e.toString());
+            }
+        }
+        return retransformed;
+    }
 
     private synchronized void installAgentIfNeeded() {
         if (instrumentation == null) {

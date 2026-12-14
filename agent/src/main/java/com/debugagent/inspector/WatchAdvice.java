@@ -16,6 +16,15 @@ import java.util.Map;
  * OnMethodExit:  records the return value (or thrown exception) and duration.
  *
  * If no watch point is active, both methods are near no-ops (one map lookup).
+ *
+ * <p>{@code onThrowable = Throwable.class} is required: {@code @Advice.Thrown} is only legal on an exit advice
+ * that handles exceptions. Without it ByteBuddy refused to transform every watched class ("Usage of interface
+ * net.bytebuddy.asm.Advice$Thrown is not allowed on java.lang.Throwable thrown"), the class loaded unchanged
+ * and no watch point ever recorded (M8 step 2, both modes).
+ *
+ * <p>The holder this advice talks to must be the same class the {@link WatchPointManager} uses: in javaagent mode
+ * the inlined code runs inside host classes and resolves {@code WatchPointHolder} through the host's class
+ * loader, so {@code AgentClassLoader} loads that holder parent-first (see there).
  */
 public class WatchAdvice {
 
@@ -40,7 +49,7 @@ public class WatchAdvice {
         return new WatchContext(wpId, className, methodName, args, fields, System.nanoTime());
     }
 
-    @Advice.OnMethodExit
+    @Advice.OnMethodExit(onThrowable = Throwable.class)
     public static void onExit(
             @Advice.Enter WatchContext ctx,
             @Advice.Origin Method method,

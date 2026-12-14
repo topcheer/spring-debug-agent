@@ -1,6 +1,7 @@
 package com.debugagent.javaagent;
 
 import java.net.URL;
+import java.util.List;
 import java.net.URLClassLoader;
 
 /**
@@ -45,6 +46,15 @@ import java.net.URLClassLoader;
  */
 public class AgentClassLoader extends URLClassLoader {
 
+    /**
+     * The relocated watch point registry and its record type, shared with the host class loader (see
+     * {@link #loadClass}): the inlined advice creates the records through the host's loader, the manager
+     * reads them through this one - they must be the same classes.
+     */
+    private static final List<String> WATCH_POINT_REGISTRY = List.of(
+            "com.debugagent.internal.inspector.WatchPointHolder",
+            "com.debugagent.internal.inspector.WatchPointRecord");
+
     static {
         // Ensure ClassLoader.registerAsParallelCapable for thread safety
         try {
@@ -84,12 +94,26 @@ public class AgentClassLoader extends URLClassLoader {
             //    shared between the child CL and the system CL: com.debugagent.metrics.MetricRecorder
             //    (one ring buffer) and com.debugagent.RuntimeSwitch (one on/off gate for the HTTP server
             //    and the sampler).
-            if (name.startsWith("com.debugagent.internal.") ||
-                (name.startsWith("com.debugagent.javaagent.") &&
-                 !name.startsWith("com.debugagent.javaagent.JavaAgentBootstrap") &&
-                 !name.startsWith("com.debugagent.javaagent.AgentConfig") &&
-                 !name.startsWith("com.debugagent.javaagent.AgentClassLoader") &&
-                 !name.startsWith("com.debugagent.javaagent.SpringRunAdvice"))) {
+            //
+            //    One relocated class is parent-first for the same reason (M8 step 2): the watch point holder.
+            //    WatchAdvice is inlined into host classes, so its code resolves WatchPointHolder through the
+            //    host's class loader - the system CL's copy. The manager in this child CL must read the very
+            //    same static registry, or add_watch_point says "active" and get_watch_results stays at 0
+            //    (two registries). The holder is JDK-only, so sharing it is safe; its inner classes go with it.
+            if (name.startsWith("com.debugagent.internal.") && WATCH_POINT_REGISTRY.stream().noneMatch(name::startsWith)) {
+                try {
+                    c = findClass(name);
+                    if (resolve) resolveClass(c);
+                    return c;
+                } catch (ClassNotFoundException e) {
+                    // Not in our JAR — fall through to parent
+                }
+            }
+            if (name.startsWith("com.debugagent.javaagent.") &&
+                !name.startsWith("com.debugagent.javaagent.JavaAgentBootstrap") &&
+                !name.startsWith("com.debugagent.javaagent.AgentConfig") &&
+                !name.startsWith("com.debugagent.javaagent.AgentClassLoader") &&
+                !name.startsWith("com.debugagent.javaagent.SpringRunAdvice")) {
                 try {
                     c = findClass(name);
                     if (resolve) resolveClass(c);

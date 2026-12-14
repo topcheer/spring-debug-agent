@@ -192,6 +192,25 @@ class AgentClassLoaderRelocationM8Test {
     }
 
     @Test
+    void theWatchPointRegistryIsSharedWithTheHostLoaderWhileTheRestStaysChildFirst() throws Exception {
+        Assumptions.assumeTrue(Files.isRegularFile(JAR),
+                "needs the shaded JAR: mvn -q -B -pl javaagent -am package -DskipTests (see javaagent/scripts/relocation-evidence.sh)");
+        // A parent that holds the agent JAR, like the system class loader of a -javaagent run.
+        try (URLClassLoader parent = new URLClassLoader(new URL[]{JAR.toUri().toURL()}, null);
+             AgentClassLoader agentCL = new AgentClassLoader(new URL[]{JAR.toUri().toURL()}, parent)) {
+            for (String shared : List.of("com.debugagent.internal.inspector.WatchPointHolder",
+                    "com.debugagent.internal.inspector.WatchPointRecord",
+                    "com.debugagent.internal.inspector.WatchPointHolder$WatchPointInfo")) {
+                assertSame(parent.loadClass(shared), agentCL.loadClass(shared),
+                        shared + " must be one class in both loaders (the inlined advice writes through the host's, the manager reads through the agent's)");
+            }
+            // Everything else under com.debugagent.internal. stays the agent's private copy.
+            assertNotSame(parent.loadClass("com.debugagent.internal.inspector.WatchContext"),
+                    agentCL.loadClass("com.debugagent.internal.inspector.WatchContext"));
+        }
+    }
+
+    @Test
     void theRealRelocatedClassesLoadChildFirst() throws Exception {
         Assumptions.assumeTrue(Files.isRegularFile(JAR),
                 "needs the shaded JAR: mvn -q -B -pl javaagent -am package -DskipTests (see javaagent/scripts/relocation-evidence.sh)");
