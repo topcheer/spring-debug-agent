@@ -197,19 +197,39 @@ public class JvmInspector {
         return result;
     }
 
-    @DebugTool(description = "Get GC (garbage collection) statistics including collection count, time, and which memory pools were affected.")
-    public List<Map<String, Object>> getGcStats() {
-        List<Map<String, Object>> result = new ArrayList<>();
-
+    @DebugTool(description = "Get GC (garbage collection) statistics: collections and stop time summed and per collector, and the live heap size.")
+    public Map<String, Object> getGcStats() {
+        // Contract get_gc_stats (docs/design/m8-rules.md): the per-collector list the tool returned before M8
+        // moves unchanged to spring.collectors; the common keys sum it. The JVM reports the collector's elapsed
+        // time, an upper bound of the stop time, which spring.pause_time_is_upper_bound says.
+        List<Map<String, Object>> collectors = new ArrayList<>();
+        Map<String, Object> generationCounts = new LinkedHashMap<>();
+        long collectionCount = 0;
+        long pauseTotalMs = 0;
         for (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) {
             Map<String, Object> info = new LinkedHashMap<>();
             info.put("name", gc.getName());
             info.put("collectionCount", gc.getCollectionCount());
             info.put("collectionTimeMs", gc.getCollectionTime());
             info.put("memoryPools", Arrays.asList(gc.getMemoryPoolNames()));
-            result.add(info);
+            collectors.add(info);
+            generationCounts.put(gc.getName(), gc.getCollectionCount());
+            collectionCount += Math.max(0, gc.getCollectionCount());
+            pauseTotalMs += Math.max(0, gc.getCollectionTime());
         }
 
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("collection_count", collectionCount);
+        result.put("generation_counts", generationCounts);
+        result.put("pause_total_ms", pauseTotalMs);
+        result.put("heap_size_bytes", ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed());
+        result.put("last_gc", null);
+        result.put("error", null);
+
+        Map<String, Object> spring = new LinkedHashMap<>();
+        spring.put("collectors", collectors);
+        spring.put("pause_time_is_upper_bound", true);
+        result.put("spring", spring);
         return result;
     }
 
