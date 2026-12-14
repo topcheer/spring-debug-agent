@@ -68,8 +68,11 @@ public final class SecretRedactor {
     private static final Pattern PEM_PRIVATE_KEY_TRUNCATED = Pattern.compile(
             "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*");
 
-    private static final Pattern JWT_PATTERN = Pattern.compile(
-            "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9_-])");
+    // URL userinfo and JWT values are matched by the linear scanners redactUrlUserInfo and redactJwtTokens
+    // below (M8 rule R): their regex forms backtracked quadratically on long strings (about 7 s for
+    // 50,000 characters). The regexes they are equivalent to:
+    //   URL userinfo: ([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s:@?#]+):([^/\s@?#]+)@  ->  "$1" + REDACTED + "@"
+    //   JWT:          (?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9_-])
 
     private static final Pattern SECRET_PREFIX_PATTERN = Pattern.compile(
             "(?<![A-Za-z0-9_])(?:"
@@ -82,9 +85,6 @@ public final class SecretRedactor {
                     + "|glpat-[A-Za-z0-9_-]{8,}"
                     + "|hvs\\.[A-Za-z0-9_-]{8,}"
                     + ")");
-
-    private static final Pattern URL_USERINFO_PATTERN = Pattern.compile(
-            "([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\\s:@?#]+):([^/\\s@?#]+)@");
 
     private static final Pattern CONN_STRING_SECRET_PATTERN = Pattern.compile(
             "(?i)(?<![A-Za-z0-9_])(Password|Pwd|AccountKey|SharedAccessKey)\\s*=\\s*"
@@ -263,15 +263,179 @@ public final class SecretRedactor {
             s = PEM_PRIVATE_KEY_BLOCK.matcher(s).replaceAll(REDACTED);
             s = PEM_PRIVATE_KEY_TRUNCATED.matcher(s).replaceAll(REDACTED);
         }
-        s = JWT_PATTERN.matcher(s).replaceAll(REDACTED);
+        if (s.contains("eyJ")) {
+            s = redactJwtTokens(s);
+        }
         s = SECRET_PREFIX_PATTERN.matcher(s).replaceAll(REDACTED);
-        s = URL_USERINFO_PATTERN.matcher(s).replaceAll("$1" + REDACTED + "@");
+        if (s.contains("://")) {
+            s = redactUrlUserInfo(s);
+        }
         s = CONN_STRING_SECRET_PATTERN.matcher(s).replaceAll("$1=" + REDACTED);
         s = QUERY_PARAM_SECRET_PATTERN.matcher(s).replaceAll("$1" + REDACTED);
         s = SENSITIVE_HEADER_PATTERN.matcher(s).replaceAll("$1: " + REDACTED);
         s = BEARER_PATTERN.matcher(s).replaceAll("$1 " + REDACTED);
         s = BASIC_AUTH_PATTERN.matcher(s).replaceAll("$1 " + REDACTED);
         return s;
+    }
+
+    // ==================== Linear value scanners (M8 rule R) ====================
+
+    private static boolean isUrlSchemeChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                || c == '+' || c == '.' || c == '-';
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
+    /** Exactly the characters Java's regex {@code \\s} matches (no UNICODE_CHARACTER_CLASS). */
+    private static boolean isRegexSpace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
+    }
+
+    /** Stop set of the regex class {@code [^/\\s:@?#]} (user part). */
+    private static boolean isUrlUserStop(char c) {
+        return c == '/' || c == ':' || c == '@' || c == '?' || c == '#' || isRegexSpace(c);
+    }
+
+    /** Stop set of the regex class {@code [^/\\s@?#]} (password part: a colon is allowed inside). */
+    private static boolean isUrlPasswordStop(char c) {
+        return c == '/' || c == '@' || c == '?' || c == '#' || isRegexSpace(c);
+    }
+
+    /**
+     * Linear-time equivalent of
+     * {@code ([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\\s:@?#]+):([^/\\s@?#]+)@} replaced by {@code $1[REDACTED]@}.
+     *
+     * <p>The regex engine tried every start position and scanned the run of scheme characters to its
+     * end each time, which is quadratic on a long string of letters. A match always contains exactly
+     * one {@code ://}, so every {@code ://} occurrence is examined once: the scheme is the run of scheme
+     * characters ending right before it (starting at the run's first letter), the user part is the
+     * run up to the first {@code /, whitespace, :, @, ?} or {@code #} and must be followed by a colon,
+     * and the password part is the run up to the first {@code /, whitespace, @, ?} or {@code #} and
+     * must be followed by an at sign. Backtracking cannot produce any other match because every
+     * character given back belongs to the class that was just consumed.
+     */
+    private static String redactUrlUserInfo(String s) {
+        int len = s.length();
+        int from = 0;
+        int copied = 0;
+        StringBuilder out = null;
+        while (true) {
+            int k = s.indexOf("://", from);
+            if (k < 0) {
+                break;
+            }
+            int runStart = k;
+            while (runStart > 0 && isUrlSchemeChar(s.charAt(runStart - 1))) {
+                runStart--;
+            }
+            int start = -1;
+            for (int i = runStart; i < k; i++) {
+                if (isAsciiLetter(s.charAt(i))) {
+                    start = i;
+                    break;
+                }
+            }
+            if (start >= 0) {
+                int userEnd = k + 3;
+                while (userEnd < len && !isUrlUserStop(s.charAt(userEnd))) {
+                    userEnd++;
+                }
+                if (userEnd > k + 3 && userEnd < len && s.charAt(userEnd) == ':') {
+                    int passEnd = userEnd + 1;
+                    while (passEnd < len && !isUrlPasswordStop(s.charAt(passEnd))) {
+                        passEnd++;
+                    }
+                    if (passEnd > userEnd + 1 && passEnd < len && s.charAt(passEnd) == '@') {
+                        if (out == null) {
+                            out = new StringBuilder(len + 32);
+                        }
+                        out.append(s, copied, start).append(s, start, k + 3).append(REDACTED).append('@');
+                        copied = passEnd + 1;
+                        from = passEnd + 1;
+                        continue;
+                    }
+                }
+            }
+            from = k + 1;
+        }
+        if (out == null) {
+            return s;
+        }
+        out.append(s, copied, len);
+        return out.toString();
+    }
+
+    private static boolean isJwtChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+    }
+
+    /** End (exclusive) of the run of JWT characters starting at {@code from}. */
+    private static int jwtRunEnd(String s, int from) {
+        int len = s.length();
+        int end = from;
+        while (end < len && isJwtChar(s.charAt(end))) {
+            end++;
+        }
+        return end;
+    }
+
+    /**
+     * Linear-time equivalent of
+     * {@code (?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9_-])}
+     * replaced by {@link #REDACTED}.
+     *
+     * <p>Every {@code eyJ} occurrence is one candidate. Its three segments are the runs of JWT
+     * characters that follow; the greedy quantifiers consume a whole run, so the lookahead is implied
+     * and backtracking can never swap a shorter segment for a valid one. After a failed candidate the
+     * scan skips to the end of its first segment: every later {@code eyJ} inside that run would see the
+     * same, already failed, segment boundaries.
+     */
+    private static String redactJwtTokens(String s) {
+        int len = s.length();
+        int from = 0;
+        int copied = 0;
+        StringBuilder out = null;
+        while (true) {
+            int p = s.indexOf("eyJ", from);
+            if (p < 0) {
+                break;
+            }
+            if (p > 0 && isJwtChar(s.charAt(p - 1))) {
+                from = p + 1;
+                continue;
+            }
+            int seg1 = p + 3;
+            int end1 = jwtRunEnd(s, seg1);
+            boolean matched = false;
+            if (end1 - seg1 >= 4 && end1 < len && s.charAt(end1) == '.') {
+                int seg2 = end1 + 1;
+                int end2 = jwtRunEnd(s, seg2);
+                if (end2 - seg2 >= 4 && end2 < len && s.charAt(end2) == '.') {
+                    int seg3 = end2 + 1;
+                    int end3 = jwtRunEnd(s, seg3);
+                    if (end3 - seg3 >= 4) {
+                        if (out == null) {
+                            out = new StringBuilder(len);
+                        }
+                        out.append(s, copied, p).append(REDACTED);
+                        copied = end3;
+                        from = end3;
+                        matched = true;
+                    }
+                }
+            }
+            if (!matched) {
+                from = Math.max(p + 1, end1 - 2);
+            }
+        }
+        if (out == null) {
+            return s;
+        }
+        out.append(s, copied, len);
+        return out.toString();
     }
 
     /**
