@@ -548,7 +548,7 @@ try {
 | Tool | Description |
 |------|-------------|
 | `get_health_status` | Spring Boot Actuator health endpoint |
-| `get_health_component_detail` | Deep-dive into a specific health component (db, redis, disk, etc.) |
+| `get_health_component_detail` | Run one registered health check by name: status, latency, details; unknown names list the registered checks |
 
 ### Scheduled & Async Tasks (`TaskInspector` — 2 tools)
 
