@@ -104,7 +104,7 @@ public class LogInspector {
 
     @DebugTool(description = "Recent log entries from memory, newest first, filtered by level, logger, text and age.")
     public Map<String, Object> getRecentLogs(
-            @ToolParam(description = "Entries to return, 1 to 200 (default 50)") Integer limit,
+            @ToolParam(description = "Entries to return, 1 to 200 (default 20)") Integer limit,
             @ToolParam(description = "Lowest level: DEBUG, INFO, WARN, ERROR (default WARN)") String level,
             @ToolParam(description = "Only this logger") String source,
             @ToolParam(description = "Only messages holding this text") String contains,
@@ -113,7 +113,8 @@ public class LogInspector {
     ) {
         // Contract get_log_buffer (docs/design/m8-rules.md): the top-level array the tool returned before M8
         // becomes an object; the parameters of the contract are added and the old ones (max_entries, level) stay.
-        int effectiveLimit = limit != null ? limit : maxEntries != null ? maxEntries : 50;
+        // limit defaults to 20 (contract correction of 2026-12-14: 50 overran the M6 budget on chatty hosts).
+        int effectiveLimit = limit != null ? limit : maxEntries != null ? maxEntries : 20;
         effectiveLimit = Math.max(1, Math.min(effectiveLimit, 200));
         String minLevel = level != null && !level.isBlank() ? level.trim().toUpperCase() : "WARN";
         String loggerName = source != null && !source.isBlank() ? source.trim() : null;

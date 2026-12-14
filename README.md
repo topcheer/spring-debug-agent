@@ -538,7 +538,7 @@ try {
 
 | Tool | Description |
 |------|-------------|
-| `get_recent_logs` | Recent Logback entries, newest first, filtered by level, logger, text and age |
+| `get_recent_logs` | Recent Logback entries, newest first (20 by default, 1 to 200), filtered by level, logger, text and age |
 | `search_logs` | Search log entries by keyword (message + exception text) |
 | `get_log_stats` | Log statistics: count per level, error rate, most active loggers |
 

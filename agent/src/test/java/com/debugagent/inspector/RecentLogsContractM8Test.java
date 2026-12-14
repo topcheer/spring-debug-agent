@@ -28,11 +28,35 @@ class RecentLogsContractM8Test {
         }
         assertTrue(r.get("total").isInt() && r.get("returned").isInt(), r.toString());
         assertTrue(r.get("entries").isArray(), r.toString());
-        assertTrue(r.get("returned").asInt() <= 50, "limit defaults to 50: " + r);
         for (String filter : List.of("level", "source", "contains", "since_seconds", "limit")) {
             assertTrue(r.get("filters").has(filter), "filters." + filter + " missing: " + r);
         }
-        assertEquals(50, r.get("filters").get("limit").asInt(), r.toString());
+        // Contract correction of 2026-12-14 20:28: limit defaults to 20 (50 overran the M6 budget on chatty hosts).
+        assertEquals(20, r.get("filters").get("limit").asInt(), r.toString());
+        assertTrue(r.get("returned").asInt() <= 20, "limit defaults to 20: " + r);
+    }
+
+    @Test
+    void theDefaultLimitIsTwentyEntries() throws Exception {
+        LogInspector inspector = new LogInspector(); // attaches its appender first
+        Logger logger = LoggerFactory.getLogger("m8.recent.default");
+        for (int i = 0; i < 25; i++) {
+            logger.warn("m8 default entry {}", i);
+        }
+        JsonNode r = M8ToolCalls.call(inspector, "get_recent_logs", "{\"source\":\"m8.recent.default\"}");
+        assertTrue(r.get("total").asInt() >= 25, "the buffer also holds other loggers' entries: " + r);
+        assertEquals(20, r.get("returned").asInt(), r.toString());
+        assertEquals(20, r.get("filters").get("limit").asInt(), r.toString());
+        assertEquals("m8 default entry 24", r.get("entries").get(0).get("message").asText(), "newest first: " + r);
+
+        // max_entries is the other name of limit and the range stays 1 to 200.
+        JsonNode byOldName = M8ToolCalls.call(inspector, "get_recent_logs", "{\"source\":\"m8.recent.default\",\"max_entries\":200}");
+        assertEquals(25, byOldName.get("returned").asInt(), byOldName.toString());
+        assertEquals(200, byOldName.get("filters").get("limit").asInt(), byOldName.toString());
+        JsonNode capped = M8ToolCalls.call(inspector, "get_recent_logs", "{\"source\":\"m8.recent.default\",\"limit\":500}");
+        assertEquals(200, capped.get("filters").get("limit").asInt(), "the range stays 1 to 200: " + capped);
+        JsonNode floored = M8ToolCalls.call(inspector, "get_recent_logs", "{\"source\":\"m8.recent.default\",\"limit\":0}");
+        assertEquals(1, floored.get("filters").get("limit").asInt(), floored.toString());
     }
 
     @Test
