@@ -6,13 +6,15 @@ package com.debugagent.tool;
 // throwaway export as ZzM8KeyDump.java, runs only this test with M8_CONTRACTS and DEBUG_AGENT_KEYS_OUT set,
 // and deletes the copy again. Never commit the copy. Without the two variables the test does nothing.
 //
-// Every contracted tool Spring has runs once with the sample_args of its contract (or {}), through the
+// Every contract of the file (all 19) is a key, named by the CONTRACT tool name (an aliased tool is filed a
+// second time under the name Spring registers it with, for the leader's checker, which looks the alias up); a
+// contract tool Spring does not have is null. The tools Spring has run once with the sample_args of their contract (or {}), through the
 // path DebugAgentEngine uses: the embedded mode's ToolRegistry (DebugAgentAutoConfiguration.toolRegistry with
 // every inspector of the agent module, as the leader's inventory collector builds it) ->
 // ToolExecutor.execute (M5 timeout, M3 redaction, M6 budget) -> SecretRedactor.redactToolOutput, exactly
 // invokeAndRedact. The file DEBUG_AGENT_KEYS_OUT names gets {"<tool name Spring registers>": [top-level
-// keys of the answer]} in the order the keys appear; null when Spring does not have the tool; [] when the
-// answer is not an object.
+// keys of the answer]} in the order the keys appear; an answer that is not a JSON object is recorded as
+// ["<array>"], ["<string>"] and so on, never as an empty list.
 
 import com.debugagent.autoconfigure.DebugAgentAutoConfiguration;
 import com.debugagent.autoconfigure.DebugAgentProperties;
@@ -37,6 +39,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -68,6 +72,7 @@ class ZzM8KeyDump {
                 ctx.getBeanFactory().registerSingleton(inspectorClass.getName(), inspector);
                 inspectors.add(inspector);
             }
+            registerAHealthCheck(ctx);
             ctx.refresh();
             for (Object inspector : inspectors) {
                 if (inspector instanceof ApplicationContextAware aware) {
@@ -89,22 +94,20 @@ class ZzM8KeyDump {
         }
         ToolExecutor executor = new ToolExecutor(registry, props.getToolTimeoutSeconds(), props.getToolResultMaxChars());
 
+        // Every contract of the file, keyed by the CONTRACT tool name (the leader's checker looks the
+        // contract name up, or the port's alias); a contract tool Spring does not have is null.
         ObjectNode dump = MAPPER.createObjectNode();
         List<String> names = new ArrayList<>();
         contracts.fieldNames().forEachRemaining(names::add);
+        names.removeIf(n -> n.startsWith("_"));
         Collections.sort(names);
         for (String name : names) {
-            if (name.startsWith("_")) {
-                continue;
-            }
             JsonNode contract = contracts.get(name);
-            if (!contract.path("ports").toString().contains("\"" + REPO + "\"")) {
-                continue;
-            }
             String localName = contract.path("aliases").path(REPO).asText(name);
             if (registry.getTool(localName) == null) {
-                dump.putNull(localName);
-                System.err.println("m8 key dump: " + name + " -> " + localName + ": not registered in Spring (null)");
+                dump.putNull(name);
+                System.err.println("m8 key dump: " + name + ": Spring does not have this tool (null)"
+                        + (localName.equals(name) ? "" : " [alias " + localName + "]"));
                 continue;
             }
             JsonNode sampleArgs = contract.path("sample_args");
@@ -118,9 +121,18 @@ class ZzM8KeyDump {
                 for (Iterator<String> it = tree.fieldNames(); it.hasNext(); ) {
                     keys.add(it.next());
                 }
+            } else {
+                // Not an object: the shape itself is the finding, never an empty key list.
+                keys.add("<" + (tree.isArray() ? "array" : tree.getNodeType().name().toLowerCase(Locale.ROOT)) + ">");
             }
-            dump.set(localName, keys);
-            System.err.println("m8 key dump: " + name + " -> " + localName + " args=" + arguments + " keys=" + keys);
+            dump.set(name, keys);
+            // An aliased tool is also filed under the name Spring registers it with: the leader's checker looks
+            // the alias up (check.py find_tool), the contract name is what one queries by hand.
+            if (!localName.equals(name)) {
+                dump.set(localName, keys);
+            }
+            System.err.println("m8 key dump: " + name + (localName.equals(name) ? "" : " -> " + localName)
+                    + " args=" + arguments + " keys=" + keys);
         }
 
         Path out = Paths.get(outPath).toAbsolutePath();
@@ -129,6 +141,36 @@ class ZzM8KeyDump {
         }
         Files.write(out, (MAPPER.writeValueAsString(dump) + "\n").getBytes(StandardCharsets.UTF_8));
         System.err.println("m8 key dump: wrote " + dump.size() + " tools to " + out);
+    }
+
+    /**
+     * One registered health check, so get_health_detail has something to answer beyond "not found" (the leader's
+     * baseline rule): Boot's actuator types by name. The agent has no actuator dependency; the test tree of this
+     * repository holds stand-ins with the real names (HealthEndpoint, HealthContributorRegistry, Health). On an
+     * export without them the tool answers the no-actuator shape, and the log says so.
+     */
+    private static void registerAHealthCheck(GenericApplicationContext ctx) {
+        try {
+            ClassLoader cl = ZzM8KeyDump.class.getClassLoader();
+            Class<?> health = Class.forName("org.springframework.boot.actuate.health.Health", false, cl);
+            Object up = health.getMethod("up").invoke(null);
+            Object db = up.getClass().getMethod("withDetail", String.class, Object.class)
+                    .invoke(up, "database", "H2 (m8 key dump)");
+            Object built = up.getClass().getMethod("build").invoke(db);
+            Class<?> registryType = Class.forName("org.springframework.boot.actuate.health.HealthContributorRegistry", false, cl);
+            Class<?> endpointType = Class.forName("org.springframework.boot.actuate.health.HealthEndpoint", false, cl);
+            Object registry = java.lang.reflect.Proxy.newProxyInstance(cl, new Class<?>[]{registryType},
+                    (proxy, method, args) -> "getNames".equals(method.getName())
+                            ? java.util.stream.Stream.of("db") : null);
+            Object endpoint = endpointType.getConstructor(Map.class)
+                    .newInstance(Map.of("db", built));
+            ctx.getBeanFactory().registerSingleton("healthContributorRegistry", registry);
+            ctx.getBeanFactory().registerSingleton("healthEndpoint", endpoint);
+            System.err.println("m8 key dump: registered one health check (db) for get_health_detail");
+        } catch (Exception e) {
+            System.err.println("m8 key dump: no health check registered (" + e.getClass().getSimpleName()
+                    + ": " + e.getMessage() + "); get_health_detail answers its no-actuator shape");
+        }
     }
 
     /** Every concrete class of the inspector package that declares at least one {@code @DebugTool} (as the inventory collector does). */
