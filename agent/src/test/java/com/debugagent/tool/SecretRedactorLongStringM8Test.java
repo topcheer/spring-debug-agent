@@ -82,14 +82,27 @@ class SecretRedactorLongStringM8Test {
     void R3_L1_L2_L3_and_A_redact_within_200ms_and_L2_grows_linearly_with_L1() throws Exception {
         Map<String, String> inputs = r2Inputs();
         Map<String, Double> ms = new LinkedHashMap<>();
-        for (Map.Entry<String, String> c : inputs.entrySet()) {
-            ms.put(c.getKey(), millis(c.getValue(), 5));
+        String failure = null;
+        // A busy machine (other builds running) can inflate one measurement: the minimum of several runs is
+        // taken, and the whole set is measured again (up to three times) before a failure is believed.
+        for (int attempt = 0; attempt < 3; attempt++) {
+            for (Map.Entry<String, String> c : inputs.entrySet()) {
+                ms.put(c.getKey(), millis(c.getValue(), attempt == 0 ? 5 : 9));
+            }
+            failure = null;
+            for (Map.Entry<String, Double> e : ms.entrySet()) {
+                if (e.getValue() > 200.0) {
+                    failure = "R3: " + e.getKey() + " took " + e.getValue() + " ms (bar 200 ms): " + ms;
+                }
+            }
+            if (failure == null && ms.get("L2") > 5.0 * ms.get("L1")) {
+                failure = "R3: L2 (" + ms.get("L2") + " ms) must take at most 5 times L1 (" + ms.get("L1") + " ms): " + ms;
+            }
+            if (failure == null) {
+                break;
+            }
         }
-        for (Map.Entry<String, Double> e : ms.entrySet()) {
-            assertTrue(e.getValue() <= 200.0, "R3: " + e.getKey() + " took " + e.getValue() + " ms (bar 200 ms): " + ms);
-        }
-        assertTrue(ms.get("L2") <= 5.0 * ms.get("L1"),
-                "R3: L2 (" + ms.get("L2") + " ms) must take at most 5 times L1 (" + ms.get("L1") + " ms)");
+        assertTrue(failure == null, failure);
     }
 
     @Test

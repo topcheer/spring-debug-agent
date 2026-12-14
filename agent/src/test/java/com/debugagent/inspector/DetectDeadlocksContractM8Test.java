@@ -37,9 +37,11 @@ class DetectDeadlocksContractM8Test {
         assertEquals(r.get("deadlockDetected").asBoolean(), r.get("deadlock_detected").asBoolean());
         assertTrue(r.get("deadlocked_threads").isArray() && r.get("deadlocked_threads").isEmpty(), r.toString());
         assertEquals(0, r.get("cycle_count").asInt(), r.toString());
-        assertTrue(r.get("blocked_thread_count").isInt(), r.toString());
+        int blocked = r.get("blocked_thread_count").asInt();
+        // Another test's blocked thread can still be in BLOCKED when this runs: then the risk is "elevated".
+        assertEquals(blocked == 0 ? "none" : "elevated", r.get("risk_level").asText(), r.toString());
         assertTrue(r.get("waiting_threads").isArray(), "one entry per thread waiting for a lock, empty when none: " + r);
-        assertEquals("none", r.get("risk_level").asText(), r.toString());
+        assertEquals(blocked, r.get("waiting_threads").size(), r.toString());
         assertTrue(r.get("recommendation").isTextual(), r.toString());
     }
 

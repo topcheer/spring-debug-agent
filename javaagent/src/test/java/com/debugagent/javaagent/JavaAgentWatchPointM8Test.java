@@ -49,6 +49,21 @@ class JavaAgentWatchPointM8Test {
 
     @Test
     void aWatchPointSetThroughTheJavaagentRecordsTheCalls() throws Exception {
+        String classpath = FIXTURE.resolve("target/classes").toAbsolutePath() + File.pathSeparator
+                + Files.readString(FIXTURE.resolve("target/conflict-host.classpath")).trim();
+        watchPointRecords(List.of("java", "-cp", classpath, "-javaagent:" + JAR.toAbsolutePath() + "={agentArgs}",
+                "conflict.ConflictHostApplication", "--server.port={hostPort}"));
+    }
+
+    @Test
+    void aWatchPointRecordsInsideABootFatJar() throws Exception {
+        // Boot's launcher loads the controller through its child-first LaunchedURLClassLoader from a
+        // jar:nested: resource: the class file must be located through that loader.
+        watchPointRecords(List.of("java", "-javaagent:" + JAR.toAbsolutePath() + "={agentArgs}", "-jar",
+                FIXTURE.resolve("target/conflict-host-1.0.jar").toAbsolutePath().toString(), "--server.port={hostPort}"));
+    }
+
+    private void watchPointRecords(List<String> command) throws Exception {
         Assumptions.assumeTrue(Files.isRegularFile(JAR),
                 "needs the shaded JAR: mvn -q -B -pl javaagent -am package -DskipTests (see javaagent/scripts/relocation-evidence.sh)");
         Assumptions.assumeTrue(Files.isRegularFile(FIXTURE.resolve("target/conflict-host.classpath"))
@@ -56,9 +71,6 @@ class JavaAgentWatchPointM8Test {
                 "the conflict fixture is not built (JavaAgentRelocationConflictM8Test builds it)");
         // The JVM on PATH must be one ByteBuddy 1.15.4 can transform (class files up to Java 24); Maven's own
         // JVM does not matter, the host is launched with "java" from PATH.
-        String classpath = FIXTURE.resolve("target/classes").toAbsolutePath() + File.pathSeparator
-                + Files.readString(FIXTURE.resolve("target/conflict-host.classpath")).trim();
-
         try (ScriptedModelServer model = new ScriptedModelServer()) {
             int agentPort = TestPorts.freePort();
             int hostPort = TestPorts.freePort();
@@ -66,16 +78,18 @@ class JavaAgentWatchPointM8Test {
                     + ",model=mock,allow-mutating-tools=true";
             List<Line> lines = new ArrayList<>();
             long start = System.nanoTime();
-            Process host = new ProcessBuilder("java", "-cp", classpath,
-                    "-javaagent:" + JAR.toAbsolutePath() + "=" + agentArgs,
-                    "conflict.ConflictHostApplication", "--server.port=" + hostPort).redirectErrorStream(true).start();
+            List<String> finalCommand = new ArrayList<>();
+            for (String part : command) {
+                finalCommand.add(part.replace("{agentArgs}", agentArgs).replace("{hostPort}", String.valueOf(hostPort)));
+            }
+            Process host = new ProcessBuilder(finalCommand).redirectErrorStream(true).start();
             try {
                 Thread reader = new Thread(() -> {
                     try (BufferedReader in = new BufferedReader(
                             new InputStreamReader(host.getInputStream(), StandardCharsets.UTF_8))) {
                         String line;
                         try (java.io.PrintWriter dump = new java.io.PrintWriter(new java.io.FileWriter(
-                                new File("target", "watch-host-output.txt")))) {
+                                new File("target", "watch-host-output-" + (command.get(1).startsWith("-javaagent") ? "boot-jar" : "plain") + ".txt")))) {
                             while ((line = in.readLine()) != null) {
                                 dump.println(line);
                                 dump.flush();
@@ -92,7 +106,7 @@ class JavaAgentWatchPointM8Test {
                 reader.start();
                 waitFor(lines, "[spring-debug-agent] Ready!", READY_TIMEOUT.toMillis(),
                         "the agent never reported Ready; host output:\n" + lines);
-                Line javaLine = first(lines, "Starting ConflictHostApplication using Java");
+                Line javaLine = first(lines, "using Java ");
                 Assumptions.assumeTrue(javaLine != null && ByteBuddyCanTransform(javaLine.text()),
                         "the JVM on PATH is newer than ByteBuddy 1.15.4 supports (see the step-1 report, 6.6): "
                                 + (javaLine == null ? "no start-up line" : javaLine.text()));

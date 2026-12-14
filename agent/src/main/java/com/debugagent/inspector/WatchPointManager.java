@@ -124,6 +124,10 @@ public class WatchPointManager implements ApplicationContextAware {
             result.put("watchPointId", wpId);
             result.put("message", "Watch point set on " + className + "." + methodName
                     + ". Trigger the method, then call get_watch_results to see captured data.");
+            String warning = byteBuddyVersionWarning();
+            if (warning != null) {
+                result.put("warning", warning);
+            }
 
         } catch (Exception e) {
             log.error("Failed to set watch point on {}.{}", className, methodName, e);
@@ -497,6 +501,30 @@ public class WatchPointManager implements ApplicationContextAware {
      * the next call on. Returns how many classes were retransformed; a class it cannot redefine (no class
      * file to read) is logged and skipped, and still gets the advice when it is loaded again.
      */
+    /** ByteBuddy's class file support: the bundled 1.15.4 reads class files up to Java 24. */
+    static final int BYTE_BUDDY_MAX_JAVA = 24;
+
+    /**
+     * A warning for a JVM newer than the bundled ByteBuddy supports (Java 25+ without its experimental flag):
+     * watch points still take effect on the classes that are loaded already, which the redefinition API
+     * instruments; a class loaded after the watch point is set needs the flag or a newer ByteBuddy. Null
+     * when the JVM is supported.
+     */
+    static String byteBuddyVersionWarning() {
+        int version;
+        try {
+            version = Integer.parseInt(System.getProperty("java.specification.version", "17"));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        if (version <= BYTE_BUDDY_MAX_JAVA || Boolean.getBoolean("net.bytebuddy.experimental")) {
+            return null;
+        }
+        return "This JVM is Java " + version + "; the bundled ByteBuddy 1.15.4 supports class files up to Java "
+                + BYTE_BUDDY_MAX_JAVA + ". The watch point takes effect on the classes that are loaded already;"
+                + " a class loaded after it is set needs -Dnet.bytebuddy.experimental=true (or a newer ByteBuddy).";
+    }
+
     static int retransformLoadedClasses(Instrumentation instrumentation, String className, String methodName) {
         int retransformed = 0;
         for (Class<?> clazz : instrumentation.getAllLoadedClasses()) {

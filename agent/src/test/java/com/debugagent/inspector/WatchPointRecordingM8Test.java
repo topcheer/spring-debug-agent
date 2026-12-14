@@ -28,9 +28,8 @@ class WatchPointRecordingM8Test {
     private static void assumeSelfAttachAndByteBuddy() {
         Assumptions.assumeTrue(Boolean.getBoolean("jdk.attach.allowAttachSelf"),
                 "run with -DargLine=-Djdk.attach.allowAttachSelf=true (the embedded manager self-attaches ByteBuddy)");
-        int version = Integer.parseInt(System.getProperty("java.specification.version"));
-        Assumptions.assumeTrue(version <= 24 || Boolean.getBoolean("net.bytebuddy.experimental"),
-                "ByteBuddy 1.15.4 transforms class files up to Java 24; this JVM is " + version);
+        // No version assumption on purpose: the redefinition path is measured on JDK 25+ as well (see the
+        // report); the load-time AgentBuilder path needs ByteBuddy's experimental flag there.
     }
 
     /** Loaded before the watch point is set, like every real class. */
@@ -69,6 +68,26 @@ class WatchPointRecordingM8Test {
         assertEquals("done:x", String.valueOf(captures.get(0).get("returnValue")), captures.get(0).toString());
         assertEquals("done:y", String.valueOf(captures.get(1).get("returnValue")), captures.get(1).toString());
         assertNull(captures.get(1).get("thrown"), captures.get(1).toString());
+    }
+
+    @Test
+    void aJvmNewerThanTheBundledByteBuddyIsSaidInAddWatchPoint() {
+        int version = Integer.parseInt(System.getProperty("java.specification.version"));
+        boolean experimental = Boolean.getBoolean("net.bytebuddy.experimental");
+        String warning = WatchPointManager.byteBuddyVersionWarning();
+        if (version <= WatchPointManager.BYTE_BUDDY_MAX_JAVA || experimental) {
+            assertNull(warning, "a supported JVM gets no warning: " + warning);
+            return;
+        }
+        assertTrue(warning.contains("Java " + version) && warning.contains("net.bytebuddy.experimental"),
+                "the warning names the JVM and the flag: " + warning);
+        // The answer of add_watch_point carries it, next to "active".
+        if (Boolean.getBoolean("jdk.attach.allowAttachSelf")) {
+            assertEquals("done:pre", new Target().work("pre"));
+            Map<String, Object> added = new WatchPointManager().addWatchPoint(Target.class.getName(), "work");
+            assertEquals("active", added.get("status"), added.toString());
+            assertEquals(warning, added.get("warning"), added.toString());
+        }
     }
 
     @Test

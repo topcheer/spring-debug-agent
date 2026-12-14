@@ -436,7 +436,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 | Tool | Description |
 |------|-------------|
 | `search_loaded_classes` | Find classes by name pattern: loaded classes with the javaagent, otherwise the class path (pre-filtered, 5 s budget); at most 30 matches - the last entry's `complete` says whether the scan covered everything, otherwise refine the pattern |
-| `add_watch_point` | Set a method-level watch point (virtual breakpoint); takes effect on already-loaded classes too *(mutating)* |
+| `add_watch_point` | Set a method-level watch point (virtual breakpoint); takes effect on already-loaded classes too. On Java 25+ classes loaded later need `-Dnet.bytebuddy.experimental=true` (bundled ByteBuddy supports class files up to Java 24) *(mutating)* |
 | `get_watch_results` | Retrieve captured method calls (args, return value, timing) |
 | `list_watch_points` | List all active watch points |
 | `remove_watch_point` | Remove a watch point *(mutating)* |
