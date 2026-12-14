@@ -137,6 +137,7 @@ class AgentClassLoaderRelocationM8Test {
         List<String> stringsNamingTheOriginalPackages = new ArrayList<>();
         java.util.Set<String> relocatedPropertyConstants = new java.util.TreeSet<>();
         String pomProperties = null;
+        String embeddedAgentPomProperties = null;
         try (JarFile jar = new JarFile(JAR.toFile())) {
             for (java.util.Enumeration<JarEntry> e = jar.entries(); e.hasMoreElements(); ) {
                 JarEntry entry = e.nextElement();
@@ -170,6 +171,8 @@ class AgentClassLoaderRelocationM8Test {
                     }
                 } else if (name.equals("META-INF/maven/dev.ggcode/spring-debug-agent-javaagent/pom.properties")) {
                     pomProperties = new String(read(jar, entry), StandardCharsets.US_ASCII);
+                } else if (name.equals("META-INF/maven/dev.ggcode/spring-debug-agent/pom.properties")) {
+                    embeddedAgentPomProperties = new String(read(jar, entry), StandardCharsets.US_ASCII);
                 }
             }
         }
@@ -185,9 +188,34 @@ class AgentClassLoaderRelocationM8Test {
                 "no class name or resource path of the original packages may survive");
         assertEquals(new java.util.TreeSet<>(List.of(JavaAgentBootstrap.BYTE_BUDDY_PROPERTIES)), relocatedPropertyConstants,
                 "the ByteBuddy system properties the bootstrap maps must be the ones the JAR really relocated");
+        // The version is not written down here: the test broke on every version bump while it did (it was
+        // pinned to 0.17.0 until the 0.18.0 release). The guard that matters for a release is that the fat
+        // JAR embeds the agent of its own version - the previous release's agent is what a stale
+        // javaagent/pom.xml would quietly put in - so the two versions inside the JAR must be equal, for a
+        // SNAPSHOT and a release alike, and both must look like a Maven version.
         assertNotNull(pomProperties, "the module's own pom.properties must be inside the fat JAR");
+        assertNotNull(embeddedAgentPomProperties, "the embedded agent's pom.properties must be inside the fat JAR");
         assertTrue(pomProperties.contains("artifactId=spring-debug-agent-javaagent"), pomProperties);
-        assertTrue(pomProperties.contains("version=0.17.0"), pomProperties);
+        assertTrue(embeddedAgentPomProperties.contains("artifactId=spring-debug-agent"), embeddedAgentPomProperties);
+        String moduleVersion = versionOf(pomProperties);
+        String agentVersion = versionOf(embeddedAgentPomProperties);
+        assertNotNull(moduleVersion, pomProperties);
+        assertNotNull(agentVersion, embeddedAgentPomProperties);
+        assertTrue(moduleVersion.matches("\\d+\\.\\d+\\.\\d+(-SNAPSHOT)?"), "a Maven version: " + moduleVersion);
+        System.out.println("EVIDENCE fat JAR versions: javaagent module " + moduleVersion + ", embedded agent " + agentVersion);
+        assertEquals(moduleVersion, agentVersion,
+                "the fat JAR must embed the agent of its own version (release.yml rewrites only agent/pom.xml:"
+                        + " a stale javaagent/pom.xml embeds the previous release's agent)");
+    }
+
+    /** The {@code version} line of a {@code pom.properties} content, or null. */
+    private static String versionOf(String pomProperties) {
+        for (String line : pomProperties.split("\\R")) {
+            if (line.startsWith("version=")) {
+                return line.substring("version=".length()).trim();
+            }
+        }
+        return null;
     }
 
     @Test
