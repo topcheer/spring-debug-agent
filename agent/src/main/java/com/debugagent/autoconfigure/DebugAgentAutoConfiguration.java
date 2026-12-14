@@ -178,6 +178,11 @@ public class DebugAgentAutoConfiguration {
         return new AllocProfileInspector();
     }
 
+    /** Thread changes since the previous call (M8 step 3, platform-specific diff_threads). */
+    @Bean
+    public ThreadDiffInspector threadDiffInspector() {
+        return new ThreadDiffInspector();
+    }
 
 
     /** The CORS policy of the host and of the agent's own endpoints (M8 contract get_cors_config). */
@@ -582,6 +587,7 @@ public class DebugAgentAutoConfiguration {
         addIfExists(ctx, HealthInspector.class, inspectors);
         addIfExists(ctx, CorsInspector.class, inspectors);
         addIfExists(ctx, AllocProfileInspector.class, inspectors);
+        addIfExists(ctx, ThreadDiffInspector.class, inspectors);
         addIfExists(ctx, TaskInspector.class, inspectors);
         addIfExists(ctx, CacheInspector.class, inspectors);
         addIfExists(ctx, JpaInspector.class, inspectors);

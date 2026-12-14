@@ -153,8 +153,10 @@ public class StandaloneInspectorFactory {
         addInspector(inspectors, createContextAware(new EventInspector()));
         addInspector(inspectors, createContextAware(new BeanGraphInspector()));
         addInspector(inspectors, new ProfilingInspector());
-        // M8 step 3: a JDK-only window (contract get_alloc_profile). Usable without a Spring context.
+        // M8 step 3: a JDK-only window (contract get_alloc_profile) and the thread snapshot diff
+        // (platform-specific diff_threads). Usable without a Spring context.
         addInspector(inspectors, new AllocProfileInspector());
+        addInspector(inspectors, new ThreadDiffInspector());
         addInspector(inspectors, createContextAware(new ThreadPoolInspector()));
         addInspector(inspectors, createContextAware(new TlsInspector()));
         addInspector(inspectors, createContextAware(new OpenApiInspector()));
