@@ -139,6 +139,13 @@
             <version>3.3.4</version>
             <scope>provided</scope>
         </dependency>
+        <!-- Micrometer Tracing: provided scope - the javaagent registers the agent's span collector on the host's registries (M8) -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-tracing</artifactId>
+            <version>1.3.4</version>
+            <scope>provided</scope>
+        </dependency>
 
         <!-- SLF4J API -->
         <dependency>

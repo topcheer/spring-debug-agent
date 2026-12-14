@@ -26,6 +26,22 @@ public class TracingInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
+    /**
+     * Adds one finished span to the ring buffer (newest last) and drops the oldest beyond {@link #MAX_SPANS}.
+     * Fed by {@link TracingObservationCollector}; package-visible so the collector is the only writer.
+     */
+    void recordSpan(Map<String, Object> span) {
+        if (span == null) {
+            return;
+        }
+        synchronized (recentSpans) {
+            recentSpans.add(span);
+            while (recentSpans.size() > MAX_SPANS) {
+                recentSpans.remove(0);
+            }
+        }
+    }
+
     @DebugTool(description = "Check whether OpenTelemetry or Micrometer Tracing is active. Reports tracer type, configured exporter, and sampling configuration. Useful to verify tracing is wired correctly.")
     public Map<String, Object> getTraceInfo() {
         Map<String, Object> result = new LinkedHashMap<>();

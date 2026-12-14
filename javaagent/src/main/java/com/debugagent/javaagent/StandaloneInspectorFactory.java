@@ -10,6 +10,7 @@ import com.debugagent.tool.ToolExecutor;
 import com.debugagent.tool.ToolRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 
@@ -235,8 +236,11 @@ public class StandaloneInspectorFactory {
                     () -> createContextAware(new CloudInspector()));
 
             // v0.6.0 Tier S
-            addIfClassPresent(inspectors, "io.micrometer.tracing.Tracer",
-                    () -> createContextAware(new TracingInspector()));
+            addIfClassPresent(inspectors, "io.micrometer.tracing.Tracer", () -> {
+                TracingInspector tracingInspector = createContextAware(new TracingInspector());
+                registerObservationCollector(tracingInspector);
+                return tracingInspector;
+            });
             addIfClassPresent(inspectors, "org.springframework.data.mongodb.core.MongoTemplate",
                     () -> createContextAware(new MongoDbInspector()));
             addIfClassPresent(inspectors,
@@ -360,6 +364,31 @@ public class StandaloneInspectorFactory {
             }
         }
         return inspector;
+    }
+
+    /**
+     * Feeds the span buffer of the tracing inspector from the host's Micrometer observations (M8, old
+     * defect 4). The embedded starter gets this through a bean that Spring Boot registers itself; the
+     * javaagent has no such bean, so it registers the collector on every {@code ObservationRegistry}
+     * bean of the host. Only attempted when Micrometer Observation is on the host's class path.
+     */
+    private void registerObservationCollector(TracingInspector tracingInspector) {
+        if (springContext == null) {
+            return;
+        }
+        try {
+            Class<?> registryClass = Class.forName("io.micrometer.observation.ObservationRegistry",
+                    false, springContext.getClassLoader());
+            String serviceName = springContext.getEnvironment().getProperty("spring.application.name");
+            for (Object registry : springContext.getBeansOfType(registryClass).values()) {
+                ((ObservationRegistry) registry).observationConfig()
+                        .observationHandler(new TracingObservationCollector(tracingInspector, serviceName));
+            }
+        } catch (ClassNotFoundException | NoClassDefFoundError e) {
+            // Micrometer Observation is not on the host's class path: the span tools stay empty.
+        } catch (Throwable t) {
+            log.debug("Could not register the span collector on the host's ObservationRegistry: {}", t.getMessage());
+        }
     }
 
     /**

@@ -689,4 +689,23 @@ public class DebugAgentAutoConfiguration {
         registration.setAsyncSupported(true);
         return registration;
     }
+
+    /**
+     * Feeds the span tools of {@link TracingInspector} from Micrometer observations (M8, old defect 4:
+     * nothing ever recorded a span). Spring Boot registers every {@code ObservationHandler} bean with its
+     * {@code ObservationRegistry}, so this collector sees every observation that stops (HTTP server
+     * requests, RestTemplate / RestClient calls, scheduled tasks, user observations) together with the
+     * trace ids of the active tracer. Loaded only when Micrometer Observation is on the class path, which
+     * is also what gates {@link TracingInspector}; the javaagent registers the collector itself on the
+     * host's registries because it builds its inspectors without Spring.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "io.micrometer.tracing.Tracer")
+    static class TracingObservationConfiguration {
+
+        @Bean
+        public TracingObservationCollector tracingObservationCollector(TracingInspector tracingInspector, ApplicationContext ctx) {
+            return new TracingObservationCollector(tracingInspector, ctx.getEnvironment().getProperty("spring.application.name"));
+        }
+    }
 }
