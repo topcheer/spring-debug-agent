@@ -60,19 +60,21 @@ public final class SecretRedactor {
 
     private static final Pattern SESSION_FINGERPRINT_PATTERN = Pattern.compile("^sha256:[0-9a-f]{8}$");
 
+    private static final String PEM_BEGIN = "-----BEGIN ";
+    private static final String PEM_END = "-----END ";
+    private static final String PEM_KEY_SUFFIX = "PRIVATE KEY-----";
+
     // ---- Value-based secret patterns (applied to every string regardless of key name) ----
-
-    private static final Pattern PEM_PRIVATE_KEY_BLOCK = Pattern.compile(
-            "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----");
-
-    private static final Pattern PEM_PRIVATE_KEY_TRUNCATED = Pattern.compile(
-            "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*");
 
     // URL userinfo and JWT values are matched by the linear scanners redactUrlUserInfo and redactJwtTokens
     // below (M8 rule R): their regex forms backtracked quadratically on long strings (about 7 s for
     // 50,000 characters). The regexes they are equivalent to:
     //   URL userinfo: ([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s:@?#]+):([^/\s@?#]+)@  ->  "$1" + REDACTED + "@"
     //   JWT:          (?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9_-])
+    // The PEM block regex became redactPemBlocks (M8, pem_flood): its lazy [\s\S]*? scanned to the end
+    // of the text from every BEGIN header that has no END, which is quadratic on a flood of headers.
+    //   block:     -----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----
+    //   truncated: -----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*
 
     private static final Pattern SECRET_PREFIX_PATTERN = Pattern.compile(
             "(?<![A-Za-z0-9_])(?:"
@@ -260,8 +262,7 @@ public final class SecretRedactor {
         }
         String s = input;
         if (s.contains("PRIVATE KEY-----")) {
-            s = PEM_PRIVATE_KEY_BLOCK.matcher(s).replaceAll(REDACTED);
-            s = PEM_PRIVATE_KEY_TRUNCATED.matcher(s).replaceAll(REDACTED);
+            s = redactPemBlocks(s);
         }
         if (s.contains("eyJ")) {
             s = redactJwtTokens(s);
@@ -279,6 +280,84 @@ public final class SecretRedactor {
     }
 
     // ==================== Linear value scanners (M8 rule R) ====================
+
+    /**
+     * Linear-time equivalent of the two PEM replacements redactString used before M8, in that order:
+     * the block regex (a BEGIN header, anything, the nearest END header) and the truncated-block
+     * regex (a BEGIN header to the end of the text), each replaced by {@link #REDACTED}.
+     *
+     * <p>A header is {@code -----BEGIN } or {@code -----END }, a run of upper-case letters, digits and
+     * spaces, then {@code PRIVATE KEY-----}. The block regex's lazy {@code [\s\S]*?} expanded from
+     * every BEGIN header to the end of the text when no END followed, which is quadratic on a text
+     * made of BEGIN headers (422 ms for 50,000 characters). A match always contains exactly one BEGIN
+     * header, so each BEGIN is examined once: it takes the first valid END header after it; when none
+     * follows, no later BEGIN has one either and the truncated form covers from this BEGIN to the end.
+     */
+    static String redactPemBlocks(String s) {
+        int len = s.length();
+        int from = 0;
+        int copied = 0;
+        StringBuilder out = null;
+        while (true) {
+            int begin = s.indexOf(PEM_BEGIN, from);
+            if (begin < 0) {
+                break;
+            }
+            int headerEnd = pemHeaderEnd(s, begin, PEM_BEGIN);
+            if (headerEnd < 0) {
+                from = begin + 1;
+                continue;
+            }
+            int end = headerEnd;
+            int blockEnd = -1;
+            while (true) {
+                int candidate = s.indexOf(PEM_END, end);
+                if (candidate < 0) {
+                    break;
+                }
+                int candidateEnd = pemHeaderEnd(s, candidate, PEM_END);
+                if (candidateEnd >= 0) {
+                    blockEnd = candidateEnd;
+                    break;
+                }
+                end = candidate + 1;
+            }
+            if (out == null) {
+                out = new StringBuilder(len + 32);
+            }
+            out.append(s, copied, begin).append(REDACTED);
+            if (blockEnd < 0) {
+                copied = len;
+                break;
+            }
+            copied = blockEnd;
+            from = blockEnd;
+        }
+        if (out == null) {
+            return s;
+        }
+        out.append(s, copied, len);
+        return out.toString();
+    }
+
+    /**
+     * End (exclusive) of the marker header that starts with {@code prefix} at {@code start}, or -1
+     * when the run between the prefix and the first {@code PRIVATE KEY-----} holds any other character.
+     */
+    private static int pemHeaderEnd(String s, int start, String prefix) {
+        int body = start + prefix.length();
+        int suffix = s.indexOf(PEM_KEY_SUFFIX, body);
+        if (suffix < 0) {
+            return -1;
+        }
+        for (int i = body; i < suffix; i++) {
+            char c = s.charAt(i);
+            if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ')) {
+                return -1;
+            }
+        }
+        return suffix + PEM_KEY_SUFFIX.length();
+    }
 
     private static boolean isUrlSchemeChar(char c) {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
