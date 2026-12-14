@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <!--
+      Conflict host for M8 old defect 5 (javaagent relocation). NOT part of the reactor: it lives under
+      src/test so Maven ignores it; JavaAgentRelocationConflictM8Test builds it with its own Maven run.
+
+      A Spring Boot 3.3.4 application whose Jackson is deliberately OLDER than the one the javaagent
+      bundles (Boot 3.3.4 manages 2.17.2; the agent fat JAR holds 2.17.2): before the relocation the
+      agent ran on whatever Jackson this host had, or the host on the agent's. The application prints the
+      Jackson it really loads, so the test can show who is affected before and after.
+    -->
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.3.4</version>
+        <relativePath/>
+    </parent>
+    <groupId>probe</groupId>
+    <artifactId>conflict-host</artifactId>
+    <version>1.0</version>
+
+       <properties>
+        <java.version>17</java.version>
+         <!-- The conflict: the BOM property Boot's dependency management reads for every Jackson artifact. -->
+        <jackson-bom.version>2.15.4</jackson-bom.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- `mvn package` yields the Boot fat JAR (java -javaagent:agent.jar -jar target/conflict-host-1.0.jar),
+                 the deployment style of the README; the plain-classpath mode runs target/classes plus the
+                 dependency classpath instead. -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -1,0 +1,214 @@
+package com.debugagent.javaagent;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.tools.ToolProvider;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * M8 old defect 5: the javaagent fat JAR relocates the two libraries it bundles
+ * ({@code net.bytebuddy} -> {@code com.debugagent.internal.bytebuddy},
+ * {@code com.fasterxml.jackson} -> {@code com.debugagent.internal.jackson}), and
+ * {@link AgentClassLoader} - child-first for everything under {@code com.debugagent.internal.} - loads
+ * them as the agent's own private copies. This pins the new behaviour:
+ *
+ * <ul>
+ *   <li>the loader rule: a class under {@code com.debugagent.internal.} comes from the agent's own JAR,
+ *       the same library under its original name comes from the host (parent-first), so the two never
+ *       share a Class object;</li>
+ *   <li>the shaded JAR (when it has been built): no class under the original package names, the
+ *       relocated ones present, the module's own {@code pom.properties} inside, and the relocated
+ *       Jackson / ByteBuddy classes really loadable child-first;</li>
+ *   <li>the documented ByteBuddy system properties keep working although the shade plugin relocated the
+ *       string constants ByteBuddy reads ({@link JavaAgentBootstrap#mapByteBuddySystemProperties()}).</li>
+ * </ul>
+ */
+class AgentClassLoaderRelocationM8Test {
+
+    private static final Path JAR = Paths.get("target", "spring-debug-agent-javaagent.jar");
+
+    @Test
+    void relocatedNamesAreTheAgentsOwnAndOriginalNamesComeFromTheHost(@TempDir Path dir) throws Exception {
+        // A stand-in for a relocated library class: compiled into a directory the loader owns.
+        Path marker = dir.resolve("com/debugagent/internal/jackson/Marker.java");
+        Files.createDirectories(marker.getParent());
+        Files.writeString(marker, """
+                package com.debugagent.internal.jackson;
+                public final class Marker { public static final String FROM = "agent"; }
+                """);
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "-d", dir.toString(), marker.toString()),
+                "the marker class must compile");
+
+        try (AgentClassLoader agentCL = new AgentClassLoader(new URL[]{dir.toUri().toURL()}, getClass().getClassLoader())) {
+            Class<?> own = agentCL.loadClass("com.debugagent.internal.jackson.Marker");
+            assertSame(agentCL, own.getClassLoader(), "com.debugagent.internal.* is loaded by the agent loader itself");
+            assertEquals("agent", own.getField("FROM").get(null));
+
+            // The host's copy of the library keeps its name and stays the parent's: no shared identity.
+            Class<?> relocatedNameInHost = agentCL.loadClass("com.fasterxml.jackson.databind.ObjectMapper");
+            assertSame(com.fasterxml.jackson.databind.ObjectMapper.class, relocatedNameInHost,
+                    "the original name resolves through the parent (the host's Jackson)");
+            assertNotSame(own.getClassLoader(), relocatedNameInHost.getClassLoader());
+        }
+    }
+
+    @Test
+    void theBootstrapRulesAreUnchanged() throws Exception {
+        // Bootstrap classes stay parent-first: same Class object in the system loader and the agent loader.
+        ClassLoader parent = getClass().getClassLoader();
+        try (AgentClassLoader agentCL = new AgentClassLoader(new URL[0], parent)) {
+            assertSame(JavaAgentBootstrap.class, agentCL.loadClass("com.debugagent.javaagent.JavaAgentBootstrap"));
+            assertSame(AgentConfig.class, agentCL.loadClass("com.debugagent.javaagent.AgentConfig"));
+            assertSame(String.class, agentCL.loadClass("java.lang.String"), "JDK types stay with the platform loader");
+            // A launcher class with nothing in our JAR falls through to the parent as before.
+            assertSame(AgentLauncher.class, agentCL.loadClass("com.debugagent.javaagent.AgentLauncher"));
+        }
+    }
+
+    @Test
+    void theDocumentedByteBuddyPropertiesAreMappedOntoTheirRelocatedNames() {
+        String relocatedPrefix = "com.debugagent.internal.bytebuddy.";
+        String documentedPrefix = "net.bytebuddy.";
+        Map<String, String> saved = new HashMap<>();
+        try {
+            for (String property : JavaAgentBootstrap.BYTE_BUDDY_PROPERTIES) {
+                saved.put(documentedPrefix + property, System.getProperty(documentedPrefix + property));
+                saved.put(relocatedPrefix + property, System.getProperty(relocatedPrefix + property));
+                System.clearProperty(relocatedPrefix + property);
+                System.setProperty(documentedPrefix + property, "doc-" + property);
+            }
+            JavaAgentBootstrap.mapByteBuddySystemProperties();
+            for (String property : JavaAgentBootstrap.BYTE_BUDDY_PROPERTIES) {
+                assertEquals("doc-" + property, System.getProperty(relocatedPrefix + property),
+                        "the documented property must reach the relocated ByteBuddy: " + property);
+            }
+
+            // Nothing to map when the documented names are unset; an explicit relocated value is not overridden.
+            for (String property : JavaAgentBootstrap.BYTE_BUDDY_PROPERTIES) {
+                System.clearProperty(documentedPrefix + property);
+                System.clearProperty(relocatedPrefix + property);
+            }
+            System.setProperty(relocatedPrefix + "experimental", "explicit");
+            JavaAgentBootstrap.mapByteBuddySystemProperties();
+            assertEquals("explicit", System.getProperty(relocatedPrefix + "experimental"),
+                    "an explicit relocated value is not overridden");
+            assertNull(System.getProperty(relocatedPrefix + "naming"),
+                    "nothing is mapped when the documented name is unset");
+        } finally {
+            for (Map.Entry<String, String> entry : saved.entrySet()) {
+                if (entry.getValue() == null) {
+                    System.clearProperty(entry.getKey());
+                } else {
+                    System.setProperty(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+    }
+
+    @Test
+    void shadedJarHoldsNoClassUnderTheOriginalLibraryNames() throws Exception {
+        Assumptions.assumeTrue(Files.isRegularFile(JAR),
+                "needs the shaded JAR: mvn -q -B -pl javaagent -am package -DskipTests (see javaagent/scripts/relocation-evidence.sh)");
+        List<String> originalJackson = new ArrayList<>();
+        List<String> originalByteBuddy = new ArrayList<>();
+        int relocatedJackson = 0;
+        int relocatedByteBuddy = 0;
+        List<String> stringsNamingTheOriginalPackages = new ArrayList<>();
+        java.util.Set<String> relocatedPropertyConstants = new java.util.TreeSet<>();
+        String pomProperties = null;
+        try (JarFile jar = new JarFile(JAR.toFile())) {
+            for (java.util.Enumeration<JarEntry> e = jar.entries(); e.hasMoreElements(); ) {
+                JarEntry entry = e.nextElement();
+                String name = entry.getName();
+                if (name.endsWith(".class")) {
+                    if (name.startsWith("com/fasterxml/jackson/")) {
+                        originalJackson.add(name);
+                    } else if (name.startsWith("net/bytebuddy/")) {
+                        originalByteBuddy.add(name);
+                    } else if (name.startsWith("com/debugagent/internal/jackson/")) {
+                        relocatedJackson++;
+                    } else if (name.startsWith("com/debugagent/internal/bytebuddy/")) {
+                        relocatedByteBuddy++;
+                    }
+                    if (!name.startsWith("com/debugagent/internal/")) {
+                        continue;
+                    }
+                    String constants = new String(read(jar, entry), StandardCharsets.ISO_8859_1);
+                    for (String property : JavaAgentBootstrap.BYTE_BUDDY_PROPERTIES) {
+                        if (constants.contains("com.debugagent.internal.bytebuddy." + property)
+                                && entry.getName().startsWith("com/debugagent/internal/bytebuddy/")) {
+                            relocatedPropertyConstants.add(property);
+                        }
+                    }
+                    if (constants.contains("net.bytebuddy.experimental") || constants.contains("net/bytebuddy/")
+                            || constants.contains("com/fasterxml/jackson/") || constants.contains("com/fasterxml/jackson/")) {
+                        stringsNamingTheOriginalPackages.add(name);
+                    }
+                } else if (name.equals("META-INF/maven/dev.ggcode/spring-debug-agent-javaagent/pom.properties")) {
+                    pomProperties = new String(read(jar, entry), StandardCharsets.US_ASCII);
+                }
+            }
+        }
+        System.out.println("EVIDENCE jar classes: jackson under com/fasterxml/jackson=" + originalJackson.size()
+                + ", bytebuddy under net/bytebuddy=" + originalByteBuddy.size()
+                + ", relocated jackson=" + relocatedJackson + ", relocated bytebuddy=" + relocatedByteBuddy
+                + ", size=" + Files.size(JAR));
+        assertEquals(List.of(), originalJackson, "Jackson classes must not stay under com.fasterxml.jackson");
+        assertEquals(List.of(), originalByteBuddy, "ByteBuddy classes must not stay under net.bytebuddy");
+        assertTrue(relocatedJackson > 1000, "the relocated Jackson copy: " + relocatedJackson);
+        assertTrue(relocatedByteBuddy > 2000, "the relocated ByteBuddy copy: " + relocatedByteBuddy);
+        assertEquals(List.of(), stringsNamingTheOriginalPackages,
+                "no class name or resource path of the original packages may survive");
+        assertEquals(new java.util.TreeSet<>(List.of(JavaAgentBootstrap.BYTE_BUDDY_PROPERTIES)), relocatedPropertyConstants,
+                "the ByteBuddy system properties the bootstrap maps must be the ones the JAR really relocated");
+        assertNotNull(pomProperties, "the module's own pom.properties must be inside the fat JAR");
+        assertTrue(pomProperties.contains("artifactId=spring-debug-agent-javaagent"), pomProperties);
+        assertTrue(pomProperties.contains("version=0.17.0"), pomProperties);
+    }
+
+    @Test
+    void theRealRelocatedClassesLoadChildFirst() throws Exception {
+        Assumptions.assumeTrue(Files.isRegularFile(JAR),
+                "needs the shaded JAR: mvn -q -B -pl javaagent -am package -DskipTests (see javaagent/scripts/relocation-evidence.sh)");
+        try (AgentClassLoader agentCL = new AgentClassLoader(new URL[]{JAR.toUri().toURL()}, getClass().getClassLoader())) {
+            Class<?> jackson = agentCL.loadClass("com.debugagent.internal.jackson.databind.ObjectMapper");
+            Class<?> byteBuddy = agentCL.loadClass("com.debugagent.internal.bytebuddy.agent.ByteBuddyAgent");
+            assertSame(agentCL, jackson.getClassLoader(), "relocated Jackson is the agent's own copy");
+            assertSame(agentCL, byteBuddy.getClassLoader(), "relocated ByteBuddy is the agent's own copy");
+            assertNotSame(com.fasterxml.jackson.databind.ObjectMapper.class, jackson);
+            // The relocated Jackson works: parse and write with it.
+            Object mapper = jackson.getConstructor().newInstance();
+            Object tree = jackson.getMethod("readTree", String.class).invoke(mapper, "{\"ok\":[1,2,3]}");
+            String written = (String) jackson.getMethod("writeValueAsString", Object.class).invoke(mapper, tree);
+            assertEquals("{\"ok\":[1,2,3]}", written);
+        }
+    }
+
+    private static byte[] read(JarFile jar, JarEntry entry) throws IOException {
+        try (InputStream in = jar.getInputStream(entry)) {
+            return in.readAllBytes();
+        }
+    }
+}

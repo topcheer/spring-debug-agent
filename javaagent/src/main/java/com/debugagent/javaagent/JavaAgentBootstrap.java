@@ -94,6 +94,7 @@ public class JavaAgentBootstrap {
             }
 
             // Install ByteBuddy transformer to capture Spring context
+            mapByteBuddySystemProperties();
             installSpringContextInterceptor();
 
             // Flight recorder: sampling starts at premain, not when the Spring context shows up, so the
@@ -158,6 +159,35 @@ public class JavaAgentBootstrap {
                     .invoke(null, config.isEnabled(), config.isRuntimeToggle(), config.getEnabledFile());
         } catch (Throwable t) {
             System.err.println("[spring-debug-agent] Runtime switch not configured (suppressed): " + t);
+        }
+    }
+
+    /** The ByteBuddy system properties the shade plugin relocated with the package (checked against the JAR). */
+    static final String[] BYTE_BUDDY_PROPERTIES = {
+            "experimental",              // accept class files newer than ByteBuddy knows
+            "naming",                    // naming strategy for auxiliary types
+            "agent.attacher.dump"        // dump the output of the self-attach process
+    };
+
+    /**
+     * The shade plugin relocates ByteBuddy with its package, and with it the string constants of the
+     * system properties ByteBuddy reads ({@link #BYTE_BUDDY_PROPERTIES}): the relocated copy looks for
+     * {@code com.debugagent.internal.bytebuddy.<name>}. A host that sets a documented name must keep
+     * working, so premain copies each value onto the relocated name before the first ByteBuddy use; a
+     * value set directly under a relocated name is not overridden. Never affects the host application.
+     * Package-visible for tests.
+     */
+    static void mapByteBuddySystemProperties() {
+        for (String property : BYTE_BUDDY_PROPERTIES) {
+            try {
+                String relocated = "com.debugagent.internal.bytebuddy." + property;
+                String documented = System.getProperty("net.bytebuddy." + property);
+                if (documented != null && System.getProperty(relocated) == null) {
+                    System.setProperty(relocated, documented);
+                }
+            } catch (Throwable t) {
+                System.err.println("[spring-debug-agent] ByteBuddy property " + property + " not mapped (suppressed): " + t);
+            }
         }
     }
 

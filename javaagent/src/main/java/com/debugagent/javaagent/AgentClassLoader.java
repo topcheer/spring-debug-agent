@@ -4,9 +4,9 @@ import java.net.URL;
 import java.net.URLClassLoader;
 
 /**
- * Custom ClassLoader that loads {@code com.debugagent.*} classes from itself first
- * (child-first), while delegating everything else (Spring, JDK, ByteBuddy, etc.)
- * to the parent ClassLoader.
+ * Custom ClassLoader that loads {@code com.debugagent.internal.*} (the agent's relocated packages
+ * and its relocated copies of ByteBuddy and Jackson) from itself first (child-first), while delegating
+ * everything else (Spring, JDK, SLF4J, the host's own libraries) to the parent ClassLoader.
  *
  * <h3>Why child-first for agent classes?</h3>
  * The javaagent JAR is loaded by the System ClassLoader. When the agent captures
@@ -20,10 +20,21 @@ import java.net.URLClassLoader;
  * a child-first CL whose parent is the <em>app's</em> ClassLoader, the inspector
  * classes resolve Spring types through the parent.
  *
- * <h3>Why parent-first for non-agent classes?</h3>
- * ByteBuddy, Jackson, SLF4J etc. should be shared with the System CL to avoid
- * having two incompatible copies. Using parent-first delegation ensures a single
- * class identity for library classes.
+ * <h3>What stays parent-first, and what the agent keeps to itself</h3>
+ * Spring, the JDK, SLF4J and every other host library are shared with the app's ClassLoader
+ * through parent-first delegation, so the agent and the host see one class identity for them.
+ * The two libraries the agent JAR bundles are a different matter (M8 old defect 5): ByteBuddy and
+ * Jackson are relocated by the shade plugin to {@code com.debugagent.internal.bytebuddy} and
+ * {@code com.debugagent.internal.jackson} and therefore child-first here. The agent JAR sits on the
+ * system class path, so without the relocation a parent-first host (a Spring Boot fat JAR) resolved
+ * Jackson from the agent JAR and silently ran the agent's 2.17.2 instead of its own, while on a
+ * plain class path the agent ran on the host's version. Nobody depends on the shared identity: the
+ * agent never takes a Jackson object from the host (it renders host values with {@code toString()}),
+ * and the bootstrap classes that use ByteBuddy from the system ClassLoader
+ * ({@link JavaAgentBootstrap}, {@link SpringRunAdvice}) find the relocated classes in the same JAR.
+ * The agent's own {@code WatchPointManager} then works with a second copy of ByteBuddy loaded here;
+ * the two copies never exchange ByteBuddy types (they only share the JVM's {@code Instrumentation}).
+ * {@code AgentClassLoaderRelocationM8Test} and {@code JavaAgentRelocationConflictM8Test} pin this.
  *
  * <h3>The flight recorder is deliberately not relocated</h3>
  * {@code com.debugagent.metrics.*} stays un-relocated and is therefore parent-first here: the
@@ -59,7 +70,8 @@ public class AgentClassLoader extends URLClassLoader {
             // 2. For relocated agent classes and agent launcher classes — child-first
             //    (load from our own JAR so Spring types resolve through parent app CL)
             //
-            //    Relocated packages: com.debugagent.internal.* (shaded from com.debugagent.engine/inspector/etc.)
+            //    Relocated packages: com.debugagent.internal.* (shaded from com.debugagent.engine/inspector/etc.,
+            //    and since M8 the agent's private copies of net.bytebuddy and com.fasterxml.jackson)
             //    Non-relocated classes that need Spring visibility (and their inner classes):
             //      - AgentLauncher, StandaloneInspectorFactory, AgentHttpServer
             //
