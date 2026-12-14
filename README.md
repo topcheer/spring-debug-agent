@@ -384,7 +384,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 | `get_heap_histogram` | Object count and size per class (HotSpot DiagnosticCommand) |
 | `get_buffer_pool_stats` | DirectByteBuffer and MappedByteBuffer usage |
 | `get_system_properties` | JVM system properties (java.version, os.name, etc.) with prefix filtering |
-| `get_process_info` | Process-level info: PID, CPU usage, memory limits, container detection |
+| `get_process_info` | Process-level info: PID, host name, CPU usage, memory limits, container detection |
 | `get_thread_contention` | Thread lock contention analysis: blocked threads, lock owners, wait times |
 | `get_lock_owners` | Lock ownership map: which threads hold locks, which threads are waiting |
 | `get_deadlock_graph` | Deadlock dependency graph with full cycle and stack traces |

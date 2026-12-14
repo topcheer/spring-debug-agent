@@ -537,6 +537,13 @@ public class JvmInspector {
             result.put("pid", "unknown");
         }
 
+        // Host name (the leader's ruling of 2026-12-14 on the narrower equivalents): null when it cannot be read.
+        try {
+            result.put("hostname", java.net.InetAddress.getLocalHost().getHostName());
+        } catch (Exception e) {
+            result.put("hostname", null);
+        }
+
         // CPU
         try {
             OperatingSystemMXBean osBean = ManagementFactory.getOperatingSystemMXBean();
