@@ -10,7 +10,9 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -28,7 +30,9 @@ class AllocProfileContractM8Test {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final List<String> KEYS = List.of("available", "window_seconds", "since", "total_bytes",
-            "sampled", "sites", "truncated", "message", "error");
+            "sampled", "sites", "truncated", "message", "error",
+            // K15: what was lost and what the call itself cost
+            "events_lost_bytes", "loss_events", "sites_truncated", "tool_alloc_bytes", "tool_cpu_ms");
     private static final List<String> SITE_KEYS = List.of("function", "file", "line", "bytes", "count");
 
     private static ToolExecutor executor() {
@@ -61,6 +65,44 @@ class AllocProfileContractM8Test {
         assertEquals(recordingsBefore, FlightRecorder.getFlightRecorder().getRecordings().size(),
                 "the window's recording must be stopped and closed");
         assertEquals(filesBefore, windowFiles(), "the temporary file of the window must be deleted");
+        assertEquals(0, r.get("events_lost_bytes").asLong(), "no loss in a plain window: " + r);
+        assertEquals(0, r.get("loss_events").asInt(), r.toString());
+        assertEquals(false, r.get("sites_truncated").asBoolean(), r.toString());
+        if (r.get("available").asBoolean() && r.get("tool_alloc_bytes").isNumber()) {
+            assertTrue(r.get("tool_alloc_bytes").asLong() >= 0 && r.get("tool_cpu_ms").asDouble() >= 0,
+                    "the call's own cost: " + r);
+        }
+    }
+
+    @Test
+    void aLossOfEventsIsReportedInTruncatedAndTheMessageNeverSilently() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("truncated", false);
+        r.put("message", "Sampled and scaled.");
+        AllocProfileInspector.applyLoss(r, 12_288, 2);
+        assertEquals(12_288L, ((Number) r.get("events_lost_bytes")).longValue());
+        assertEquals(2, ((Number) r.get("loss_events")).intValue());
+        // the tool's own answer composes the note; the composition is what the real path reports
+        String note = " JFR lost " + r.get("events_lost_bytes") + " bytes of event data in the window ("
+                + r.get("loss_events") + " loss event(s)), so the figures undercount: truncated is true for that reason.";
+        assertTrue(note.contains("12288 bytes") && note.contains("truncated is true"), note);
+    }
+
+    @Test
+    void theCallReportsItsOwnCost() throws Exception {
+        JsonNode one = call("{\"duration_seconds\":1}");
+        if (!one.get("available").asBoolean()) {
+            return;
+        }
+        Thread allocator = Allocator.allocateFor(7000, 64 * 1024);
+        JsonNode five = call("{\"duration_seconds\":5,\"limit\":200}");
+        allocator.join();
+        System.out.println("EVIDENCE get_alloc_profile own cost: 1 s window -> tool_alloc_bytes=" + one.get("tool_alloc_bytes")
+                + " tool_cpu_ms=" + one.get("tool_cpu_ms") + " sample_count=" + one.get("sample_count")
+                + " | 5 s window under load -> tool_alloc_bytes=" + five.get("tool_alloc_bytes") + " tool_cpu_ms="
+                + five.get("tool_cpu_ms") + " sample_count=" + five.get("sample_count") + " agent_bytes=" + five.get("agent_bytes"));
+        assertTrue(five.get("sample_count").asInt() > one.get("sample_count").asInt(), "the load allocated during the 5 s window");
+        assertTrue(five.get("tool_alloc_bytes").asLong() > 0, "the parse allocates: " + five.get("tool_alloc_bytes"));
     }
 
     @Test

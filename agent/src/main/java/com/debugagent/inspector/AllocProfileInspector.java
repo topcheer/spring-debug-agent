@@ -36,6 +36,8 @@ public class AllocProfileInspector {
     static final int MIN_JDK = 14;
     static final int SAMPLE_EVENT_JDK = 16;
     static final String AGENT_PACKAGE = "com.debugagent";
+    /** JFR's event for data it lost: "Data could not be copied out from a buffer, typically because of contention". */
+    static final String LOSS_EVENT = "jdk.DataLoss";
     /** Package prefixes of the JDK: a site is the first frame outside these. */
     static final List<String> JDK_PACKAGES = List.of("java.", "javax.", "jdk.", "sun.", "com.sun.");
 
@@ -47,6 +49,17 @@ public class AllocProfileInspector {
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("error", null);
+        // K15: what the call itself costs on its own thread (the recording's Java-side work and the parsing).
+        java.lang.management.ThreadMXBean bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        com.sun.management.ThreadMXBean sunBean = bean instanceof com.sun.management.ThreadMXBean s ? s : null;
+        boolean costSupported = sunBean != null && sunBean.isThreadAllocatedMemorySupported()
+                && sunBean.isThreadCpuTimeSupported();
+        if (costSupported) {
+            sunBean.setThreadAllocatedMemoryEnabled(true);
+            sunBean.setThreadCpuTimeEnabled(true);
+        }
+        long alloc0 = costSupported ? sunBean.getThreadAllocatedBytes(Thread.currentThread().getId()) : -1;
+        long cpu0 = costSupported ? sunBean.getCurrentThreadCpuTime() : -1;
         int seconds = clamp(durationSeconds == null ? 5 : durationSeconds, 1, 30);
         int maxSites = clamp(limit == null ? 20 : limit, 1, 200);
         boolean withAgent = Boolean.TRUE.equals(includeAgent);
@@ -63,6 +76,8 @@ public class AllocProfileInspector {
         }
 
         Map<String, Map<String, String>> events = new LinkedHashMap<>();
+        // JFR's own account of data it could not copy out of a buffer (K15): a loss is reported, never silent.
+        events.put(LOSS_EVENT, JfrWindow.settings("enabled", "true", "threshold", "0 ms"));
         if (jdk >= SAMPLE_EVENT_JDK) {
             events.put("jdk.ObjectAllocationSample", JfrWindow.settings("throttle", "500/s", "stackTrace", "true"));
         } else {
@@ -79,6 +94,9 @@ public class AllocProfileInspector {
             Thread.currentThread().interrupt();
             result.put("available", true);
             result.put("error", "The window was interrupted before it ended.");
+            result.put("events_lost_bytes", 0);
+            result.put("loss_events", 0);
+            putCost(result, sunBean, costSupported, alloc0, cpu0);
             return result;
         }
 
@@ -91,7 +109,14 @@ public class AllocProfileInspector {
         long agentBytes = 0;
         int agentSamples = 0;
         long jdkOnlyBytes = 0;
+        long lostBytes = 0;
+        int lossEvents = 0;
         for (RecordedEvent event : window.events()) {
+            if (LOSS_EVENT.equals(event.getEventType().getName())) {
+                lossEvents++;
+                lostBytes += event.getLong("amount");
+                continue;
+            }
             long weight = event.getLong("weight");
             RecordedClass type = event.getClass("objectClass");
             totalBytes += weight;
@@ -146,7 +171,10 @@ public class AllocProfileInspector {
         }
         boolean noStacks = samples > 0 && noStack == samples;
         result.put("sites", noStacks ? null : siteList);
-        result.put("truncated", ordered.size() > maxSites);
+        boolean sitesTruncated = ordered.size() > maxSites;
+        result.put("truncated", sitesTruncated || lossEvents > 0);
+        result.put("sites_truncated", sitesTruncated);
+        applyLoss(result, lostBytes, lossEvents);
         result.put("sample_count", samples);
         result.put("samples_without_stack", noStack);
         result.put("agent_bytes", agentBytes);
@@ -154,9 +182,33 @@ public class AllocProfileInspector {
         result.put("event", jdk >= SAMPLE_EVENT_JDK ? "jdk.ObjectAllocationSample"
                 : "jdk.ObjectAllocationInNewTLAB, jdk.ObjectAllocationOutsideTLAB");
         result.put("object_classes", topClasses(classes, 10));
+        String lossNote = lossEvents > 0 ? " JFR lost " + lostBytes + " bytes of event data in the window ("
+                + lossEvents + " loss event(s)), so the figures undercount: truncated is true for that reason." : "";
+        String sitesNote = sitesTruncated ? " Sites are truncated to limit " + maxSites + " of " + ordered.size() + "." : "";
         result.put("message", message(samples, noStack, noStacks, jdkOnlyBytes, withAgent, agentSamples, seconds,
-                totalBytes, agentBytes));
+                totalBytes, agentBytes) + lossNote + sitesNote);
+        putCost(result, sunBean, costSupported, alloc0, cpu0);
         return result;
+    }
+
+    /** The loss figures (K15): a loss is reported with its size and count, never silent. */
+    static void applyLoss(Map<String, Object> result, long lostBytes, int lossEvents) {
+        result.put("events_lost_bytes", lostBytes);
+        result.put("loss_events", lossEvents);
+    }
+
+    /** The call's own cost on its thread: bytes allocated and CPU time (null when the JVM cannot tell). */
+    private static void putCost(Map<String, Object> result, com.sun.management.ThreadMXBean sunBean,
+                                boolean supported, long alloc0, long cpu0) {
+        if (!supported) {
+            result.put("tool_alloc_bytes", null);
+            result.put("tool_cpu_ms", null);
+            return;
+        }
+        long alloc = sunBean.getThreadAllocatedBytes(Thread.currentThread().getId()) - alloc0;
+        long cpu = sunBean.getCurrentThreadCpuTime() - cpu0;
+        result.put("tool_alloc_bytes", Math.max(0, alloc));
+        result.put("tool_cpu_ms", Math.max(0, cpu) / 1_000_000.0);
     }
 
     /** The top-level message; says it in so many words when most of total_bytes is the agent's own (K15). */
@@ -230,6 +282,10 @@ public class AllocProfileInspector {
     }
 
     private static Map<String, Object> unavailable(Map<String, Object> result, String why) {
+        result.put("events_lost_bytes", 0);
+        result.put("loss_events", 0);
+        result.put("tool_alloc_bytes", null);
+        result.put("tool_cpu_ms", null);
         result.put("available", false);
         result.put("window_seconds", null);
         result.put("since", null);
