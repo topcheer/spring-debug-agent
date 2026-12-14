@@ -43,7 +43,10 @@ public class MetricHistoryInspector {
         MetricCounters.install(requestTracking);
     }
 
-    @DebugTool(description = "Time series of one process metric sampled by the agent every 10 s (up to 2 h kept): points oldest first plus a trend (rising or falling when the last third differs from the first by 10% or more). Start with get_metric_trends to see which metric changed.")
+    @DebugTool(description = "Time series of one process metric sampled by the agent, by default every 10 s"
+            + " (DEBUG_AGENT_METRICS_INTERVAL_SECONDS; up to 2 h kept): points oldest first plus a trend (rising or"
+            + " falling when the last third differs from the first by 10% or more). Start with get_metric_trends to see"
+            + " which metric changed.")
     public Map<String, Object> getMetricHistory(
             @ToolParam(description = "Metric name (required); one of: " + MetricDef.NAMES) String metric,
             @ToolParam(description = "Window ending now, in minutes (default 10)") Double lastMinutes,
