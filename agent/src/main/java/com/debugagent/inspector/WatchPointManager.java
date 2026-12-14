@@ -501,45 +501,13 @@ public class WatchPointManager implements ApplicationContextAware {
      * the next call on. Returns how many classes were retransformed; a class it cannot redefine (no class
      * file to read) is logged and skipped, and still gets the advice when it is loaded again.
      */
-    /** ByteBuddy's class file support: the bundled 1.15.4 reads class files up to Java 24. */
-    static final int BYTE_BUDDY_MAX_JAVA = 24;
-
     /**
-     * The property ByteBuddy reads. In the javaagent fat JAR the shade plugin relocates this constant into the
-     * agent's private copy of ByteBuddy, whose premain maps the documented name to it - so this reads the right
-     * property in both modes.
-     */
-    static final String BYTE_BUDDY_EXPERIMENTAL = "net.bytebuddy.experimental";
-
-    /**
-     * A warning for a JVM newer than the bundled ByteBuddy supports (Java 25+ without its experimental flag):
-     * watch points still take effect on the classes that are loaded already, which the redefinition API
-     * instruments; a class loaded after the watch point is set needs the flag or a newer ByteBuddy. Null
-     * when the JVM is supported.
+     * The warning for a JVM newer than the bundled ByteBuddy supports; the flag name and the text live in
+     * {@link com.debugagent.ByteBuddyMode}, outside the relocated packages (the launcher side keeps the
+     * documented names).
      */
     static String byteBuddyVersionWarning() {
-        int version;
-        try {
-            version = Integer.parseInt(System.getProperty("java.specification.version", "17"));
-        } catch (NumberFormatException e) {
-            return null;
-        }
-        if (version <= BYTE_BUDDY_MAX_JAVA || Boolean.getBoolean(BYTE_BUDDY_EXPERIMENTAL)) {
-            return null;
-        }
-        return "This JVM is Java " + version + "; the bundled ByteBuddy 1.15.4 supports class files up to Java "
-                + BYTE_BUDDY_MAX_JAVA + ". The watch point takes effect on the classes that are loaded already;"
-                + " a class loaded after it is set needs -D" + documentedExperimentalFlag()
-                + "=true (or a newer ByteBuddy).";
-    }
-
-    /**
-     * The flag as documented for the user, assembled from parts: a single constant naming the original package
-     * would either be relocated by the shade plugin (then the message names a property the user cannot set) or
-     * survive it (then the fat JAR names the original package, which the relocation pin test forbids).
-     */
-    static String documentedExperimentalFlag() {
-        return "net." + "bytebuddy." + "experimental";
+        return com.debugagent.ByteBuddyMode.warningForThisJvm();
     }
 
     static int retransformLoadedClasses(Instrumentation instrumentation, String className, String methodName) {

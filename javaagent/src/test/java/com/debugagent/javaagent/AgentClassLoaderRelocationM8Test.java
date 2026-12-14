@@ -20,6 +20,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -204,6 +205,23 @@ class AgentClassLoaderRelocationM8Test {
             // Everything else under com.debugagent.internal. stays the agent's private copy.
             assertNotSame(parent.loadClass("com.debugagent.internal.inspector.WatchContext"),
                     agentCL.loadClass("com.debugagent.internal.inspector.WatchContext"));
+        }
+    }
+
+    @Test
+    void theByteBuddySwitchKeepsItsNameAndTheDocumentedFlagInTheFatJar() throws Exception {
+        ConflictHostFixture.requireShadedJar();
+        try (JarFile jar = new JarFile(JAR.toFile())) {
+            JarEntry holder = jar.getJarEntry("com/debugagent/ByteBuddyMode.class");
+            assertNotNull(holder, "com.debugagent.ByteBuddyMode is outside the relocated packages and keeps its name");
+            String constants = new String(read(jar, holder), StandardCharsets.ISO_8859_1);
+            assertTrue(constants.contains("net.bytebuddy.experimental"),
+                    "the documented flag name lives here, on the launcher side, not in a relocated class");
+            // ... and nowhere else: no relocated copy, and the watch point manager does not name the package.
+            assertNull(jar.getJarEntry("com/debugagent/internal/ByteBuddyMode.class"));
+            String manager = new String(read(jar, jar.getJarEntry(
+                    "com/debugagent/internal/inspector/WatchPointManager.class")), StandardCharsets.ISO_8859_1);
+            assertFalse(manager.contains("net.bytebuddy"), "the manager asks ByteBuddyMode instead of naming the package");
         }
     }
 

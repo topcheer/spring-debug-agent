@@ -73,13 +73,13 @@ class WatchPointRecordingM8Test {
     @Test
     void aJvmNewerThanTheBundledByteBuddyIsSaidInAddWatchPoint() {
         int version = Integer.parseInt(System.getProperty("java.specification.version"));
-        boolean experimental = Boolean.getBoolean("net.bytebuddy.experimental");
+        boolean experimental = com.debugagent.ByteBuddyMode.requested();
         String warning = WatchPointManager.byteBuddyVersionWarning();
-        if (version <= WatchPointManager.BYTE_BUDDY_MAX_JAVA || experimental) {
+        if (version <= com.debugagent.ByteBuddyMode.MAX_JAVA || experimental) {
             assertNull(warning, "a supported JVM gets no warning: " + warning);
             return;
         }
-        assertTrue(warning.contains("Java " + version) && warning.contains(WatchPointManager.documentedExperimentalFlag()),
+        assertTrue(warning.contains("Java " + version) && warning.contains(com.debugagent.ByteBuddyMode.EXPERIMENTAL_FLAG),
                 "the warning names the JVM and the flag: " + warning);
         // The answer of add_watch_point carries it, next to "active".
         if (Boolean.getBoolean("jdk.attach.allowAttachSelf")) {
