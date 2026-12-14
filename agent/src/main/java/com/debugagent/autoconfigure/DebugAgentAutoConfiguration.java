@@ -184,6 +184,11 @@ public class DebugAgentAutoConfiguration {
         return new ThreadDiffInspector();
     }
 
+    /** Virtual threads that pinned their carrier over a window (M8 step 3, platform-specific get_pinned_threads). */
+    @Bean
+    public PinnedThreadsInspector pinnedThreadsInspector() {
+        return new PinnedThreadsInspector();
+    }
 
     /** The CORS policy of the host and of the agent's own endpoints (M8 contract get_cors_config). */
     @Bean
@@ -588,6 +593,7 @@ public class DebugAgentAutoConfiguration {
         addIfExists(ctx, CorsInspector.class, inspectors);
         addIfExists(ctx, AllocProfileInspector.class, inspectors);
         addIfExists(ctx, ThreadDiffInspector.class, inspectors);
+        addIfExists(ctx, PinnedThreadsInspector.class, inspectors);
         addIfExists(ctx, TaskInspector.class, inspectors);
         addIfExists(ctx, CacheInspector.class, inspectors);
         addIfExists(ctx, JpaInspector.class, inspectors);
