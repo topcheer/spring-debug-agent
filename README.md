@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.16.0</version>
+    <version>0.17.0</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.16.0'
+implementation 'dev.ggcode:spring-debug-agent:0.17.0'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.16.0/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.17.0/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1120,7 +1120,7 @@ The `note` field joins these with `"; "` when several apply:
 4. **ToolExecutor** invokes the tool against the live JVM/Spring context
 5. Results are fed back to the LLM for analysis
 6. LLM responds with findings — repeat until the question is answered
-7. Response streams to the UI via SSE with markdown rendering
+7. Response streams to the UI via SSE (with 15-second heartbeats, Stop / Esc cancellation, markdown with built-in syntax highlighting, collapsible tool badges, and mobile layout)
 
 ### Key Design Decisions
 
@@ -1414,6 +1414,16 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.17.0 (2026-12-14)
+
+**Chat page upgrade: stop generating, built-in syntax highlighting, and mobile layout (M7).** No breaking changes; the three-argument `chat` signature is unchanged.
+
+- **Stop generating**: Stop button and `Esc` key abort an in-flight reply, keeping the partial answer and appending a `Stopped` notice instead of a connection error.
+- **Server disconnect handling & 15-second SSE heartbeat**: both Spring MVC (`AgentController`) and the standalone javaagent server (`AgentHttpServer`) emit `: ping` comments every 15 seconds while generating and detect disconnects on callbacks or failed writes. At the next engine checkpoint, unexecuted tool calls are recorded as `{"error": "cancelled by user"}` so conversation history stays paired and no follow-up or summary model call is made.
+- **Built-in syntax highlighting**: zero-dependency highlighter for JSON, SQL, shell (`bash`/`sh`), and logs (timestamps, `ERROR`/`WARN`, stack frames); text is HTML-escaped before any tag is added, blocks over 20000 characters stay plain, and `Copy` still copies raw code.
+- **Mobile layout & collapsible tool badges**: `100dvh`, safe-area insets, 16px input font, 44x44 touch target, `visualViewport` scroll following the on-screen keyboard, horizontal momentum scrolling on code blocks, single-line tool name ellipsis, and `+N` collapse beyond two rows.
+- **Client-side base path**: the chat page now computes its base path from `window.location.pathname` in the browser.
 
 ### v0.16.0 (2026-12-14)
 
