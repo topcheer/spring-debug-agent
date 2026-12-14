@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.17.0</version>
+    <version>0.18.0</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.17.0'
+implementation 'dev.ggcode:spring-debug-agent:0.18.0'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.17.0/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.18.0/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1429,6 +1429,18 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.18.0 (2026-12-15)
+
+**M8: contract keys on the JVM tools, four new tools, and watch points that finally record.** `get_gc_stats` and `get_recent_logs` now answer with an object instead of an array, and `get_recent_logs` returns 20 entries by default; `get_health_component_detail` requires `component_name`. New: `get_cors_config`, `get_alloc_profile` (JFR allocation sampling over a window the tool records itself), `diff_threads`, `get_pinned_threads` - 261 tools, 251 offered by default.
+
+- **Watch points record now**: `add_watch_point` never recorded since it was introduced (the advice was rejected, and already-loaded classes could not be retransformed); it works in embedded and javaagent mode.
+- **The javaagent keeps its own ByteBuddy and Jackson** (relocated to `com.debugagent.internal.*`): a host keeps the Jackson version it ships.
+- **Contract keys** on `detect_deadlocks`, `get_thread_summary`, `get_process_info` (`hostname`), `get_health_component_detail`; **`search_loaded_classes`** is 8x faster on a heavy class path and says what it scanned; long inputs are redacted in linear time and JWTs as whole tokens.
+- **Tests of the javaagent module run with `mvn verify`** (after the shaded JAR exists) and fail instead of skipping when the product is missing.
+- Known limitations: with `-javaagent` on Java 25+ the Spring context is not captured (JVM-only mode after 120 s); `get_alloc_profile` needs Java 14+, `get_pinned_threads` Java 21+.
+
+Full notes: https://github.com/topcheer/spring-debug-agent/releases/tag/v0.18.0
 
 ### v0.17.0 (2026-12-14)
 
