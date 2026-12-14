@@ -314,6 +314,19 @@
     <!-- ============================================================ -->
     <build>
         <plugins>
+            <!--
+              The embedded watch point test (WatchPointRecordingM8Test) self-attaches ByteBuddy; the JVM must
+              allow self-attach at start-up, so the flag is part of the build's test JVM. It is the only effect
+              of this argLine. On a JDK newer than the bundled ByteBuddy reads (class files up to Java 24) that
+              test may skip with the reason in the report: add -Dnet.bytebuddy.experimental=true then (AGENTS.md).
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>-Djdk.attach.allowAttachSelf=true</argLine>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

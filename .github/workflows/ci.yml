@@ -29,8 +29,9 @@ jobs:
         with:
           node-version: '20'
 
+      # verify, not test: the javaagent module's tests need the shaded JAR and run after packaging.
       - name: Run tests
-        run: mvn -q -B test
+        run: mvn -q -B verify
 
       - name: Run chat page behavior tests
         run: sh page-tests/run.sh

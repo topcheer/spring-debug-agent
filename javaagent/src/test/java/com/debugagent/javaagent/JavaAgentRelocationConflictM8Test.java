@@ -2,7 +2,6 @@ package com.debugagent.javaagent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -40,9 +39,9 @@ import static org.junit.jupiter.api.Assertions.fail;
  * class path ({@code java -cp ... -javaagent:agent.jar Main}) and a Boot fat JAR
  * ({@code java -javaagent:agent.jar -jar app.jar}).
  *
- * <p>Needs the shaded JAR, so it runs after {@code mvn -pl javaagent -am package -DskipTests}
- * ({@code javaagent/scripts/relocation-evidence.sh} does the whole sequence); without the JAR the test
- * is skipped. The fixture is built with its own Maven run ({@code src/test/conflict-host}). The test
+ * <p>Needs the shaded JAR: this module's tests run in the integration-test phase ({@code mvn verify}),
+ * after the JAR is built; without it they fail instead of skipping (M8 step 3, item 0). The fixture is
+ * built by {@link ConflictHostFixture} with its own Maven run ({@code src/test/conflict-host}). The test
  * prints an {@code EVIDENCE} block: the Jackson the host really loads, and the times from process start
  * to the agent's first line, to the end of premain, to the agent's Ready banner and to the first
  * request served - the numbers reported before and after the relocation.
@@ -55,30 +54,23 @@ class JavaAgentRelocationConflictM8Test {
     }
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final Path JAR = Paths.get("target", "spring-debug-agent-javaagent.jar");
-    private static final Path FIXTURE = Paths.get("src", "test", "conflict-host");
-    private static final Path FIXTURE_CLASSPATH = FIXTURE.resolve("target/conflict-host.classpath");
-    private static final Path FIXTURE_JAR = FIXTURE.resolve("target/conflict-host-1.0.jar");
+    private static final Path JAR = ConflictHostFixture.JAR;
+    private static final Path FIXTURE = ConflictHostFixture.FIXTURE;
+    private static final Path FIXTURE_CLASSPATH = ConflictHostFixture.FIXTURE_CLASSPATH;
+    private static final Path FIXTURE_JAR = ConflictHostFixture.FIXTURE_JAR;
     private static final Duration READY_TIMEOUT = Duration.ofSeconds(90);
 
     private HttpClient http;
 
     @BeforeAll
     void buildFixture() throws Exception {
-        Assumptions.assumeTrue(Files.isRegularFile(JAR),
-                "needs the shaded JAR: mvn -q -B -pl javaagent -am package -DskipTests (see javaagent/scripts/relocation-evidence.sh)");
-        Path fixture = FIXTURE.toAbsolutePath();
-        run(List.of("mvn", "-q", "-B", "-f", fixture.resolve("pom.xml").toString(), "-DskipTests", "package",
-                "dependency:build-classpath", "-Dmdep.outputFile=" + FIXTURE_CLASSPATH.toAbsolutePath()), fixture.toFile());
-        Assumptions.assumeTrue(Files.isRegularFile(FIXTURE_CLASSPATH) && Files.isRegularFile(FIXTURE_JAR),
-                "the conflict fixture did not build");
+        ConflictHostFixture.ensureBuilt();   // fails without the shaded JAR: no silent skip (M8 step 3, item 0)
         http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     }
 
     @Test
     void plainClasspathHostKeepsItsJacksonAndTheToolsWork() throws Exception {
-        String classpath = FIXTURE.resolve("target/classes").toAbsolutePath() + File.pathSeparator
-                + Files.readString(FIXTURE_CLASSPATH).trim();
+        String classpath = ConflictHostFixture.plainClasspath();
         scenario("plain", List.of("java", "-cp", classpath,
                 "-javaagent:" + JAR.toAbsolutePath() + "={agentArgs}", "conflict.ConflictHostApplication",
                 "--server.port={hostPort}"));

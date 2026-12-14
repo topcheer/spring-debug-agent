@@ -172,6 +172,27 @@
     <build>
         <finalName>spring-debug-agent-javaagent</finalName>
         <plugins>
+            <!--
+              The tests of this module need the shaded JAR (target/spring-debug-agent-javaagent.jar), which the
+              package phase builds. They therefore run in the integration-test phase, after packaging: run them
+              with `mvn verify` (whole reactor) or `mvn -pl javaagent -am verify`. They used to run before the JAR
+              existed and skipped themselves through Assumptions, so a green `mvn test` said nothing about them
+              (M8 step 3, item 0: the watch point defect went unnoticed that way). Now a missing JAR fails them.
+              A single class still runs with -Dtest=... on `mvn verify`.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-test</id>
+                        <phase>integration-test</phase>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

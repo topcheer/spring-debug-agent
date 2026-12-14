@@ -1,6 +1,5 @@
 package com.debugagent.javaagent;
 
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -47,7 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class AgentClassLoaderRelocationM8Test {
 
-    private static final Path JAR = Paths.get("target", "spring-debug-agent-javaagent.jar");
+    private static final Path JAR = ConflictHostFixture.JAR;
 
     @Test
     void relocatedNamesAreTheAgentsOwnAndOriginalNamesComeFromTheHost(@TempDir Path dir) throws Exception {
@@ -129,8 +128,7 @@ class AgentClassLoaderRelocationM8Test {
 
     @Test
     void shadedJarHoldsNoEntryUnderTheOriginalLibraryNames() throws Exception {
-        Assumptions.assumeTrue(Files.isRegularFile(JAR),
-                "needs the shaded JAR: mvn -q -B -pl javaagent -am package -DskipTests (see javaagent/scripts/relocation-evidence.sh)");
+        ConflictHostFixture.requireShadedJar();   // fails, never skips, without the shaded JAR (M8 step 3, item 0)
         List<String> originalJackson = new ArrayList<>();
         List<String> originalByteBuddy = new ArrayList<>();
         int relocatedJackson = 0;
@@ -193,8 +191,7 @@ class AgentClassLoaderRelocationM8Test {
 
     @Test
     void theWatchPointRegistryIsSharedWithTheHostLoaderWhileTheRestStaysChildFirst() throws Exception {
-        Assumptions.assumeTrue(Files.isRegularFile(JAR),
-                "needs the shaded JAR: mvn -q -B -pl javaagent -am package -DskipTests (see javaagent/scripts/relocation-evidence.sh)");
+        ConflictHostFixture.requireShadedJar();   // fails, never skips, without the shaded JAR (M8 step 3, item 0)
         // A parent that holds the agent JAR, like the system class loader of a -javaagent run.
         try (URLClassLoader parent = new URLClassLoader(new URL[]{JAR.toUri().toURL()}, null);
              AgentClassLoader agentCL = new AgentClassLoader(new URL[]{JAR.toUri().toURL()}, parent)) {
@@ -212,8 +209,7 @@ class AgentClassLoaderRelocationM8Test {
 
     @Test
     void theRealRelocatedClassesLoadChildFirst() throws Exception {
-        Assumptions.assumeTrue(Files.isRegularFile(JAR),
-                "needs the shaded JAR: mvn -q -B -pl javaagent -am package -DskipTests (see javaagent/scripts/relocation-evidence.sh)");
+        ConflictHostFixture.requireShadedJar();   // fails, never skips, without the shaded JAR (M8 step 3, item 0)
         try (AgentClassLoader agentCL = new AgentClassLoader(new URL[]{JAR.toUri().toURL()}, getClass().getClassLoader())) {
             Class<?> jackson = agentCL.loadClass("com.debugagent.internal.jackson.databind.ObjectMapper");
             Class<?> byteBuddy = agentCL.loadClass("com.debugagent.internal.bytebuddy.agent.ByteBuddyAgent");

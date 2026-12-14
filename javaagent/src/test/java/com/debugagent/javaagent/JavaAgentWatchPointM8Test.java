@@ -35,22 +35,24 @@ import static org.junit.jupiter.api.Assertions.fail;
  * javaagent mode the inlined code resolves the holder through the host's class loader while the manager
  * used its own copy - two registries. Real path: the conflict-host fixture with {@code -javaagent}, the
  * scripted streaming model, {@code add_watch_point} on {@code PingController.ping}, two HTTP calls to the
- * host, then {@code get_watch_results}. Needs the shaded JAR (javaagent/scripts/relocation-evidence.sh
- * builds it); skipped without it. Ports are chosen at run time, outside the leader's reserved ranges (K13).
+ * host, then {@code get_watch_results}. Needs the shaded JAR: this module's tests run in the
+ * integration-test phase ({@code mvn verify}), after the JAR is built; without it they fail instead of skipping
+ * (M8 step 3, item 0). The one skip left is an environment one: a {@code java} on PATH newer than the bundled
+ * ByteBuddy transforms (its reason is in the test report). Ports are chosen at run time, outside the leader's
+ * reserved ranges (K13).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class JavaAgentWatchPointM8Test {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final Path JAR = Paths.get("target", "spring-debug-agent-javaagent.jar");
-    private static final Path FIXTURE = Paths.get("src", "test", "conflict-host");
+    private static final Path JAR = ConflictHostFixture.JAR;
+    private static final Path FIXTURE = ConflictHostFixture.FIXTURE;
     private static final String CONTROLLER = "conflict.ConflictHostApplication$PingController";
     private static final Duration READY_TIMEOUT = Duration.ofSeconds(90);
 
     @Test
     void aWatchPointSetThroughTheJavaagentRecordsTheCalls() throws Exception {
-        String classpath = FIXTURE.resolve("target/classes").toAbsolutePath() + File.pathSeparator
-                + Files.readString(FIXTURE.resolve("target/conflict-host.classpath")).trim();
+        String classpath = ConflictHostFixture.plainClasspath();
         watchPointRecords(List.of("java", "-cp", classpath, "-javaagent:" + JAR.toAbsolutePath() + "={agentArgs}",
                 "conflict.ConflictHostApplication", "--server.port={hostPort}"));
     }
@@ -64,11 +66,9 @@ class JavaAgentWatchPointM8Test {
     }
 
     private void watchPointRecords(List<String> command) throws Exception {
-        Assumptions.assumeTrue(Files.isRegularFile(JAR),
-                "needs the shaded JAR: mvn -q -B -pl javaagent -am package -DskipTests (see javaagent/scripts/relocation-evidence.sh)");
-        Assumptions.assumeTrue(Files.isRegularFile(FIXTURE.resolve("target/conflict-host.classpath"))
-                        && Files.isRegularFile(FIXTURE.resolve("target/conflict-host-1.0.jar")),
-                "the conflict fixture is not built (JavaAgentRelocationConflictM8Test builds it)");
+        // The shaded JAR and the fixture: a failure, not a skip (M8 step 3, item 0). The fixture is built here
+        // by whichever test needs it first, so the order of the test classes no longer matters.
+        ConflictHostFixture.ensureBuilt();
         // The JVM on PATH must be one ByteBuddy 1.15.4 can transform (class files up to Java 24); Maven's own
         // JVM does not matter, the host is launched with "java" from PATH.
         try (ScriptedModelServer model = new ScriptedModelServer()) {
