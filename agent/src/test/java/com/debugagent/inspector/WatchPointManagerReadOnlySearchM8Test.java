@@ -70,9 +70,10 @@ class WatchPointManagerReadOnlySearchM8Test {
         List<String> methods = (List<String>) hit.get("methods");
         assertTrue(methods.contains("addWatchPoint(String, String)"), methods.toString());
         assertTrue(methods.contains("searchLoadedClasses(String)"), methods.toString());
-        // Only matching class names are listed.
-        assertTrue(result.stream().allMatch(r -> r.containsKey("note")
+        // Only matching class names are listed (plus the closing entry that names the source).
+        assertTrue(result.stream().allMatch(r -> r.containsKey("note") || r.containsKey("source")
                 || r.get("className").toString().toLowerCase().contains("watchpointmanager")), result.toString());
+        assertEquals("classpath", result.get(result.size() - 1).get("source"), result.toString());
         assertNull(instrumentationOf(manager));
     }
 
@@ -99,8 +100,9 @@ class WatchPointManagerReadOnlySearchM8Test {
 
         List<Map<String, Object>> result = manager.searchLoadedClasses("WatchPointManager");
 
-        assertEquals(1, result.size(), result.toString());
+        assertEquals(2, result.size(), "one class and the closing source entry: " + result);
         assertEquals("com.debugagent.inspector.WatchPointManager", result.get(0).get("className"));
         assertFalse(result.get(0).containsKey("methodsNote"), result.toString());
+        assertEquals("instrumentation", result.get(1).get("source"), result.toString());
     }
 }

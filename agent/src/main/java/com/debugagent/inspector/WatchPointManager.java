@@ -17,10 +17,12 @@ import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.ClassUtils;
 
+import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Field;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Manages runtime method watch points using ByteBuddy bytecode instrumentation.
@@ -37,6 +39,17 @@ public class WatchPointManager implements ApplicationContextAware {
     private ApplicationContext ctx;
     private Instrumentation instrumentation;
     private final Set<String> instrumentedKeys = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Longest class-path scan for one {@code search_loaded_classes}; cut here with a note. Package-visible for
+     * tests. The budget covers the enumeration of the class path too (opening every jar: 2.2 to 4.6 s cold
+     * on the demo's 559 jars, 0.5 s warm), so a cold first search on a very big class path can end with the
+     * note and nothing found; the next one has the jars open.
+     */
+    static volatile long classpathScanBudgetMillis = 5_000;
+
+    /** Class entries at most per search; the answer then says it was truncated. */
+    private static final int MAX_SEARCH_RESULTS = 30;
     private final Map<String, FieldWatchInfo> fieldWatchPoints = new ConcurrentHashMap<>();
 
     @Override
@@ -228,20 +241,24 @@ public class WatchPointManager implements ApplicationContextAware {
 
     private List<Map<String, Object>> searchLoadedClassesWithInstrumentation(Instrumentation current, String pattern) {
         List<Map<String, Object>> result = new ArrayList<>();
+        long start = System.nanoTime();
         Class<?>[] allClasses = current.getAllLoadedClasses();
         String lowerPattern = pattern.toLowerCase();
         int count = 0;
+        boolean complete = true;
 
         for (Class<?> clazz : allClasses) {
             if (clazz.getName().toLowerCase().contains(lowerPattern)) {
                 result.add(describeClass(clazz.getName(), clazz));
                 count++;
-                if (count >= 30) {
+                if (count >= MAX_SEARCH_RESULTS) {
                     result.add(truncatedNote());
+                    complete = false;
                     break;
                 }
             }
         }
+        result.add(searchInfo("instrumentation", allClasses.length, -1, count, complete, elapsedMs(start)));
         return result;
     }
 
@@ -250,6 +267,17 @@ public class WatchPointManager implements ApplicationContextAware {
      * classes are enumerated from the class path - directories and jars, including the nested jars of
      * a Boot fat jar - and the matching ones are loaded without initialization to list their methods.
      * Class names come from the class file headers, so nothing is loaded for the non-matching classes.
+     *
+     * <p>Three things keep this cheap on a big class path (the demo's: 143,000 class files in 559 jars took
+     * 4.5 s per search when every file was opened and parsed):
+     * <ul>
+     *   <li>a pre-filter: a file whose path cannot contain the pattern is skipped unread. The JVM loads a
+     *       class from the file of its own name, so the path is trusted; a pattern with other characters
+     *       than letters, digits, {@code _ . $} gets no pre-filter;</li>
+     *   <li>a time budget, {@link #classpathScanBudgetMillis}: the scan stops with a note that says so;</li>
+     *   <li>a last entry with the source ({@code classpath} or {@code instrumentation}), the files seen,
+     *       skipped and matched, the time taken and whether the list is complete.</li>
+     * </ul>
      */
     private List<Map<String, Object>> searchClasspathClasses(String pattern) {
         List<Map<String, Object>> result = new ArrayList<>();
@@ -259,26 +287,102 @@ public class WatchPointManager implements ApplicationContextAware {
             result.add(Map.of("error", "No class loader available to scan the class path."));
             return result;
         }
+        long start = System.nanoTime();
+        String probe = preFilterProbe(pattern);
+        String probePath = probe == null ? null : probe.replace('.', '/');
+        int scanned = 0;
+        int skipped = 0;
+        int matched = 0;
+        boolean complete = true;
+        long budgetNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0, classpathScanBudgetMillis));
         try {
             PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver(loader);
             CachingMetadataReaderFactory readers = new CachingMetadataReaderFactory(resolver);
-            int count = 0;
             for (Resource resource : resolver.getResources("classpath*:**/*.class")) {
+                if ((scanned & 0xFF) == 0 && System.nanoTime() - start > budgetNanos) {
+                    result.add(timeLimitNote(elapsedMs(start), scanned));
+                    complete = false;
+                    break;
+                }
+                scanned++;
+                if (probe != null && !mayMatch(resource, probe, probePath)) {
+                    skipped++;
+                    continue;
+                }
                 ClassMetadata metadata = readers.getMetadataReader(resource).getClassMetadata();
                 String className = metadata.getClassName();
                 if (!className.toLowerCase().contains(lowerPattern)) {
                     continue;
                 }
                 result.add(describeClass(className, metadata, loader));
-                if (++count >= 30) {
+                matched++;
+                if (matched >= MAX_SEARCH_RESULTS) {
                     result.add(truncatedNote());
+                    complete = false;
                     break;
                 }
             }
         } catch (Exception e) {
             result.add(Map.of("error", ReflectionHelper.describe(e)));
         }
+        result.add(searchInfo("classpath", scanned, skipped, matched, complete, elapsedMs(start)));
         return result;
+    }
+
+    /** The pattern as a path fragment to look for in a resource location, or null when it is not a plain class-name fragment. */
+    private static String preFilterProbe(String pattern) {
+        if (pattern == null || pattern.isEmpty()) {
+            return null;
+        }
+        for (int i = 0; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            boolean plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                    || c == '_' || c == '.' || c == '$';
+            if (!plain) {
+                return null;
+            }
+        }
+        return pattern.toLowerCase();
+    }
+
+    /** Whether the resource's location can hold the pattern: as written, or with dots as path separators. */
+    private static boolean mayMatch(Resource resource, String probe, String probePath) {
+        String location;
+        try {
+            location = resource.getURL().toString().toLowerCase();
+        } catch (IOException | RuntimeException e) {
+            return true;
+        }
+        return location.contains(probe) || location.contains(probePath);
+    }
+
+    private static long elapsedMs(long start) {
+        return (System.nanoTime() - start) / 1_000_000;
+    }
+
+    /** The last entry of every search: where the list came from and how complete it is. */
+    private static Map<String, Object> searchInfo(String source, int scanned, int skipped, int matched,
+                                                  boolean complete, long timeMs) {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("source", source);
+        info.put("scannedClasses", scanned);
+        if (skipped >= 0) {
+            info.put("skippedByPreFilter", skipped);
+        }
+        info.put("matchedClasses", matched);
+        info.put("timeMs", timeMs);
+        info.put("complete", complete);
+        return info;
+    }
+
+    private static Map<String, Object> timeLimitNote(long timeMs, int scanned) {
+        Map<String, Object> note = new LinkedHashMap<>();
+        note.put("note", "Scan stopped after " + timeMs + " ms (" + scanned
+                + " class files seen): the class path holds more files than the time budget allows. Refine the pattern"
+                + " (a longer name skips files without opening them), try again now that the jars are open, or"
+                + " attach the javaagent, which lists the loaded classes instead of scanning the class path.");
+        note.put("truncated", true);
+        return note;
     }
 
     private static Map<String, Object> truncatedNote() {
@@ -296,6 +400,10 @@ public class WatchPointManager implements ApplicationContextAware {
         try {
             info.put("methods", Arrays.stream(clazz.getDeclaredMethods())
                     .filter(m -> !m.isSynthetic())
+
+                            // The public API first: a class with more than 20 methods keeps its tools and handlers in the list.
+
+                    .sorted(Comparator.comparing(m -> !java.lang.reflect.Modifier.isPublic(m.getModifiers())))
                     .map(m -> m.getName() + "("
                             + Arrays.stream(m.getParameterTypes())
                             .map(Class::getSimpleName)
@@ -320,6 +428,10 @@ public class WatchPointManager implements ApplicationContextAware {
             info.put("simpleName", clazz.getSimpleName());
             info.put("methods", Arrays.stream(clazz.getDeclaredMethods())
                     .filter(m -> !m.isSynthetic())
+
+                            // The public API first: a class with more than 20 methods keeps its tools and handlers in the list.
+
+                    .sorted(Comparator.comparing(m -> !java.lang.reflect.Modifier.isPublic(m.getModifiers())))
                     .map(m -> m.getName() + "("
                             + Arrays.stream(m.getParameterTypes())
                             .map(Class::getSimpleName)
