@@ -3,7 +3,7 @@ package com.debugagent.web;
 /**
  * Renders the embedded chat UI as a single HTML page.
  * All CSS and JS are inline — zero external dependencies.
- * Includes a self-contained markdown renderer (no CDN needed).
+ * Includes a self-contained markdown renderer and syntax highlighter (no CDN needed).
  */
 public class ChatPageHtml {
 
@@ -48,7 +48,6 @@ public class ChatPageHtml {
     display: flex;
     flex-direction: column;
   }
-  /* Header */
   .header {
     border-bottom: 1px solid var(--border);
     padding: 12px 24px;
@@ -67,7 +66,6 @@ public class ChatPageHtml {
     background: var(--green); box-shadow: 0 0 6px var(--green);
   }
   .header-info { font-size: 12px; color: var(--text-muted); }
-  /* Chat area */
   .chat-container { flex: 1; overflow-y: auto; padding: 24px; }
   .chat-messages {
     max-width: var(--max-width); margin: 0 auto;
@@ -86,7 +84,7 @@ public class ChatPageHtml {
   .message.user .message-avatar { background: var(--accent); color: #fff; }
   .message.agent .message-avatar { background: #6e40c9; color: #fff; }
   .message-content {
-    flex: 1; line-height: 1.65; font-size: 14px;
+    flex: 1; min-width: 0; line-height: 1.65; font-size: 14px;
     overflow-wrap: break-word; word-break: break-word;
   }
   .message.agent .message-content {
@@ -94,7 +92,6 @@ public class ChatPageHtml {
     border-radius: 8px; padding: 16px 20px;
   }
 
-  /* ===== Tool call badges (compact, inline) ===== */
   .tool-badges {
     max-width: var(--max-width); margin: 0 auto;
     display: flex; flex-wrap: wrap; gap: 6px;
@@ -105,7 +102,17 @@ public class ChatPageHtml {
     font-size: 12px; font-family: 'SF Mono', Monaco, monospace;
     border: 1px solid var(--border); background: var(--surface);
     color: var(--text-muted); line-height: 1.4;
+    max-width: 100%;
     animation: fadeIn 0.2s ease;
+  }
+  .tool-badge .tool-name {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    max-width: 180px;
+  }
+  .tool-badge.tool-badge-hidden { display: none; }
+  .tool-badge.tool-badge-more {
+    cursor: pointer; border-style: dashed; color: var(--accent);
+    border-color: var(--accent);
   }
   .tool-badge.pending { border-color: var(--orange); color: var(--orange); }
   .tool-badge.success { border-color: rgba(63,185,80,0.4); color: var(--green); }
@@ -123,7 +130,6 @@ public class ChatPageHtml {
     0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; }
   }
 
-  /* ===== Markdown styles ===== */
   .message-content > *:first-child { margin-top: 0; }
   .message-content > *:last-child { margin-bottom: 0; }
   .md p { margin: 0 0 10px; }
@@ -160,9 +166,16 @@ public class ChatPageHtml {
   .md pre .copy-btn:hover { background: var(--surface-hover); color: var(--text); }
   .md pre code {
     display: block; background: none; padding: 10px 14px;
-    font-size: 13px; line-height: 1.5; white-space: pre; overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+    font-size: 13px; line-height: 1.5; overflow-x: auto;
+    white-space: pre; -webkit-overflow-scrolling: touch;
   }
+  .md pre code .tok-k { color: #ff7b72; }
+  .md pre code .tok-s { color: #a5d6ff; }
+  .md pre code .tok-n { color: #79c0ff; }
+  .md pre code .tok-c { color: #8b949e; font-style: italic; }
+  .md pre code .tok-t { color: #8b949e; }
+  .md pre code .tok-l { color: #f85149; font-weight: 600; }
+  .md pre code .tok-f { color: #d2a8ff; }
   .md blockquote {
     margin: 8px 0; padding: 6px 14px; border-left: 3px solid var(--accent);
     background: rgba(88,166,255,0.06); color: var(--text-muted);
@@ -183,7 +196,6 @@ public class ChatPageHtml {
   .md strong { font-weight: 600; }
   .md em { font-style: italic; }
 
-  /* Typing indicator */
   .typing { display: inline-flex; gap: 4px; padding: 4px 0; }
   .typing span {
     width: 6px; height: 6px; background: var(--text-muted);
@@ -196,7 +208,6 @@ public class ChatPageHtml {
     30% { transform: translateY(-6px); opacity: 1; }
   }
 
-  /* Input area */
   .input-area {
     border-top: 1px solid var(--border); padding: 16px 24px;
     background: var(--surface); flex-shrink: 0;
@@ -220,9 +231,10 @@ public class ChatPageHtml {
     transition: background 0.15s; white-space: nowrap;
   }
   .send-btn:hover:not(:disabled) { background: var(--accent-hover); }
+  .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .send-btn[data-state="generating"] { background: var(--red); }
   .send-btn[data-state="generating"]:hover:not(:disabled) { background: #da3633; }
-  .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .send-btn[data-state="stopping"] { background: var(--red); opacity: 0.6; cursor: not-allowed; }
 
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { background: var(--bg); }
@@ -239,14 +251,23 @@ public class ChatPageHtml {
     background: rgba(210, 153, 34, 0.08); border: 1px solid var(--orange);
     border-radius: 6px; font-size: 12px; color: var(--orange); text-align: center;
   }
+
   @media (max-width: 640px) {
     body { height: 100dvh; }
-    .header { padding: calc(10px + env(safe-area-inset-top)) 14px 10px 14px; }
+    .header {
+      padding: 10px 14px;
+      padding-top: calc(10px + env(safe-area-inset-top));
+    }
     .chat-container { padding: 12px; }
     .message-avatar { display: none; }
-    .input-area { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)) 12px; }
+    .message.agent .message-content { padding: 12px 14px; }
+    .tool-badge .tool-name { max-width: 140px; }
+    .input-area {
+      padding: 10px 12px;
+      padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    }
     #input { font-size: 16px; }
-    .send-btn { min-width: 44px; min-height: 44px; }
+    #send { min-width: 44px; min-height: 44px; }
   }
 </style>
 </head>
@@ -257,7 +278,7 @@ public class ChatPageHtml {
       Spring Debug Agent
     </div>
     <div class="header-info">
-      Connected to live JVM &middot; <a href="#" id="clear-link" style="color:var(--text-muted);text-decoration:none;">Clear</a>
+      Connected to live runtime &middot; <a href="#" id="clear-link" style="color:var(--text-muted);text-decoration:none;">Clear</a>
     </div>
   </div>
 
@@ -278,14 +299,14 @@ public class ChatPageHtml {
   </div>
 
 <script>
-const BASE_PATH = window.location.pathname.replace(/\\/+$/, '');
 const sessionId = 'session-' + Math.random().toString(36).substring(2, 11);
+const BASE_PATH = window.location.pathname.replace(/\\/+$/, '');
 
 // When the agent is protected by an API key, open the UI as /agent?api_key=...
-// The key is read once from the query string and sent as a Bearer header on every /api/* call.
+// and every request below carries it as a Bearer header.
 const AGENT_KEY = new URLSearchParams(location.search).get('api_key') || '';
-function authHeaders(extra) {
-  const h = Object.assign({}, extra || {});
+function agentHeaders() {
+  const h = {'Content-Type': 'application/json'};
   if (AGENT_KEY) h['Authorization'] = 'Bearer ' + AGENT_KEY;
   return h;
 }
@@ -302,26 +323,29 @@ let currentAgentContent = null;
 let renderTimer = null;
 let toolBadgesContainer = null;
 
+// Send button states: idle ("Send"), generating ("Stop", aria-label="Stop generating"),
+// stopping ("Stopping\u2026", disabled).
 function setSendState(state) {
+  sendBtn.dataset.state = state;
   sendBtn.setAttribute('data-state', state);
   if (state === 'generating') {
-    sendBtn.textContent = 'Stop';
     sendBtn.disabled = false;
+    sendBtn.textContent = 'Stop';
     sendBtn.setAttribute('aria-label', 'Stop generating');
   } else if (state === 'stopping') {
-    sendBtn.textContent = 'Stopping\u2026';
     sendBtn.disabled = true;
+    sendBtn.textContent = 'Stopping\u2026';
     sendBtn.setAttribute('aria-label', 'Stop generating');
   } else {
-    sendBtn.textContent = 'Send';
     sendBtn.disabled = false;
+    sendBtn.textContent = 'Send';
     sendBtn.removeAttribute('aria-label');
   }
 }
 
 function stopGeneration() {
   if (!isStreaming || !activeController) return;
-  if (sendBtn.getAttribute('data-state') === 'stopping') return;
+  if (sendBtn.dataset.state === 'stopping') return;
   setSendState('stopping');
   activeController.abort();
 }
@@ -332,27 +356,26 @@ input.addEventListener('input', () => {
 });
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
-});
-sendBtn.addEventListener('click', () => {
-  if (isStreaming) stopGeneration();
-  else sendMessage();
+  else if (e.key === 'Escape' && isStreaming) { e.preventDefault(); stopGeneration(); }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && isStreaming) {
-    e.preventDefault();
-    stopGeneration();
-  }
+  if (e.key === 'Escape' && isStreaming) { e.preventDefault(); stopGeneration(); }
+});
+sendBtn.addEventListener('click', () => {
+  if (isStreaming) { stopGeneration(); }
+  else { sendMessage(); }
 });
 if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', () => {
-    autoScroll();
-  });
+  window.visualViewport.addEventListener('resize', autoScroll);
 }
+window.addEventListener('resize', () => {
+  if (toolBadgesContainer) updateToolBadgesCollapse(toolBadgesContainer);
+});
 clearLink.addEventListener('click', (e) => {
   e.preventDefault();
   if (confirm('Clear conversation history?')) {
     fetch(BASE_PATH + '/api/clear', {
-      method: 'POST', headers: authHeaders({'Content-Type':'application/json'}),
+      method: 'POST', headers: agentHeaders(),
       body: JSON.stringify({sessionId: sessionId})
     }).then(() => {
       chatMessages.innerHTML = '';
@@ -371,129 +394,52 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
-/* ================================================================
-   Self-contained Markdown Renderer (pure JS, no dependencies)
-   Supports: headings, bold, italic, inline code, code blocks,
-   unordered/ordered lists, blockquote, table, hr, links
-   ================================================================ */
-function renderMarkdown(text) {
+function renderMarkdown(text, doHighlight) {
   if (!text) return '';
-  // Extract code blocks first to protect them from other transformations
   const codeBlocks = [];
-  let processed = text.replace(/```(\\w*)\\n([\\s\\S]*?)```/g, (m, lang, code) => {
+  var reCodeBlock = /```(\\w*)\\n([\\s\\S]*?)```/g;
+  let processed = text.replace(reCodeBlock, (m, lang, code) => {
     const idx = codeBlocks.length;
     codeBlocks.push({ lang: lang || '', code: code.replace(/\\n$/, '') });
     return '\\x00CODEBLOCK' + idx + '\\x00';
   });
 
-  // Escape HTML
   processed = escapeHtml(processed);
 
-  // Process line by line for block-level elements
   const lines = processed.split('\\n');
   const result = [];
   let inList = false, listType = '';
   let inTable = false, tableRows = [];
   let inBlockquote = false;
 
-  function closeList() {
-    if (inList) { result.push('</' + listType + '>'); inList = false; }
-  }
-  function closeTable() {
-    if (inTable) {
-      result.push(renderTable(tableRows));
-      tableRows = []; inTable = false;
-    }
-  }
-  function closeBlockquote() {
-    if (inBlockquote) { result.push('</blockquote>'); inBlockquote = false; }
-  }
+  function closeList() { if (inList) { result.push('</' + listType + '>'); inList = false; } }
+  function closeTable() { if (inTable) { result.push(renderTable(tableRows)); tableRows = []; inTable = false; } }
+  function closeBlockquote() { if (inBlockquote) { result.push('</blockquote>'); inBlockquote = false; } }
 
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i];
-
-    // Code block placeholder
-    if (/^\\x00CODEBLOCK\\d+\\x00$/.test(line.trim())) {
-      closeList(); closeTable(); closeBlockquote();
-      result.push(line.trim());
-      continue;
-    }
-
-    // Heading
+    if (/^\\x00CODEBLOCK\\d+\\x00$/.test(line.trim())) { closeList(); closeTable(); closeBlockquote(); result.push(line.trim()); continue; }
     const headingMatch = line.match(/^(#{1,6})\\s+(.+)$/);
-    if (headingMatch) {
-      closeList(); closeTable(); closeBlockquote();
-      const level = headingMatch[1].length;
-      result.push('<h' + level + '>' + renderInline(headingMatch[2]) + '</h' + level + '>');
-      continue;
-    }
-
-    // Horizontal rule
-    if (/^(-{3,}|\\*{3,}|_{3,})\\s*$/.test(line)) {
-      closeList(); closeTable(); closeBlockquote();
-      result.push('<hr>');
-      continue;
-    }
-
-    // Blockquote
+    if (headingMatch) { closeList(); closeTable(); closeBlockquote(); const level = headingMatch[1].length; result.push('<h' + level + '>' + renderInline(headingMatch[2]) + '</h' + level + '>'); continue; }
+    if (/^(-{3,}|\\*{3,}|_{3,})\\s*$/.test(line)) { closeList(); closeTable(); closeBlockquote(); result.push('<hr>'); continue; }
     const bqMatch = line.match(/^>\\s?(.*)$/);
-    if (bqMatch) {
-      closeList(); closeTable();
-      if (!inBlockquote) { result.push('<blockquote>'); inBlockquote = true; }
-      result.push('<p>' + renderInline(bqMatch[1]) + '</p>');
-      continue;
-    } else {
-      closeBlockquote();
-    }
-
-    // Table row
-    if (/^\\|.*\\|\\s*$/.test(line.trim())) {
-      closeList();
-      // Skip separator row like |---|---|
-      if (/^\\|[\\s:|-]+\\|$/.test(line.trim())) continue;
-      if (!inTable) inTable = true;
-      tableRows.push(line.trim());
-      continue;
-    } else {
-      closeTable();
-    }
-
-    // Ordered list
+    if (bqMatch) { closeList(); closeTable(); if (!inBlockquote) { result.push('<blockquote>'); inBlockquote = true; } result.push('<p>' + renderInline(bqMatch[1]) + '</p>'); continue; } else { closeBlockquote(); }
+    if (/^\\|.*\\|\\s*$/.test(line.trim())) { closeList(); if (/^\\|[\\s:|-]+\\|$/.test(line.trim())) continue; if (!inTable) inTable = true; tableRows.push(line.trim()); continue; } else { closeTable(); }
     const olMatch = line.match(/^\\d+\\.\\s+(.+)$/);
-    if (olMatch) {
-      if (!inList || listType !== 'ol') { closeList(); result.push('<ol>'); inList = true; listType = 'ol'; }
-      result.push('<li>' + renderInline(olMatch[1]) + '</li>');
-      continue;
-    }
-
-    // Unordered list
+    if (olMatch) { if (!inList || listType !== 'ol') { closeList(); result.push('<ol>'); inList = true; listType = 'ol'; } result.push('<li>' + renderInline(olMatch[1]) + '</li>'); continue; }
     const ulMatch = line.match(/^[-*+]\\s+(.+)$/);
-    if (ulMatch) {
-      if (!inList || listType !== 'ul') { closeList(); result.push('<ul>'); inList = true; listType = 'ul'; }
-      result.push('<li>' + renderInline(ulMatch[1]) + '</li>');
-      continue;
-    }
-
-    // Empty line
-    if (line.trim() === '') {
-      closeList(); closeTable(); closeBlockquote();
-      continue;
-    }
-
-    // Regular paragraph
+    if (ulMatch) { if (!inList || listType !== 'ul') { closeList(); result.push('<ul>'); inList = true; listType = 'ul'; } result.push('<li>' + renderInline(ulMatch[1]) + '</li>'); continue; }
+    if (line.trim() === '') { closeList(); closeTable(); closeBlockquote(); continue; }
     closeList(); closeTable(); closeBlockquote();
     result.push('<p>' + renderInline(line) + '</p>');
   }
   closeList(); closeTable(); closeBlockquote();
 
   let html = result.join('\\n');
-
-  // Restore code blocks
   html = html.replace(/\\x00CODEBLOCK(\\d+)\\x00/g, (m, idx) => {
     const block = codeBlocks[parseInt(idx)];
-    return wrapCodeBlock(block.lang, block.code);
+    return wrapCodeBlock(block.lang, block.code, doHighlight);
   });
-
   return html;
 }
 
@@ -513,28 +459,84 @@ function renderTable(rows) {
   return html;
 }
 
-function wrapCodeBlock(lang, code) {
+function highlight(code, lang) {
+  if (!code) return '';
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  if (code.length > 20000) return esc(code);
+  const span = (cls, s) => '<span class="' + cls + '">' + esc(s) + '</span>';
+  const tokenize = (src, re, classify) => {
+    let out = '';
+    let last = 0;
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      if (m.index > last) out += esc(src.slice(last, m.index));
+      const cls = classify(m);
+      out += cls ? span(cls, m[0]) : esc(m[0]);
+      last = m.index + m[0].length;
+      if (m[0].length === 0) re.lastIndex++;
+    }
+    if (last < src.length) out += esc(src.slice(last));
+    return out;
+  };
+  const l = (lang || '').toLowerCase();
+  if (l === 'json') {
+    const re = /("(?:\\\\.|[^"\\\\])*")(?=\\s*:)|("(?:\\\\.|[^"\\\\])*")|\\b(true|false|null)\\b|((?<!\\w)-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?(?!\\w))/g;
+    return tokenize(code, re, (m) => {
+      if (m[1] !== undefined) return 'tok-k';
+      if (m[2] !== undefined) return 'tok-s';
+      if (m[3] !== undefined) return 'tok-k';
+      if (m[4] !== undefined) return 'tok-n';
+      return null;
+    });
+  }
+  if (l === 'sql') {
+    const re = /(--[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/)|('(?:''|[^'])*')|\\b(SELECT|FROM|WHERE|JOIN|INNER|LEFT|RIGHT|OUTER|FULL|CROSS|ON|AS|AND|OR|NOT|IN|IS|NULL|LIKE|ILIKE|BETWEEN|EXISTS|CASE|WHEN|THEN|ELSE|END|GROUP|BY|ORDER|ASC|DESC|HAVING|LIMIT|OFFSET|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|ALTER|DROP|TABLE|INDEX|VIEW|DISTINCT|UNION|ALL|WITH|RETURNING|EXPLAIN|ANALYZE|BEGIN|COMMIT|ROLLBACK|COUNT|SUM|AVG|MIN|MAX|TRUE|FALSE)\\b|\\b(\\d+(?:\\.\\d+)?)\\b/gi;
+    return tokenize(code, re, (m) => {
+      if (m[1] !== undefined) return 'tok-c';
+      if (m[2] !== undefined) return 'tok-s';
+      if (m[3] !== undefined) return 'tok-k';
+      if (m[4] !== undefined) return 'tok-n';
+      return null;
+    });
+  }
+  if (l === 'bash' || l === 'sh') {
+    const re = /((?:^|(?<=[\\s;|&(]))#[^\\n]*)|("(?:\\\\.|[^"\\\\])*"|'[^']*')|\\b(if|then|else|elif|fi|for|in|do|done|while|until|case|esac|function|return|local|export|unset|readonly|exit|break|continue|shift|set|trap|eval|exec|source|true|false)\\b|((?<!\\w)\\d+(?:\\.\\d+)?(?!\\w))/gm;
+    return tokenize(code, re, (m) => {
+      if (m[1] !== undefined) return 'tok-c';
+      if (m[2] !== undefined) return 'tok-s';
+      if (m[3] !== undefined) return 'tok-k';
+      if (m[4] !== undefined) return 'tok-n';
+      return null;
+    });
+  }
+  const re = /(\\b\\d{4}[-/]\\d{2}[-/]\\d{2}[T ]\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d+)?(?:Z|[+-]\\d{2}:?\\d{2})?|\\b\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d+)?\\b)|(\\bat\\s+[\\w.$<>\\/]+\\([^()\\n]*:\\d+(?::\\d+)?\\))|\\b(ERROR|WARN)\\b/g;
+  return tokenize(code, re, (m) => {
+    if (m[1] !== undefined) return 'tok-t';
+    if (m[2] !== undefined) return 'tok-f';
+    if (m[3] !== undefined) return 'tok-l';
+    return null;
+  });
+}
+
+function wrapCodeBlock(lang, code, doHighlight) {
   const langLabel = lang ? lang.toUpperCase() : 'CODE';
+  const body = (doHighlight && code.length <= 20000) ? highlight(code, lang) : escapeHtml(code);
   return '<pre><div class="code-header"><span>' + escapeHtml(langLabel) + '</span>'
     + '<button class="copy-btn" onclick="copyCode(this)">Copy</button></div>'
-    + '<code>' + escapeHtml(code) + '</code></pre>';
+    + '<code data-lang="' + escapeHtml(lang || '') + '">' + body + '</code></pre>';
 }
 
 function renderInline(text) {
   let t = text;
-  // Inline code
   t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
-  // Bold
   t = t.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>');
   // __init__ / __main__ are identifiers in a debugging chat, not bold text
   t = t.replace(/(?<![\\w>])(__[A-Za-z0-9]+__)(?![\\w<])/g, '<code>$1</code>');
   t = t.replace(/(?<![\\w>])__([^_]+)__(?!\\w)/g, '<strong>$1</strong>');
-  // Italic
   t = t.replace(/(?<!\\*)\\*([^*]+)\\*(?!\\*)/g, '<em>$1</em>');
   t = t.replace(/(?<![\\w>])_([^_]+)_(?!\\w)/g, '<em>$1</em>');
-  // Strikethrough
   t = t.replace(/~~([^~]+)~~/g, '<del>$1</del>');
-  // Links
   t = t.replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   return t;
 }
@@ -544,15 +546,9 @@ function copyCode(btn) {
   navigator.clipboard.writeText(codeEl.textContent).then(() => {
     btn.textContent = 'Copied!';
     setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
-  }).catch(() => {
-    btn.textContent = 'Failed';
-    setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
-  });
+  }).catch(() => { btn.textContent = 'Failed'; setTimeout(() => { btn.textContent = 'Copy'; }, 2000); });
 }
 
-/* ================================================================
-   Message rendering
-   ================================================================ */
 function addUserMessage(text) {
   const div = document.createElement('div');
   div.className = 'message user';
@@ -564,7 +560,7 @@ function addUserMessage(text) {
 function addAgentMessage(text) {
   const div = document.createElement('div');
   div.className = 'message agent';
-  div.innerHTML = '<div class="message-avatar">AI</div><div class="message-content md">' + renderMarkdown(text) + '</div>';
+  div.innerHTML = '<div class="message-avatar">AI</div><div class="message-content md">' + renderMarkdown(text, true) + '</div>';
   chatMessages.appendChild(div);
   autoScroll();
   return div.querySelector('.message-content');
@@ -596,15 +592,15 @@ function appendContentChunk(chunk) {
 
 function finalizeAgentContent() {
   if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
-  if (currentAgentContent && currentAgentContent._rawText) {
-    currentAgentContent.innerHTML = renderMarkdown(currentAgentContent._rawText);
-    autoScroll();
+  if (!currentAgentContent) return;
+  if (currentAgentContent._rawText) {
+    currentAgentContent.innerHTML = renderMarkdown(currentAgentContent._rawText, true);
+  } else if (currentAgentContent.querySelector && currentAgentContent.querySelector('.typing')) {
+    currentAgentContent.innerHTML = '';
   }
+  autoScroll();
 }
 
-/* ================================================================
-   Tool call badges (compact inline pills)
-   ================================================================ */
 function ensureToolBadgesContainer() {
   if (!toolBadgesContainer) {
     toolBadgesContainer = document.createElement('div');
@@ -614,13 +610,63 @@ function ensureToolBadgesContainer() {
   return toolBadgesContainer;
 }
 
+function updateToolBadgesCollapse(container) {
+  if (!container || (container.dataset && container.dataset.expanded === 'true')) return;
+  const existingMore = container.querySelector ? container.querySelector('.tool-badge-more') : null;
+  if (existingMore && existingMore.parentNode) existingMore.parentNode.removeChild(existingMore);
+  const badges = Array.from(container.childNodes || []).filter(el => el.nodeType === 1 && el.classList && el.classList.contains('tool-badge'));
+  for (const b of badges) b.classList.remove('tool-badge-hidden');
+  if (badges.length < 3 || typeof badges[0].offsetTop !== 'number') return;
+
+  const rowTops = [];
+  let firstOverflow = -1;
+  for (let i = 0; i < badges.length; i++) {
+    const top = badges[i].offsetTop;
+    if (rowTops.length === 0 || Math.abs(top - rowTops[rowTops.length - 1]) > 4) {
+      rowTops.push(top);
+    }
+    if (rowTops.length > 2) {
+      firstOverflow = i;
+      break;
+    }
+  }
+  if (firstOverflow < 0) return;
+
+  for (let i = firstOverflow; i < badges.length; i++) {
+    badges[i].classList.add('tool-badge-hidden');
+  }
+  let hiddenCount = badges.length - firstOverflow;
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'tool-badge tool-badge-more';
+  more.textContent = '+' + hiddenCount;
+  more.setAttribute('aria-label', 'Show ' + hiddenCount + ' more tools');
+  more.addEventListener('click', () => {
+    container.dataset.expanded = 'true';
+    for (const b of badges) b.classList.remove('tool-badge-hidden');
+    if (more.parentNode) more.parentNode.removeChild(more);
+  });
+  container.appendChild(more);
+
+  const row2Top = rowTops[1];
+  while (firstOverflow > 1 && typeof more.offsetTop === 'number' && Math.abs(more.offsetTop - row2Top) > 4) {
+    firstOverflow--;
+    badges[firstOverflow].classList.add('tool-badge-hidden');
+    hiddenCount = badges.length - firstOverflow;
+    more.textContent = '+' + hiddenCount;
+    more.setAttribute('aria-label', 'Show ' + hiddenCount + ' more tools');
+  }
+}
+
 function addToolBadge(toolName) {
   const container = ensureToolBadgesContainer();
   const badge = document.createElement('span');
   badge.className = 'tool-badge pending';
   badge.dataset.tool = toolName;
-  badge.innerHTML = '<span class="dot-icon"></span>' + escapeHtml(toolName);
+  badge.title = toolName;
+  badge.innerHTML = '<span class="dot-icon"></span><span class="tool-name">' + escapeHtml(toolName) + '</span>';
   container.appendChild(badge);
+  updateToolBadgesCollapse(container);
   autoScroll();
   return badge;
 }
@@ -632,9 +678,7 @@ function completeToolBadge(badge, toolName, success) {
   autoScroll();
 }
 
-function resetToolBadges() {
-  toolBadgesContainer = null;
-}
+function resetToolBadges() { toolBadgesContainer = null; }
 
 function addError(message) {
   const div = document.createElement('div');
@@ -647,21 +691,18 @@ function addError(message) {
 function addSystemNotice(message) {
   const div = document.createElement('div');
   div.className = 'system-notice';
-  div.innerHTML = message;
+  div.textContent = message;
   chatMessages.appendChild(div);
   autoScroll();
 }
 
-/* ================================================================
-   SSE streaming
-   ================================================================ */
 async function sendMessage() {
   const text = input.value.trim();
   if (!text || isStreaming) return;
 
-  isStreaming = true;
   const controller = new AbortController();
   activeController = controller;
+  isStreaming = true;
   setSendState('generating');
   input.value = '';
   input.style.height = 'auto';
@@ -675,7 +716,7 @@ async function sendMessage() {
   try {
     const response = await fetch(BASE_PATH + '/api/chat', {
       method: 'POST',
-      headers: authHeaders({'Content-Type': 'application/json'}),
+      headers: agentHeaders(),
       body: JSON.stringify({message: text, sessionId: sessionId}),
       signal: controller.signal
     });
@@ -700,16 +741,15 @@ async function sendMessage() {
         const trimmed = line.replace(/\\r$/, '');
         if (trimmed.startsWith(':')) {
           continue;
-        } else if (trimmed.startsWith('event:')) {
+        }
+        if (trimmed.startsWith('event:')) {
           currentEvent = trimmed.substring(6).trim();
         } else if (trimmed.startsWith('data:')) {
-          // Per SSE spec, multiple data: lines in one event are joined with \n
           const dataPart = trimmed.substring(5);
           if (currentData.length > 0) currentData += '\\n';
           currentData += dataPart.startsWith(' ') ? dataPart.substring(1) : dataPart;
         } else if (trimmed === '') {
           if (currentEvent === 'content') {
-            // Backend sends content as JSON-escaped string to preserve newlines
             let chunk;
             try { chunk = JSON.parse(currentData); }
             catch(e) { chunk = currentData; }
@@ -726,9 +766,9 @@ async function sendMessage() {
           } else if (currentEvent === 'context_compressed') {
             try {
               const info = JSON.parse(currentData);
-              addSystemNotice('⚠ Context auto-compressed: ' + info.originalTokens + ' → ~' + info.compressedTokens + ' tokens (' + info.removedRounds + ' old rounds removed)');
+              addSystemNotice('Context auto-compressed: ' + info.originalTokens + ' to ~' + info.compressedTokens + ' tokens (' + info.removedRounds + ' old rounds removed)');
             } catch(e) {
-              addSystemNotice('⚠ Context auto-compressed');
+              addSystemNotice('Context auto-compressed');
             }
           } else if (currentEvent === 'error') {
             addError(currentData);
@@ -739,8 +779,11 @@ async function sendMessage() {
       }
     }
     finalizeAgentContent();
+    if (controller.signal.aborted) {
+      addSystemNotice('Stopped');
+    }
   } catch (err) {
-    if (err && err.name === 'AbortError') {
+    if ((err && err.name === 'AbortError') || controller.signal.aborted) {
       finalizeAgentContent();
       addSystemNotice('Stopped');
     } else {
@@ -748,7 +791,7 @@ async function sendMessage() {
       finalizeAgentContent();
     }
   } finally {
-    activeController = null;
+    if (activeController === controller) activeController = null;
     isStreaming = false;
     setSendState('idle');
     input.focus();
@@ -756,7 +799,6 @@ async function sendMessage() {
 }
 </script>
 </body>
-</html>
-""";
+</html>""";
     }
 }

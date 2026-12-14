@@ -19,13 +19,13 @@ class ChatPageHtmlTest {
         assertTrue(html.contains("new URLSearchParams(location.search).get('api_key')"), "must read api_key from the URL");
         assertTrue(html.contains("h['Authorization'] = 'Bearer ' + AGENT_KEY"), "must send the key as a Bearer header");
 
-        // Every /api/* fetch goes through authHeaders() - chat and clear alike.
+        // Every /api/* fetch goes through agentHeaders() - chat and clear alike.
         int chat = html.indexOf("fetch(BASE_PATH + '/api/chat'");
         int clear = html.indexOf("fetch(BASE_PATH + '/api/clear'");
         assertTrue(chat > 0 && clear > 0);
-        assertTrue(html.substring(chat, chat + 200).contains("authHeaders("), "chat fetch must be authenticated");
-        assertTrue(html.substring(clear, clear + 200).contains("authHeaders("), "clear fetch must be authenticated");
-        assertEquals(2, count(html, "headers: authHeaders("), "exactly the two /api/* fetches are authenticated");
+        assertTrue(html.substring(chat, chat + 200).contains("agentHeaders("), "chat fetch must be authenticated");
+        assertTrue(html.substring(clear, clear + 200).contains("agentHeaders("), "clear fetch must be authenticated");
+        assertEquals(2, count(html, "headers: agentHeaders("), "exactly the two /api/* fetches are authenticated");
         assertEquals(0, count(html, "headers: {'Content-Type'"), "no unauthenticated fetch left");
     }
 
@@ -108,11 +108,50 @@ class ChatPageHtmlTest {
     }
 
     @Test
+    void C2_1_highlightFunctionDefined() {
+        String html = ChatPageHtml.render("");
+        assertTrue(html.contains("function highlight(code, lang)"), "C2.1: pure built-in highlight(code, lang) function");
+    }
+
+    @Test
+    void C2_2_allSevenTokenClassesInScriptAndCss() {
+        String html = ChatPageHtml.render("");
+        for (String cls : new String[]{"tok-k", "tok-s", "tok-n", "tok-c", "tok-t", "tok-l", "tok-f"}) {
+            assertTrue(html.contains("." + cls + " {"), "C2.2/C2.6: CSS rule for ." + cls);
+            assertTrue(html.contains("'" + cls + "'"), "C2.2: tokenizer emits " + cls);
+        }
+    }
+
+    @Test
+    void C2_3_highlightRunsOnFinalizeWith20000CharCap() {
+        String html = ChatPageHtml.render("");
+        assertTrue(html.contains("20000"), "C2.3: skips highlighting blocks longer than 20000 characters");
+        assertTrue(html.contains("renderMarkdown(currentAgentContent._rawText, true)"),
+                "C2.3: highlighting is applied in finalizeAgentContent()");
+    }
+
+    @Test
+    void C2_6_cssRuleForEachOfTheSevenTokenClasses() {
+        String html = ChatPageHtml.render("");
+        long cssRules = Pattern.compile("\\.tok-[a-z]\\s*\\{").matcher(html).results().count();
+        assertEquals(7, cssRules, "C2.6: exactly 7 CSS rules for the seven tok-* classes");
+    }
+
+    @Test
     void C3_4_codeBlocksScrollSidewaysWithMomentum() {
         String html = ChatPageHtml.render("");
         assertTrue(html.contains("white-space: pre"), "C3.4: code blocks do not wrap");
         assertTrue(html.contains("overflow-x: auto"), "C3.4: code blocks scroll sideways");
         assertTrue(html.contains("-webkit-overflow-scrolling: touch"), "C3.4: momentum scrolling");
+    }
+
+    @Test
+    void C3_5_toolBadgesEllipsisAndCollapseIntoPlusN() {
+        String html = ChatPageHtml.render("");
+        assertTrue(html.contains("text-overflow: ellipsis"), "C3.5: single-line tool name ellipsis");
+        assertTrue(html.contains(".tool-badge.tool-badge-hidden"), "C3.5: hidden overflow badges style");
+        assertTrue(html.contains(".tool-badge.tool-badge-more"), "C3.5: +N expand badge style");
+        assertTrue(count(html, "updateToolBadgesCollapse(") >= 2, "C3.5: collapses badges past two rows into +N");
     }
 
     @Test
