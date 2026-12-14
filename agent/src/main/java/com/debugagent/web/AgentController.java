@@ -21,6 +21,12 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * REST controller for the embedded debug agent chat UI.
@@ -35,9 +41,34 @@ import java.util.concurrent.Executors;
 @RequestMapping("${debug-agent.base-path:/agent}")
 public class AgentController {
 
+    /** Default SSE heartbeat interval while generating (C1.5). */
+    public static final long DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000L;
+
     private static final Logger log = LoggerFactory.getLogger(AgentController.class);
-    private static final Executor executor = Executors.newCachedThreadPool();
+    private static final Executor executor = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "debug-agent-chat");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final ScheduledExecutorService heartbeatScheduler = createHeartbeatScheduler();
     private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    private volatile long heartbeatIntervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS;
+
+    private static ScheduledExecutorService createHeartbeatScheduler() {
+        ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(2, r -> {
+            Thread t = new Thread(r, "debug-agent-sse-heartbeat");
+            t.setDaemon(true);
+            return t;
+        });
+        scheduler.setRemoveOnCancelPolicy(true);
+        return scheduler;
+    }
+
+    /** Package-private test hook for faster heartbeat assertions; defaults to 15 seconds. */
+    void setHeartbeatIntervalMs(long heartbeatIntervalMs) {
+        this.heartbeatIntervalMs = heartbeatIntervalMs;
+    }
 
     @Autowired
     private DebugAgentEngine engine;
@@ -75,6 +106,38 @@ public class AgentController {
             return null;
         }
         SseEmitter emitter = new SseEmitter(300_000L); // 5 min timeout
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        Object sendLock = new Object();
+        AtomicReference<ScheduledFuture<?>> heartbeatRef = new AtomicReference<>();
+
+        Runnable markCancelled = () -> {
+            cancelled.set(true);
+            ScheduledFuture<?> h = heartbeatRef.get();
+            if (h != null) {
+                h.cancel(false);
+            }
+        };
+        // C1.4: emitter completion, timeout, and error callbacks all set the per-request cancel flag.
+        emitter.onCompletion(markCancelled);
+        emitter.onTimeout(markCancelled);
+        emitter.onError(ex -> markCancelled.run());
+
+        // C1.5: write ": ping" SSE comment every 15s while generating; failed write sets cancel flag too.
+        long intervalMs = heartbeatIntervalMs;
+        if (intervalMs > 0) {
+            ScheduledFuture<?> heartbeat = heartbeatScheduler.scheduleAtFixedRate(() -> {
+                if (!sendEvent(emitter, sendLock, cancelled, SseEmitter.event().comment(" ping"))) {
+                    ScheduledFuture<?> h = heartbeatRef.get();
+                    if (h != null) {
+                        h.cancel(false);
+                    }
+                }
+            }, intervalMs, intervalMs, TimeUnit.MILLISECONDS);
+            heartbeatRef.set(heartbeat);
+            if (cancelled.get()) {
+                heartbeat.cancel(false);
+            }
+        }
 
         String sessionId = request.sessionId() != null && !request.sessionId().isBlank()
                 ? request.sessionId()
@@ -89,90 +152,104 @@ public class AgentController {
                             // JSON-encode so newlines survive SSE transport.
                             // Without this, \n in content breaks the SSE line protocol.
                             String json = objectMapper.writeValueAsString(chunk);
-                            emitter.send(SseEmitter.event()
+                            sendEvent(emitter, sendLock, cancelled, SseEmitter.event()
                                     .name("content")
                                     .data(json, MediaType.TEXT_PLAIN));
                         } catch (Exception e) {
+                            cancelled.set(true);
                             log.debug("SSE send error (client likely disconnected)", e);
                         }
                     }
 
                     @Override
                     public void onToolStart(String toolName, String arguments) {
-                        try {
-                            emitter.send(SseEmitter.event()
-                                    .name("tool_start")
-                                    .data(toolName));
-                        } catch (Exception e) {
-                            log.debug("SSE send error", e);
-                        }
+                        sendEvent(emitter, sendLock, cancelled, SseEmitter.event()
+                                .name("tool_start")
+                                .data(toolName));
                     }
 
                     @Override
                     public void onToolResult(String toolName, String result) {
-                        try {
-                            // Send full result — SSE can handle large payloads
-                            // (LLM needs complete data to provide accurate analysis)
-                            emitter.send(SseEmitter.event()
-                                    .name("tool_result")
-                                    .data(toolName + ": " + result));
-                        } catch (Exception e) {
-                            log.debug("SSE send error", e);
-                        }
+                        // Send full result — SSE can handle large payloads
+                        // (LLM needs complete data to provide accurate analysis)
+                        sendEvent(emitter, sendLock, cancelled, SseEmitter.event()
+                                .name("tool_result")
+                                .data(toolName + ": " + result));
                     }
 
                     @Override
                     public void onComplete() {
-                        try {
-                            emitter.send(SseEmitter.event()
-                                    .name("done")
-                                    .data(""));
-                            emitter.complete();
-                        } catch (Exception e) {
-                            log.debug("SSE complete error", e);
-                            emitter.complete();
+                        if (sendEvent(emitter, sendLock, cancelled, SseEmitter.event()
+                                .name("done")
+                                .data(""))) {
+                            completeQuietly(emitter, sendLock);
                         }
                     }
 
                     @Override
                     public void onContextCompressed(int originalTokens, int compressedTokens, int removedRounds) {
-                        try {
-                            String msg = String.format(
-                                    "{\"originalTokens\":%d,\"compressedTokens\":%d,\"removedRounds\":%d}",
-                                    originalTokens, compressedTokens, removedRounds);
-                            emitter.send(SseEmitter.event()
-                                    .name("context_compressed")
-                                    .data(msg));
-                        } catch (Exception e) {
-                            log.debug("SSE send error", e);
-                        }
+                        String msg = String.format(
+                                "{\"originalTokens\":%d,\"compressedTokens\":%d,\"removedRounds\":%d}",
+                                originalTokens, compressedTokens, removedRounds);
+                        sendEvent(emitter, sendLock, cancelled, SseEmitter.event()
+                                .name("context_compressed")
+                                .data(msg));
                     }
 
                     @Override
                     public void onError(String message) {
-                        try {
-                            emitter.send(SseEmitter.event()
-                                    .name("error")
-                                    .data(message));
-                            emitter.complete();
-                        } catch (Exception e) {
-                            emitter.completeWithError(e);
+                        if (sendEvent(emitter, sendLock, cancelled, SseEmitter.event()
+                                .name("error")
+                                .data(message))) {
+                            completeQuietly(emitter, sendLock);
                         }
                     }
-                });
+                }, cancelled::get);
             } catch (Exception e) {
                 log.error("Agent chat error", e);
-                try {
-                    emitter.send(SseEmitter.event()
-                            .name("error")
-                            .data("Internal error: " + e.getMessage()));
-                } catch (Exception ignored) {
+                sendEvent(emitter, sendLock, cancelled, SseEmitter.event()
+                        .name("error")
+                        .data("Internal error: " + e.getMessage()));
+            } finally {
+                ScheduledFuture<?> h = heartbeatRef.get();
+                if (h != null) {
+                    h.cancel(false);
                 }
-                emitter.complete();
+                completeQuietly(emitter, sendLock);
             }
         });
 
         return emitter;
+    }
+
+    private boolean sendEvent(SseEmitter emitter, Object sendLock, AtomicBoolean cancelled,
+                              SseEmitter.SseEventBuilder event) {
+        if (cancelled.get()) {
+            return false;
+        }
+        synchronized (sendLock) {
+            if (cancelled.get()) {
+                return false;
+            }
+            try {
+                emitter.send(event);
+                return true;
+            } catch (Exception e) {
+                cancelled.set(true);
+                log.debug("SSE send error (client likely disconnected)", e);
+                return false;
+            }
+        }
+    }
+
+    private void completeQuietly(SseEmitter emitter, Object sendLock) {
+        synchronized (sendLock) {
+            try {
+                emitter.complete();
+            } catch (Exception e) {
+                log.debug("SSE complete error", e);
+            }
+        }
     }
 
     /**

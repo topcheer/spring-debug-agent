@@ -7,13 +7,20 @@ package com.debugagent.web;
  */
 public class ChatPageHtml {
 
+    /**
+     * Renders the embedded chat UI HTML.
+     *
+     * @param basePath retained for caller compatibility (e.g. the javaagent embedded server);
+     *                 no longer read by the page because the browser computes {@code BASE_PATH}
+     *                 from {@code window.location.pathname}.
+     */
     public static String render(String basePath) {
         return """
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Spring Debug Agent</title>
 <style>
   :root {
@@ -153,7 +160,8 @@ public class ChatPageHtml {
   .md pre .copy-btn:hover { background: var(--surface-hover); color: var(--text); }
   .md pre code {
     display: block; background: none; padding: 10px 14px;
-    font-size: 13px; line-height: 1.5; overflow-x: auto;
+    font-size: 13px; line-height: 1.5; white-space: pre; overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
   .md blockquote {
     margin: 8px 0; padding: 6px 14px; border-left: 3px solid var(--accent);
@@ -212,6 +220,8 @@ public class ChatPageHtml {
     transition: background 0.15s; white-space: nowrap;
   }
   .send-btn:hover:not(:disabled) { background: var(--accent-hover); }
+  .send-btn[data-state="generating"] { background: var(--red); }
+  .send-btn[data-state="generating"]:hover:not(:disabled) { background: #da3633; }
   .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
   ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -228,6 +238,15 @@ public class ChatPageHtml {
     max-width: var(--max-width); margin: 0 auto; padding: 8px 12px;
     background: rgba(210, 153, 34, 0.08); border: 1px solid var(--orange);
     border-radius: 6px; font-size: 12px; color: var(--orange); text-align: center;
+  }
+  @media (max-width: 640px) {
+    body { height: 100dvh; }
+    .header { padding: calc(10px + env(safe-area-inset-top)) 14px 10px 14px; }
+    .chat-container { padding: 12px; }
+    .message-avatar { display: none; }
+    .input-area { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)) 12px; }
+    #input { font-size: 16px; }
+    .send-btn { min-width: 44px; min-height: 44px; }
   }
 </style>
 </head>
@@ -254,12 +273,12 @@ public class ChatPageHtml {
   <div class="input-area">
     <div class="input-wrapper">
       <textarea class="input-field" id="input" placeholder="Describe the issue... (Shift+Enter for newline)" rows="1"></textarea>
-      <button class="send-btn" id="send">Send</button>
+      <button class="send-btn" id="send" data-state="idle">Send</button>
     </div>
   </div>
 
 <script>
-const BASE_PATH = '__BASE_PATH__';
+const BASE_PATH = window.location.pathname.replace(/\\/+$/, '');
 const sessionId = 'session-' + Math.random().toString(36).substring(2, 11);
 
 // When the agent is protected by an API key, open the UI as /agent?api_key=...
@@ -278,9 +297,34 @@ const sendBtn = document.getElementById('send');
 const clearLink = document.getElementById('clear-link');
 
 let isStreaming = false;
+let activeController = null;
 let currentAgentContent = null;
 let renderTimer = null;
 let toolBadgesContainer = null;
+
+function setSendState(state) {
+  sendBtn.setAttribute('data-state', state);
+  if (state === 'generating') {
+    sendBtn.textContent = 'Stop';
+    sendBtn.disabled = false;
+    sendBtn.setAttribute('aria-label', 'Stop generating');
+  } else if (state === 'stopping') {
+    sendBtn.textContent = 'Stopping\u2026';
+    sendBtn.disabled = true;
+    sendBtn.setAttribute('aria-label', 'Stop generating');
+  } else {
+    sendBtn.textContent = 'Send';
+    sendBtn.disabled = false;
+    sendBtn.removeAttribute('aria-label');
+  }
+}
+
+function stopGeneration() {
+  if (!isStreaming || !activeController) return;
+  if (sendBtn.getAttribute('data-state') === 'stopping') return;
+  setSendState('stopping');
+  activeController.abort();
+}
 
 input.addEventListener('input', () => {
   input.style.height = 'auto';
@@ -289,7 +333,21 @@ input.addEventListener('input', () => {
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
 });
-sendBtn.addEventListener('click', sendMessage);
+sendBtn.addEventListener('click', () => {
+  if (isStreaming) stopGeneration();
+  else sendMessage();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && isStreaming) {
+    e.preventDefault();
+    stopGeneration();
+  }
+});
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    autoScroll();
+  });
+}
 clearLink.addEventListener('click', (e) => {
   e.preventDefault();
   if (confirm('Clear conversation history?')) {
@@ -602,8 +660,9 @@ async function sendMessage() {
   if (!text || isStreaming) return;
 
   isStreaming = true;
-  sendBtn.disabled = true;
-  sendBtn.textContent = '...';
+  const controller = new AbortController();
+  activeController = controller;
+  setSendState('generating');
   input.value = '';
   input.style.height = 'auto';
 
@@ -617,7 +676,8 @@ async function sendMessage() {
     const response = await fetch(BASE_PATH + '/api/chat', {
       method: 'POST',
       headers: authHeaders({'Content-Type': 'application/json'}),
-      body: JSON.stringify({message: text, sessionId: sessionId})
+      body: JSON.stringify({message: text, sessionId: sessionId}),
+      signal: controller.signal
     });
     if (!response.ok) throw new Error('HTTP ' + response.status);
 
@@ -638,7 +698,9 @@ async function sendMessage() {
 
       for (const line of lines) {
         const trimmed = line.replace(/\\r$/, '');
-        if (trimmed.startsWith('event:')) {
+        if (trimmed.startsWith(':')) {
+          continue;
+        } else if (trimmed.startsWith('event:')) {
           currentEvent = trimmed.substring(6).trim();
         } else if (trimmed.startsWith('data:')) {
           // Per SSE spec, multiple data: lines in one event are joined with \n
@@ -678,18 +740,23 @@ async function sendMessage() {
     }
     finalizeAgentContent();
   } catch (err) {
-    addError('Connection error: ' + err.message);
-    finalizeAgentContent();
+    if (err && err.name === 'AbortError') {
+      finalizeAgentContent();
+      addSystemNotice('Stopped');
+    } else {
+      addError('Connection error: ' + err.message);
+      finalizeAgentContent();
+    }
   } finally {
+    activeController = null;
     isStreaming = false;
-    sendBtn.disabled = false;
-    sendBtn.textContent = 'Send';
+    setSendState('idle');
     input.focus();
   }
 }
 </script>
 </body>
 </html>
-""".replace("__BASE_PATH__", basePath);
+""";
     }
 }

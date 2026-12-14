@@ -15,11 +15,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 /**
  * The core agent reasoning engine.
@@ -42,6 +42,9 @@ public class DebugAgentEngine {
 
     /** Maximum number of read-only tool calls executed concurrently within one turn. */
     public static final int MAX_CONCURRENT_TOOL_CALLS = 4;
+
+    /** Result appended for tool calls the model issued but the engine skipped after cancellation (C1.7). */
+    static final String CANCELLED_TOOL_RESULT = "{\"error\": \"cancelled by user\"}";
 
     private static final ExecutorService BATCH_DISPATCH_POOL = createBatchPool();
 
@@ -95,11 +98,21 @@ public class DebugAgentEngine {
      * Process a user message with streaming output.
      */
     public void chat(String userMessage, String sessionId, ChatCallback callback) {
+        chat(userMessage, sessionId, callback, () -> false);
+    }
+
+    /**
+     * Process a user message with streaming output, stopping at engine checkpoints once
+     * {@code cancelled} returns {@code true} (C1.4, C1.6, C1.7). A {@code null} supplier
+     * behaves identically to {@link #chat(String, String, ChatCallback)}.
+     */
+    public void chat(String userMessage, String sessionId, ChatCallback callback, BooleanSupplier cancelled) {
+        BooleanSupplier cancelFlag = cancelled != null ? cancelled : () -> false;
         try {
             ChatSession session = getOrCreateSession(sessionId);
             session.addMessage(ChatMessage.user(userMessage));
 
-            runToolLoop(session, callback);
+            runToolLoop(session, callback, cancelFlag);
         } catch (Exception e) {
             log.error("Error during agent chat", e);
             callback.onError("Internal error: " + e.getMessage());
@@ -188,7 +201,7 @@ public class DebugAgentEngine {
 
     // ==================== Core Tool-Calling Loop ====================
 
-    private void runToolLoop(ChatSession session, ChatCallback callback) {
+    private void runToolLoop(ChatSession session, ChatCallback callback, BooleanSupplier cancelled) {
         int maxRounds = properties.getLlm().getMaxToolRounds();
         DebugAgentProperties.Llm llmConfig = properties.getLlm();
         // Hoisted out of the tool-calling loop: both are cached in ToolRegistry/SystemPromptBuilder
@@ -197,6 +210,12 @@ public class DebugAgentEngine {
         String systemPrompt = promptBuilder.build();
 
         for (int round = 0; round < maxRounds; round++) {
+            // Checkpoint before each model call (C1.6).
+            if (cancelled.getAsBoolean()) {
+                log.info("Chat cancelled before round {} for session {}", round + 1, session.getSessionId());
+                return;
+            }
+
             log.info("Tool-calling round {} for session {}", round + 1, session.getSessionId());
 
             // ── Check if context compression is needed ──
@@ -215,6 +234,11 @@ public class DebugAgentEngine {
 
                     log.info("Context compressed: {} → ~{} tokens ({})",
                             result.originalTokens, result.compressedTokens, result.strategy);
+                }
+
+                if (cancelled.getAsBoolean()) {
+                    log.info("Chat cancelled after context compression for session {}", session.getSessionId());
+                    return;
                 }
             }
 
@@ -281,7 +305,9 @@ public class DebugAgentEngine {
             if (toolCalls == null || toolCalls.isEmpty()) {
                 // No tool calls → final answer is done (content was already streamed)
                 session.addMessage(ChatMessage.assistant(contentBuilder.toString(), null));
-                callback.onComplete();
+                if (!cancelled.getAsBoolean()) {
+                    callback.onComplete();
+                }
                 return;
             }
 
@@ -290,9 +316,22 @@ public class DebugAgentEngine {
 
             // Execute tool calls: consecutive read-only calls run concurrently (max 4) with
             // results emitted in original call order; mutating calls run strictly serially.
-            executeToolCalls(toolCalls, callback, session);
+            // Cancelled calls receive {"error": "cancelled by user"} to keep history paired (C1.6, C1.7).
+            executeToolCalls(toolCalls, callback, session, cancelled);
+
+            if (cancelled.getAsBoolean()) {
+                log.info("Chat cancelled after tool calls in round {} for session {}",
+                        round + 1, session.getSessionId());
+                return;
+            }
 
             // Loop continues → LLM will analyze tool results in the next round
+        }
+
+        // Checkpoint before the final summary (C1.6, C1.7).
+        if (cancelled.getAsBoolean()) {
+            log.info("Chat cancelled before final summary for session {}", session.getSessionId());
+            return;
         }
 
         // Reached max rounds — force a final summary instead of erroring out.
@@ -332,33 +371,57 @@ public class DebugAgentEngine {
                 if (usage != null) {
                     session.recordTokenUsage(usage);
                 }
-                callback.onComplete();
+                if (!cancelled.getAsBoolean()) {
+                    callback.onComplete();
+                }
             }
 
             @Override
             public void onError(Throwable error) {
                 // If even the summary fails, at least give a graceful message
                 log.error("Final summary also failed", error);
-                callback.onContent("\n\n*I've gathered diagnostic data from multiple tools "
-                        + "but reached the analysis limit. Please ask a more specific question "
-                        + "about a particular component for deeper analysis.*");
-                callback.onComplete();
+                if (!cancelled.getAsBoolean()) {
+                    callback.onContent("\n\n*I've gathered diagnostic data from multiple tools "
+                            + "but reached the analysis limit. Please ask a more specific question "
+                            + "about a particular component for deeper analysis.*");
+                    callback.onComplete();
+                }
             }
         });
     }
 
-    private void executeToolCalls(List<ToolCall> toolCalls, ChatCallback callback, ChatSession session) {
+    private void executeToolCalls(List<ToolCall> toolCalls, ChatCallback callback,
+                                  ChatSession session, BooleanSupplier cancelled) {
         List<ToolCall> readOnlyBatch = new ArrayList<>();
-        for (ToolCall tc : toolCalls) {
+        for (int i = 0; i < toolCalls.size(); i++) {
+            if (cancelled.getAsBoolean()) {
+                cancelRemainingToolCalls(readOnlyBatch, toolCalls, i, session);
+                return;
+            }
+            ToolCall tc = toolCalls.get(i);
             if (isReadOnlyTool(tc)) {
                 readOnlyBatch.add(tc);
             } else {
-                flushReadOnlyBatch(readOnlyBatch, callback, session);
+                flushReadOnlyBatch(readOnlyBatch, callback, session, cancelled);
                 readOnlyBatch.clear();
-                executeSingleToolCall(tc, callback, session);
+                if (cancelled.getAsBoolean()) {
+                    cancelRemainingToolCalls(Collections.emptyList(), toolCalls, i, session);
+                    return;
+                }
+                executeSingleToolCall(tc, callback, session, cancelled);
             }
         }
-        flushReadOnlyBatch(readOnlyBatch, callback, session);
+        flushReadOnlyBatch(readOnlyBatch, callback, session, cancelled);
+    }
+
+    private void cancelRemainingToolCalls(List<ToolCall> pendingBatch, List<ToolCall> toolCalls,
+                                          int fromIndex, ChatSession session) {
+        for (ToolCall tc : pendingBatch) {
+            session.addMessage(ChatMessage.tool(tc.getId(), CANCELLED_TOOL_RESULT));
+        }
+        for (int i = fromIndex; i < toolCalls.size(); i++) {
+            session.addMessage(ChatMessage.tool(toolCalls.get(i).getId(), CANCELLED_TOOL_RESULT));
+        }
     }
 
     private boolean isReadOnlyTool(ToolCall tc) {
@@ -369,63 +432,78 @@ public class DebugAgentEngine {
         return info != null && !info.isMutating();
     }
 
-    private void executeSingleToolCall(ToolCall tc, ChatCallback callback, ChatSession session) {
+    private void executeSingleToolCall(ToolCall tc, ChatCallback callback,
+                                       ChatSession session, BooleanSupplier cancelled) {
+        if (cancelled.getAsBoolean()) {
+            session.addMessage(ChatMessage.tool(tc.getId(), CANCELLED_TOOL_RESULT));
+            return;
+        }
         String toolName = tc.getFunction().getName();
         String arguments = tc.getFunction().getArguments();
         callback.onToolStart(toolName, arguments);
+        if (cancelled.getAsBoolean()) {
+            session.addMessage(ChatMessage.tool(tc.getId(), CANCELLED_TOOL_RESULT));
+            return;
+        }
         String result = invokeAndRedact(toolName, arguments);
-        callback.onToolResult(toolName, result);
         session.addMessage(ChatMessage.tool(tc.getId(), result));
+        callback.onToolResult(toolName, result);
     }
 
-    private void flushReadOnlyBatch(List<ToolCall> batch, ChatCallback callback, ChatSession session) {
+    private void flushReadOnlyBatch(List<ToolCall> batch, ChatCallback callback,
+                                    ChatSession session, BooleanSupplier cancelled) {
         if (batch.isEmpty()) {
             return;
         }
-        if (batch.size() == 1) {
-            executeSingleToolCall(batch.get(0), callback, session);
+        if (cancelled.getAsBoolean()) {
+            for (ToolCall tc : batch) {
+                session.addMessage(ChatMessage.tool(tc.getId(), CANCELLED_TOOL_RESULT));
+            }
             return;
         }
-        for (ToolCall tc : batch) {
-            callback.onToolStart(tc.getFunction().getName(), tc.getFunction().getArguments());
+        if (batch.size() == 1) {
+            executeSingleToolCall(batch.get(0), callback, session, cancelled);
+            return;
         }
 
         int n = batch.size();
+        int workerCount = Math.min(n, MAX_CONCURRENT_TOOL_CALLS);
         String[] results = new String[n];
-        Semaphore concurrencyLimit = new Semaphore(MAX_CONCURRENT_TOOL_CALLS);
-        List<CompletableFuture<Void>> futures = new ArrayList<>(n);
+        AtomicInteger nextIndex = new AtomicInteger(0);
+        List<CompletableFuture<Void>> workers = new ArrayList<>(workerCount);
 
-        for (int i = 0; i < n; i++) {
-            final int idx = i;
-            final ToolCall tc = batch.get(i);
-            final String toolName = tc.getFunction().getName();
-            final String arguments = tc.getFunction().getArguments();
-            futures.add(CompletableFuture.runAsync(() -> {
-                boolean acquired = false;
-                try {
-                    concurrencyLimit.acquire();
-                    acquired = true;
-                    results[idx] = invokeAndRedact(toolName, arguments);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    results[idx] = SecretRedactor.errorJson("tool '" + toolName + "' was interrupted");
-                } finally {
-                    if (acquired) {
-                        concurrencyLimit.release();
+        for (int w = 0; w < workerCount; w++) {
+            workers.add(CompletableFuture.runAsync(() -> {
+                while (!cancelled.getAsBoolean()) {
+                    int idx = nextIndex.getAndIncrement();
+                    if (idx >= n || cancelled.getAsBoolean()) {
+                        return;
                     }
+                    ToolCall tc = batch.get(idx);
+                    String toolName = tc.getFunction().getName();
+                    String arguments = tc.getFunction().getArguments();
+                    callback.onToolStart(toolName, arguments);
+                    if (cancelled.getAsBoolean()) {
+                        return;
+                    }
+                    String result = invokeAndRedact(toolName, arguments);
+                    results[idx] = result != null
+                            ? result
+                            : SecretRedactor.errorJson("tool '" + toolName + "' produced no result");
                 }
             }, BATCH_DISPATCH_POOL));
         }
 
-        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+        CompletableFuture.allOf(workers.toArray(new CompletableFuture[0])).join();
 
         for (int i = 0; i < n; i++) {
             ToolCall tc = batch.get(i);
-            String result = results[i] != null
-                    ? results[i]
-                    : SecretRedactor.errorJson("tool '" + tc.getFunction().getName() + "' produced no result");
-            callback.onToolResult(tc.getFunction().getName(), result);
-            session.addMessage(ChatMessage.tool(tc.getId(), result));
+            if (results[i] != null) {
+                session.addMessage(ChatMessage.tool(tc.getId(), results[i]));
+                callback.onToolResult(tc.getFunction().getName(), results[i]);
+            } else {
+                session.addMessage(ChatMessage.tool(tc.getId(), CANCELLED_TOOL_RESULT));
+            }
         }
     }
 

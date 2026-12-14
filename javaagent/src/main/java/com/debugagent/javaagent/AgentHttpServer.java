@@ -19,7 +19,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Lightweight standalone HTTP server using JDK's built-in {@link com.sun.net.httpserver.HttpServer}.
@@ -39,7 +44,29 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class AgentHttpServer {
 
+    /** Default SSE heartbeat interval while generating (C1.5). */
+    public static final long DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000L;
+
     private static final Logger log = LoggerFactory.getLogger(AgentHttpServer.class);
+    private static final ScheduledExecutorService heartbeatScheduler = createHeartbeatScheduler();
+    private static final byte[] SSE_PING_BYTES = ": ping\n\n".getBytes(StandardCharsets.UTF_8);
+
+    private volatile long heartbeatIntervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS;
+
+    private static ScheduledExecutorService createHeartbeatScheduler() {
+        ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(2, r -> {
+            Thread t = new Thread(r, "spring-debug-agent-sse-heartbeat");
+            t.setDaemon(true);
+            return t;
+        });
+        scheduler.setRemoveOnCancelPolicy(true);
+        return scheduler;
+    }
+
+    /** Package-private test hook for faster heartbeat assertions; defaults to 15 seconds. */
+    void setHeartbeatIntervalMs(long heartbeatIntervalMs) {
+        this.heartbeatIntervalMs = heartbeatIntervalMs;
+    }
 
     private final DebugAgentEngine engine;
     private final AgentConfig config;
@@ -283,41 +310,60 @@ public class AgentHttpServer {
 
         OutputStream os = exchange.getResponseBody();
         String escapedMessage = message;
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        Object writeLock = new Object();
+        AtomicReference<ScheduledFuture<?>> heartbeatRef = new AtomicReference<>();
+
+        long intervalMs = heartbeatIntervalMs;
+        if (intervalMs > 0) {
+            ScheduledFuture<?> heartbeat = heartbeatScheduler.scheduleAtFixedRate(() -> {
+                if (cancelled.get()) {
+                    return;
+                }
+                synchronized (writeLock) {
+                    if (cancelled.get()) {
+                        return;
+                    }
+                    try {
+                        os.write(SSE_PING_BYTES);
+                        os.flush();
+                    } catch (IOException e) {
+                        cancelled.set(true);
+                        log.debug("SSE heartbeat write failed (client disconnected?): {}", e.getMessage());
+                        ScheduledFuture<?> h = heartbeatRef.get();
+                        if (h != null) {
+                            h.cancel(false);
+                        }
+                    }
+                }
+            }, intervalMs, intervalMs, TimeUnit.MILLISECONDS);
+            heartbeatRef.set(heartbeat);
+        }
 
         try {
-            // Create streaming callback that writes SSE events
+            // Create streaming callback that writes SSE events; failed writes set the cancel flag (C1.4, C1.5).
             ChatCallback callback = new ChatCallback() {
                 @Override
                 public void onContent(String chunk) {
                     try {
                         // Send as JSON-escaped string (same as AgentController)
                         String jsonChunk = objectMapper.writeValueAsString(chunk);
-                        writeSseEvent(os, "content", jsonChunk);
-                        os.flush();
+                        sendSse(os, writeLock, cancelled, "content", jsonChunk);
                     } catch (IOException e) {
+                        cancelled.set(true);
                         log.debug("Stream write error (client disconnected?): {}", e.getMessage());
                     }
                 }
 
                 @Override
                 public void onToolStart(String toolName, String arguments) {
-                    try {
-                        writeSseEvent(os, "tool_start", toolName);
-                        os.flush();
-                    } catch (IOException e) {
-                        log.debug("Stream write error", e);
-                    }
+                    sendSse(os, writeLock, cancelled, "tool_start", toolName);
                 }
 
                 @Override
                 public void onToolResult(String toolName, String result) {
-                    try {
-                        // Same format as AgentController: "toolName: result" (full result)
-                        writeSseEvent(os, "tool_result", toolName + ": " + result);
-                        os.flush();
-                    } catch (IOException e) {
-                        log.debug("Stream write error", e);
-                    }
+                    // Same format as AgentController: "toolName: result" (full result)
+                    sendSse(os, writeLock, cancelled, "tool_result", toolName + ": " + result);
                 }
 
                 @Override
@@ -327,50 +373,65 @@ public class AgentHttpServer {
                                 "originalTokens", originalTokens,
                                 "compressedTokens", compressedTokens,
                                 "removedRounds", removedRounds));
-                        writeSseEvent(os, "context_compressed", data);
-                        os.flush();
+                        sendSse(os, writeLock, cancelled, "context_compressed", data);
                     } catch (IOException e) {
+                        cancelled.set(true);
                         log.debug("Stream write error", e);
                     }
                 }
 
                 @Override
                 public void onComplete() {
-                    try {
-                        writeSseEvent(os, "done", "");
-                        os.flush();
-                    } catch (IOException e) {
-                        log.debug("Stream write error", e);
-                    }
+                    sendSse(os, writeLock, cancelled, "done", "");
                 }
 
                 @Override
                 public void onError(String error) {
-                    try {
-                        writeSseEvent(os, "error", error);
-                        writeSseEvent(os, "done", "");
-                        os.flush();
-                    } catch (IOException e) {
-                        log.debug("Stream write error", e);
+                    if (sendSse(os, writeLock, cancelled, "error", error)) {
+                        sendSse(os, writeLock, cancelled, "done", "");
                     }
                 }
             };
 
-            // Run the agent engine (blocking — streams via callback)
-            engine.chat(escapedMessage, sessionId, callback);
+            // Run the agent engine (blocking — streams via callback, stops at checkpoints when cancelled)
+            engine.chat(escapedMessage, sessionId, callback, cancelled::get);
 
         } catch (Exception e) {
             log.error("Chat error", e);
-            try {
-                writeSseEvent(os, "error", e.getMessage() != null ? e.getMessage() : "Internal error");
-                writeSseEvent(os, "done", "");
-                os.flush();
-            } catch (IOException ignored) {
+            if (sendSse(os, writeLock, cancelled, "error", e.getMessage() != null ? e.getMessage() : "Internal error")) {
+                sendSse(os, writeLock, cancelled, "done", "");
             }
         } finally {
+            ScheduledFuture<?> h = heartbeatRef.get();
+            if (h != null) {
+                h.cancel(false);
+            }
+            synchronized (writeLock) {
+                try {
+                    os.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
+    }
+
+    private static boolean sendSse(OutputStream os, Object writeLock, AtomicBoolean cancelled,
+                                   String event, String data) {
+        if (cancelled.get()) {
+            return false;
+        }
+        synchronized (writeLock) {
+            if (cancelled.get()) {
+                return false;
+            }
             try {
-                os.close();
-            } catch (IOException ignored) {
+                writeSseEvent(os, event, data);
+                os.flush();
+                return true;
+            } catch (IOException e) {
+                cancelled.set(true);
+                log.debug("Stream write error (client disconnected?): {}", e.getMessage());
+                return false;
             }
         }
     }

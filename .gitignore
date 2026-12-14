@@ -36,3 +36,6 @@ gradlew.bat
 demo-recordings/*.mp4
 demo-recordings/*.webm
 demo-recordings/*.png
+
+# Generated chat page snapshot for Node page behavior tests (M7)
+page-tests/page.html

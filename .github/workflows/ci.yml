@@ -24,5 +24,13 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Run tests
         run: mvn -q -B test
+
+      - name: Run chat page behavior tests
+        run: sh page-tests/run.sh
