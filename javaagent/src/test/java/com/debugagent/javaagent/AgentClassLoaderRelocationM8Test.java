@@ -128,7 +128,7 @@ class AgentClassLoaderRelocationM8Test {
     }
 
     @Test
-    void shadedJarHoldsNoClassUnderTheOriginalLibraryNames() throws Exception {
+    void shadedJarHoldsNoEntryUnderTheOriginalLibraryNames() throws Exception {
         Assumptions.assumeTrue(Files.isRegularFile(JAR),
                 "needs the shaded JAR: mvn -q -B -pl javaagent -am package -DskipTests (see javaagent/scripts/relocation-evidence.sh)");
         List<String> originalJackson = new ArrayList<>();
@@ -142,12 +142,15 @@ class AgentClassLoaderRelocationM8Test {
             for (java.util.Enumeration<JarEntry> e = jar.entries(); e.hasMoreElements(); ) {
                 JarEntry entry = e.nextElement();
                 String name = entry.getName();
+                // The leader's acceptance: no entry of the JAR - class or resource, anywhere, the multi-release
+                // directory META-INF/versions included - names one of the two original packages.
+                if (name.contains("com/fasterxml/jackson/")) {
+                    originalJackson.add(name);
+                } else if (name.contains("net/bytebuddy/")) {
+                    originalByteBuddy.add(name);
+                }
                 if (name.endsWith(".class")) {
-                    if (name.startsWith("com/fasterxml/jackson/")) {
-                        originalJackson.add(name);
-                    } else if (name.startsWith("net/bytebuddy/")) {
-                        originalByteBuddy.add(name);
-                    } else if (name.startsWith("com/debugagent/internal/jackson/")) {
+                    if (name.startsWith("com/debugagent/internal/jackson/")) {
                         relocatedJackson++;
                     } else if (name.startsWith("com/debugagent/internal/bytebuddy/")) {
                         relocatedByteBuddy++;
@@ -171,12 +174,12 @@ class AgentClassLoaderRelocationM8Test {
                 }
             }
         }
-        System.out.println("EVIDENCE jar classes: jackson under com/fasterxml/jackson=" + originalJackson.size()
-                + ", bytebuddy under net/bytebuddy=" + originalByteBuddy.size()
+        System.out.println("EVIDENCE jar entries (classes and resources, multi-release included): jackson=" + originalJackson.size()
+                + ", bytebuddy=" + originalByteBuddy.size()
                 + ", relocated jackson=" + relocatedJackson + ", relocated bytebuddy=" + relocatedByteBuddy
                 + ", size=" + Files.size(JAR));
-        assertEquals(List.of(), originalJackson, "Jackson classes must not stay under com.fasterxml.jackson");
-        assertEquals(List.of(), originalByteBuddy, "ByteBuddy classes must not stay under net.bytebuddy");
+        assertEquals(List.of(), originalJackson, "no Jackson entry (class or resource) may stay under com.fasterxml.jackson");
+        assertEquals(List.of(), originalByteBuddy, "no ByteBuddy entry (class or resource) may stay under net.bytebuddy");
         assertTrue(relocatedJackson > 1000, "the relocated Jackson copy: " + relocatedJackson);
         assertTrue(relocatedByteBuddy > 2000, "the relocated ByteBuddy copy: " + relocatedByteBuddy);
         assertEquals(List.of(), stringsNamingTheOriginalPackages,

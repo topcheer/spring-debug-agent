@@ -277,7 +277,12 @@
                                         <exclude>META-INF/*.DSA</exclude>
                                         <exclude>META-INF/*.RSA</exclude>
                                         <exclude>module-info.class</exclude>
-                                        <exclude>META-INF/versions/*/module-info.class</exclude>
+                                        <!-- Multi-release variants (today jackson-core's under META-INF/versions/11, 17, 21:
+                                             7 classes under com/fasterxml/jackson/core/io/doubleparser) are not relocated by the
+                                             shade plugin and would stay in the JAR under their original names; the relocated
+                                             Jackson cannot see them anyway. Dropped: the agent's Jackson therefore runs the
+                                             Java 8 implementations (number parsing a little slower). -->
+                                        <exclude>META-INF/versions/**</exclude>
                                         <!-- Exclude slf4j service provider files to avoid conflicts with host app's logging -->
                                         <exclude>META-INF/services/org.slf4j.spi.SLF4JServiceProvider</exclude>
                                         <exclude>META-INF/services/org.slf4j.StaticLoggerBinder</exclude>
