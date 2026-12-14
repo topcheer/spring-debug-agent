@@ -91,7 +91,11 @@ class ThreadDiffM8Test {
         assertTrue(blockedEntry.get("blocked_ms").asLong() > 0, blockedEntry.toString());
         assertEquals(true, blockedEntry.get("blocked_now").asBoolean(), blockedEntry.toString());
         assertTrue(blockedEntry.get("lock").asText().startsWith("java.lang.Class@"), "the monitor is named: " + blockedEntry);
-        assertEquals(0, second.get("ended_threads").size(), second.toString());
+        // Other threads of the test JVM may end in between (on a slow runner: HttpClient selectors of other
+        // tests); the two of this test must not be among them yet.
+        List<String> endedEarly = names(second.get("ended_threads"));
+        assertFalse(endedEarly.contains("diff-blocker") || endedEarly.contains("diff-blocked"),
+                "the two threads are still alive at the second call: " + second.get("ended_threads"));
 
         blocker.interrupt();
         blocker.join(5000);
@@ -102,7 +106,8 @@ class ThreadDiffM8Test {
         assertTrue(ended.contains("diff-blocker") && ended.contains("diff-blocked"), "the ended threads: " + ended);
         // The agent's own tool thread is new on every call; apart from it nothing appeared.
         for (String name : names(third.get("new_threads"))) {
-            assertTrue(name.startsWith("debug-agent-"), "no other new thread: " + third.get("new_threads"));
+            assertTrue(name.startsWith("debug-agent-") || name.startsWith("HttpClient-") || name.startsWith("ForkJoinPool"),
+                    "no other new thread of this test: " + third.get("new_threads"));
         }
         assertTrue(third.get("error").isNull(), third.toString());
     }
