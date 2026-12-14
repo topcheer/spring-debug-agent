@@ -5,7 +5,7 @@ An AI-powered debugging agent for Spring Boot applications with two integration 
 - **Embedded mode** — Add one Maven dependency, configure an LLM key, and chat with your live application at `/agent` to inspect threads, memory, Spring beans, JMX MBeans, HTTP requests, metrics, and set runtime watch points — no external process, no agent attach, no IDE plugin required.
 - **Javaagent mode** *(new in v0.9.0)* — Attach to **any** Spring Boot app with zero code changes: `java -javaagent:agent.jar -jar app.jar`. The agent runs on a separate port (default 9900) and never interferes with the host application.
 
-> **257 diagnostic tools** across **70 inspectors** (247 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
+> **258 diagnostic tools** across **71 inspectors** (248 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
 
 ## Why?
 
@@ -368,7 +368,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 
 ---
 
-## Diagnostic Tools (257 total)
+## Diagnostic Tools (258 total)
 
 ### JVM Diagnostics (`JvmInspector` — 14 tools)
 
@@ -474,6 +474,13 @@ try {
     end.end(status); // removes the in-flight entry and records the request; safe to call twice
 }
 ```
+
+### CORS (`CorsInspector` — 1 tool)
+
+| Tool | Description |
+|------|-------------|
+| `get_cors_config` | The CORS policy in effect: origins, methods, headers, credentials, preflight max age, read from a `CorsConfigurationSource` bean, `spring.webmvc.cors.*` or the agent's own policy |
+
 
 ### Metrics (`MetricsInspector` — 3 tools)
 *Requires Micrometer on classpath (included with Spring Boot Actuator)*
@@ -1094,7 +1101,7 @@ The `note` field joins these with `"; "` when several apply:
 │  │  └──────────┘     └────┬─────┘     └─────────────┘     │ │
 │  │                         │                                │ │
 │  │    ┌────────────────────┼────────────────────────┐      │ │
-│  │    │        70 Inspectors (257 tools)            │      │ │
+│  │    │        71 Inspectors (258 tools)            │      │ │
 │  │    │                    │                        │      │ │
 │  │  ┌─▼──┐ ┌────┐ ┌──────┐ ┌─────┐ ┌─────┐ ┌─────┐ │      │ │
 │  │  │JVM │ │Spng│ │Watch │ │ JMX │ │Reqs │ │Metrc│ │      │ │
@@ -1127,7 +1134,7 @@ The `note` field joins these with `"; "` when several apply:
 | Decision | Rationale |
 |----------|-----------|
 | **Embedded** (not external attach) | Zero friction — works in any IDE, no JVM attach permissions |
-| **257 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
+| **258 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
 | **Custom HTTP client** (not Spring AI) | Minimal dependencies, works with any OpenAI-compatible endpoint |
 | **ByteBuddy** (not JDI) | Runtime bytecode enhancement, no separate agent process |
 | **Self-contained UI** (no CDN) | Works in enterprise environments with no internet access |
@@ -1154,7 +1161,7 @@ spring-debug-agent/
 │       │   ├── annotation/          # @DebugTool, @ToolParam
 │       │   ├── ToolRegistry.java    # Discovers and registers tools
 │       │   └── ToolExecutor.java    # Invokes tools, marshals args
-│       ├── inspector/               # 70 diagnostic inspectors (257 tools)
+│       ├── inspector/               # 71 diagnostic inspectors (258 tools)
 │       │   ├── JvmInspector.java        # Threads, memory, GC, heap, process info
 │       │   ├── ResourceLimitsInspector.java # cgroup CPU/memory/pids limits + TCP socket states
 │       │   ├── NetworkConfigInspector.java # Default HTTP client timeouts/pool/proxy/TLS + DNS resolver info

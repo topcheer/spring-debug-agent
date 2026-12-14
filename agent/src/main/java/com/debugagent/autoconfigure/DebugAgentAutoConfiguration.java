@@ -172,6 +172,17 @@ public class DebugAgentAutoConfiguration {
         return new HealthInspector();
     }
 
+    /** The CORS policy of the host and of the agent's own endpoints (M8 contract get_cors_config). */
+    @Bean
+    public CorsInspector corsInspector(DebugAgentProperties props) {
+        CorsInspector inspector = new CorsInspector();
+        if (props.isCorsOriginConfigured()) {
+            inspector.setAgentCorsOrigin(props.getCorsOrigin());
+        }
+        inspector.setAgentApiKeySet(!props.getApiKey().isBlank());
+        return inspector;
+    }
+
     @Bean
     @ConditionalOnClass(name = "org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor")
     public TaskInspector taskInspector() {
@@ -561,6 +572,7 @@ public class DebugAgentAutoConfiguration {
         addIfExists(ctx, WebInspector.class, inspectors);
         addIfExists(ctx, RequestInspector.class, inspectors);
         addIfExists(ctx, HealthInspector.class, inspectors);
+        addIfExists(ctx, CorsInspector.class, inspectors);
         addIfExists(ctx, TaskInspector.class, inspectors);
         addIfExists(ctx, CacheInspector.class, inspectors);
         addIfExists(ctx, JpaInspector.class, inspectors);

@@ -119,7 +119,7 @@ public class StandaloneInspectorFactory {
         ToolRegistry.setAllowMutatingTools(config.isAllowMutatingTools());
         ToolRegistry.setEndpointAllowedHosts(config.getEndpointAllowedHosts());
 
-        List<Object> inspectors = createAllInspectors();
+        List<Object> inspectors = createAllInspectors(config);
 
         ToolRegistry registry = new ToolRegistry();
         for (Object inspector : inspectors) {
@@ -138,7 +138,7 @@ public class StandaloneInspectorFactory {
     /**
      * Create all inspectors, injecting Spring context and checking classpath conditions.
      */
-    private List<Object> createAllInspectors() {
+    private List<Object> createAllInspectors(AgentConfig config) {
         List<Object> inspectors = new ArrayList<>();
 
         // === Always-available inspectors (no classpath requirements) ===
@@ -172,6 +172,17 @@ public class StandaloneInspectorFactory {
             // These need ApplicationContext to be useful
             addInspector(inspectors, createContextAware(new SpringInspector()));
             addInspector(inspectors, createContextAware(new EnvironmentInspector()));
+            // The CORS policy of the host and of the agent's own endpoints (M8 contract get_cors_config).
+            CorsInspector cors = createContextAware(new CorsInspector());
+            String explicitCorsOrigin = System.getProperty("debug-agent.cors-origin",
+                    System.getenv("DEBUG_AGENT_CORS_ORIGIN"));
+            if (explicitCorsOrigin != null && !explicitCorsOrigin.isBlank()) {
+                cors.setAgentCorsOrigin(explicitCorsOrigin.trim());
+            } else if (!"*".equals(config.getCorsOrigin())) {
+                cors.setAgentCorsOrigin(config.getCorsOrigin());
+            }
+            cors.setAgentApiKeySet(config.getAgentApiKey() != null && !config.getAgentApiKey().isBlank());
+            addInspector(inspectors, cors);
             // LogInspector's class references Logback types directly: without Logback on the host
             // classpath loading the class fails with NoClassDefFoundError and would abort the whole
             // agent, so it is only created when Logback is present.

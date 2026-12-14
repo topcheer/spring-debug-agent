@@ -216,6 +216,11 @@ public class DebugAgentProperties {
     }
     public void setCorsOrigin(String corsOrigin) { this.corsOrigin = corsOrigin; }
 
+    /** Whether {@code debug-agent.cors-origin} (or its environment variable) was set at all, as opposed to the default {@code *}. */
+    public boolean isCorsOriginConfigured() {
+        return resolveString(corsOrigin, ENV_CORS_ORIGIN, null) != null;
+    }
+
     public int getMaxSessions() { return resolveInt(maxSessions, ENV_MAX_SESSIONS, DEFAULT_MAX_SESSIONS); }
     public void setMaxSessions(int maxSessions) { this.maxSessions = maxSessions; }
 
