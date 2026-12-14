@@ -95,39 +95,127 @@ public class JvmInspector {
         return result;
     }
 
-    @DebugTool(description = "Detect deadlocked threads. Returns details about any threads involved in deadlocks.")
+    @DebugTool(description = "Find deadlocked threads with the JVM's own lock graph, and the threads blocked on a lock right now with the lock and its owner.")
     public Map<String, Object> detectDeadlocks() {
         ThreadMXBean tb = ManagementFactory.getThreadMXBean();
         long[] deadlockedIds = tb.findDeadlockedThreads();
+        boolean detected = deadlockedIds != null && deadlockedIds.length > 0;
 
         Map<String, Object> result = new LinkedHashMap<>();
+        result.put("deadlockDetected", detected);
 
-        if (deadlockedIds == null || deadlockedIds.length == 0) {
-            result.put("deadlockDetected", false);
-            result.put("message", "No deadlocks detected.");
-            return result;
-        }
-
-        result.put("deadlockDetected", true);
-        List<Map<String, Object>> deadlockedThreads = new ArrayList<>();
-        for (long id : deadlockedIds) {
-            ThreadInfo info = tb.getThreadInfo(id);
-            if (info != null) {
-                Map<String, Object> t = new LinkedHashMap<>();
-                t.put("name", info.getThreadName());
-                t.put("state", info.getThreadState());
-                t.put("waitingOnLock", info.getLockName());
-                t.put("lockOwner", info.getLockOwnerName());
-                List<String> stack = new ArrayList<>();
-                for (StackTraceElement el : info.getStackTrace()) {
-                    stack.add(el.toString());
+        // The threads in the deadlock: the camelCase list as before M8, and the contract's list.
+        Map<Long, ThreadInfo> deadlockedInfos = new LinkedHashMap<>();
+        if (detected) {
+            for (long id : deadlockedIds) {
+                ThreadInfo info = tb.getThreadInfo(id);
+                if (info != null) {
+                    deadlockedInfos.put(id, info);
                 }
-                t.put("stackTrace", stack);
-                deadlockedThreads.add(t);
             }
         }
+        List<Map<String, Object>> deadlockedThreads = new ArrayList<>();
+        List<Map<String, Object>> deadlocked = new ArrayList<>();
+        for (ThreadInfo info : deadlockedInfos.values()) {
+            Map<String, Object> t = new LinkedHashMap<>();
+            t.put("name", info.getThreadName());
+            t.put("state", info.getThreadState());
+            t.put("waitingOnLock", info.getLockName());
+            t.put("lockOwner", info.getLockOwnerName());
+            List<String> stack = new ArrayList<>();
+            for (StackTraceElement el : info.getStackTrace()) {
+                stack.add(el.toString());
+            }
+            t.put("stackTrace", stack);
+            deadlockedThreads.add(t);
+
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("name", info.getThreadName());
+            entry.put("state", info.getThreadState().name());
+            entry.put("waiting_on_lock", info.getLockName());
+            entry.put("lock_owner", info.getLockOwnerName());
+            List<String> frames = new ArrayList<>();
+            for (int i = 0; i < Math.min(20, stack.size()); i++) {
+                frames.add(stack.get(i));
+            }
+            entry.put("stack_trace", frames);
+            deadlocked.add(entry);
+        }
         result.put("deadlockedThreads", deadlockedThreads);
+
+        // Every thread blocked on a monitor right now, with the lock and its owner.
+        List<Map<String, Object>> waiting = new ArrayList<>();
+        for (ThreadInfo info : tb.dumpAllThreads(false, false, 0)) {
+            if (info.getThreadState() != Thread.State.BLOCKED) {
+                continue;
+            }
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("thread_id", info.getThreadId());
+            entry.put("thread_name", info.getThreadName());
+            entry.put("waiting_on_lock", info.getLockName());
+            entry.put("lock_owner", info.getLockOwnerName());
+            // The JVM measures a lock wait only with contention monitoring on; -1 means "not measured".
+            Long waited = tb.isThreadContentionMonitoringEnabled() && info.getBlockedTime() >= 0
+                    ? info.getBlockedTime() : null;
+            entry.put("wait_ms", waited);
+            waiting.add(entry);
+        }
+
+        int cycles = cycleCount(deadlockedInfos);
+        String risk = detected ? "high" : waiting.isEmpty() ? "none" : "elevated";
+
+        // Contract detect_deadlock (docs/design/m8-rules.md).
+        result.put("deadlock_detected", detected);
+        result.put("detection", "runtime");
+        result.put("blocked_thread_count", waiting.size());
+        result.put("deadlocked_threads", deadlocked);
+        result.put("waiting_threads", waiting);
+        result.put("cycle_count", cycles);
+        result.put("risk_level", risk);
+        result.put("recommendation", recommendation(detected, cycles, waiting));
+        if (!detected) {
+            result.put("message", "No deadlocks detected.");
+        }
         return result;
+    }
+
+    /** Cycles among the deadlocked threads: connected components of the graph thread -> owner of the lock it waits for. */
+    private static int cycleCount(Map<Long, ThreadInfo> deadlocked) {
+        Map<Long, Long> parent = new HashMap<>();
+        for (Long id : deadlocked.keySet()) {
+            parent.put(id, id);
+        }
+        for (ThreadInfo info : deadlocked.values()) {
+            Long owner = info.getLockOwnerId();
+            if (owner != null && parent.containsKey(owner)) {
+                parent.put(root(parent, info.getThreadId()), root(parent, owner));
+            }
+        }
+        Set<Long> roots = new HashSet<>();
+        for (Long id : parent.keySet()) {
+            roots.add(root(parent, id));
+        }
+        return roots.size();
+    }
+
+    private static Long root(Map<Long, Long> parent, Long id) {
+        Long current = id;
+        while (!parent.get(current).equals(current)) {
+            current = parent.get(current);
+        }
+        return current;
+    }
+
+    private static String recommendation(boolean detected, int cycles, List<Map<String, Object>> waiting) {
+        if (detected) {
+            return cycles + " deadlock cycle(s) hold " + "the listed thread(s) for good: take a thread dump (get_thread_dump),"
+                    + " fix the lock order and restart.";
+        }
+        if (!waiting.isEmpty()) {
+            return waiting.size() + " thread(s) are blocked on a lock; look at the owners with get_thread_dump."
+                    + " Blocking alone is not a deadlock.";
+        }
+        return "No thread waits for a lock: nothing to do.";
     }
 
     @DebugTool(description = "Get CPU time consumed by each thread. Useful for finding CPU-intensive threads.")

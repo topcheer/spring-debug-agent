@@ -376,7 +376,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 |------|-------------|
 | `get_thread_summary` | Thread state overview (RUNNABLE, WAITING, BLOCKED, etc.) |
 | `get_thread_dump` | Full thread dump with optional stack traces |
-| `detect_deadlocks` | Deadlock detection via `ThreadMXBean` |
+| `detect_deadlocks` | Deadlock cycles from the JVM's lock graph, plus the threads blocked on a lock now with the owner |
 | `get_cpu_consuming_threads` | Top CPU-consuming threads by time |
 | `get_memory_summary` | Heap / non-heap / memory pool usage |
 | `get_gc_stats` | GC collections and stop time summed and per collector, live heap size |
