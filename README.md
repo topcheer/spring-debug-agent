@@ -531,7 +531,7 @@ try {
 
 | Tool | Description |
 |------|-------------|
-| `get_recent_logs` | In-memory Logback log capture (ring buffer), filter by level |
+| `get_recent_logs` | Recent Logback entries, newest first, filtered by level, logger, text and age |
 | `search_logs` | Search log entries by keyword (message + exception text) |
 | `get_log_stats` | Log statistics: count per level, error rate, most active loggers |
 

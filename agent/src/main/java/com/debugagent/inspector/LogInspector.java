@@ -102,42 +102,106 @@ public class LogInspector {
         }
     }
 
-    @DebugTool(description = "Get recent application logs from memory. Filter by log level (ERROR, WARN, INFO, DEBUG). Returns timestamp, level, logger name, and message.")
-    public List<Map<String, Object>> getRecentLogs(
-            @ToolParam(description = "Maximum number of entries to return (default 50, max 200)") Integer maxEntries,
-            @ToolParam(description = "Minimum log level: ERROR, WARN, INFO, DEBUG (default WARN)") String level
+    @DebugTool(description = "Get the most recent log entries from memory, newest first, filtered by level, logger, text and age.")
+    public Map<String, Object> getRecentLogs(
+            @ToolParam(description = "Entries to return, 1 to 200 (default 50)") Integer limit,
+            @ToolParam(description = "Lowest level to return: DEBUG, INFO, WARN, ERROR (default WARN)") String level,
+            @ToolParam(description = "Only this logger (its name or category)") String source,
+            @ToolParam(description = "Only entries whose message holds this text (case-insensitive)") String contains,
+            @ToolParam(description = "Only entries newer than this many seconds") Integer sinceSeconds,
+            @ToolParam(description = "Same as limit (the parameter's old name)") Integer maxEntries
     ) {
-        if (!appenderRegistered) {
-            return Collections.singletonList(Map.of(
-                    "error", "In-memory log appender not available. Logback is required on classpath."));
-        }
+        // Contract get_log_buffer (docs/design/m8-rules.md): the top-level array the tool returned before M8
+        // becomes an object; the parameters of the contract are added and the old ones (max_entries, level) stay.
+        int effectiveLimit = limit != null ? limit : maxEntries != null ? maxEntries : 50;
+        effectiveLimit = Math.max(1, Math.min(effectiveLimit, 200));
+        String minLevel = level != null && !level.isBlank() ? level.trim().toUpperCase() : "WARN";
+        String loggerName = source != null && !source.isBlank() ? source.trim() : null;
+        String needle = contains != null && !contains.isBlank() ? contains.toLowerCase() : null;
+        long sinceMillis = sinceSeconds != null && sinceSeconds > 0
+                ? System.currentTimeMillis() - sinceSeconds * 1000L : 0L;
 
-        int max = maxEntries != null ? Math.min(maxEntries, 200) : 50;
-        String minLevel = level != null ? level.toUpperCase().trim() : "WARN";
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("level", minLevel.toLowerCase());
+        filters.put("source", loggerName);
+        filters.put("contains", needle != null ? contains.trim() : null);
+        filters.put("since_seconds", sinceSeconds != null && sinceSeconds > 0 ? sinceSeconds : null);
+        filters.put("limit", effectiveLimit);
 
-        List<Map<String, Object>> filtered = new ArrayList<>();
+        Map<String, Object> result = new LinkedHashMap<>();
+        int total;
         List<Map<String, Object>> snapshot;
         synchronized (ringBuffer) {
+            total = ringBuffer.size();
             snapshot = new ArrayList<>(ringBuffer);
         }
-        // Reverse to show newest first
+        result.put("total", total);
+
+        if (!appenderRegistered) {
+            result.put("returned", 0);
+            result.put("entries", List.of());
+            result.put("filters", filters);
+            result.put("error", "In-memory log appender not available. Logback is required on classpath.");
+            return result;
+        }
+        // Newest first
         Collections.reverse(snapshot);
 
+        List<Map<String, Object>> filtered = new ArrayList<>();
         for (Map<String, Object> entry : snapshot) {
-            String entryLevel = (String) entry.get("level");
-            if (matchesLevel(entryLevel, minLevel)) {
-                filtered.add(entry);
-                if (filtered.size() >= max) break;
+            if (!matchesLevel((String) entry.get("level"), minLevel)) {
+                continue;
+            }
+            if (loggerName != null && !loggerName.equals(entry.get("logger"))) {
+                continue;
+            }
+            if (needle != null) {
+                String msg = String.valueOf(entry.getOrDefault("message", "")).toLowerCase();
+                String exc = String.valueOf(entry.getOrDefault("exception", "")).toLowerCase();
+                if (!msg.contains(needle) && !exc.contains(needle)) {
+                    continue;
+                }
+            }
+            if (sinceMillis > 0) {
+                Object timestamp = entry.get("timestamp");
+                long millis = timestamp instanceof Number n ? n.longValue()
+                        : parseMillis(String.valueOf(timestamp));
+                if (millis > 0 && millis < sinceMillis) {
+                    continue;
+                }
+            }
+            filtered.add(withContractKeys(entry));
+            if (filtered.size() >= effectiveLimit) {
+                break;
             }
         }
 
-        return filtered;
+        result.put("returned", filtered.size());
+        result.put("entries", filtered);
+        result.put("filters", filters);
+        return result;
+    }
+
+    /** The entry as before, plus the contract's keys: source (the logger) and exception (null when there was none). */
+    private static Map<String, Object> withContractKeys(Map<String, Object> entry) {
+        Map<String, Object> copy = new LinkedHashMap<>(entry);
+        copy.put("source", entry.get("logger"));
+        copy.putIfAbsent("exception", null);
+        return copy;
+    }
+
+    private static long parseMillis(String rfc3339) {
+        try {
+            return java.time.Instant.parse(rfc3339).toEpochMilli();
+        } catch (Exception e) {
+            return 0L;
+        }
     }
 
     private boolean matchesLevel(String entryLevel, String minLevel) {
         if (minLevel == null || minLevel.isBlank()) return true;
         Map<String, Integer> priority = Map.of(
-                "ERROR", 4, "WARN", 3, "INFO", 2, "DEBUG", 1, "TRACE", 0);
+                "ERROR", 4, "FATAL", 4, "WARN", 3, "INFO", 2, "DEBUG", 1, "TRACE", 0);
         int entryPri = priority.getOrDefault(entryLevel, 2);
         int minPri = priority.getOrDefault(minLevel, 3);
         return entryPri >= minPri;
