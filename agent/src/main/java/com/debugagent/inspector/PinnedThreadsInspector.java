@@ -33,6 +33,7 @@ public class PinnedThreadsInspector {
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("error", null);
+        JfrWindow.CostMeter cost = JfrWindow.CostMeter.start();   // K15: what the call itself costs
         int seconds = clamp(durationSeconds == null ? 5 : durationSeconds, 1, 30);
         int threshold = Math.max(0, thresholdMs == null ? 20 : thresholdMs);
         int maxEvents = clamp(limit == null ? 50 : limit, 1, 200);
@@ -41,27 +42,60 @@ public class PinnedThreadsInspector {
         result.put("jdk_version", jdk);
         result.put("event", EVENT);
         if (jdk < MIN_JDK) {
+            cost.put(result);
             return unavailable(result, "This JVM is Java " + jdk + "; virtual threads and their pinning events exist"
                     + " from Java " + MIN_JDK + " on, so there is nothing to measure here.");
         }
         if (!JfrWindow.isAvailable()) {
+            cost.put(result);
             return unavailable(result, "JDK Flight Recorder is switched off in this JVM (-XX:-FlightRecorder): start"
                     + " the JVM without that flag to see the pinning events.");
         }
 
         final JfrWindow.Events window;
         try {
-            window = JfrWindow.record(Map.of(EVENT, JfrWindow.settings("threshold", threshold + " ms")), seconds);
+            Map<String, Map<String, String>> events = new LinkedHashMap<>();
+            events.put(JfrWindow.LOSS_EVENT, JfrWindow.lossSettings());   // K15: a loss is reported, never silent
+            events.put(EVENT, JfrWindow.settings("threshold", threshold + " ms"));
+            window = JfrWindow.record(events, seconds);
         } catch (JfrWindow.Unavailable e) {
+            cost.put(result);
             return unavailable(result, e.getMessage());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            cost.put(result);
+            result.put("events_lost_bytes", 0);
+            result.put("loss_events", 0);
             result.put("available", true);
             result.put("error", "The window was interrupted before it ended.");
             return result;
         }
 
         result.putAll(summarize(window.events(), threshold, maxEvents, seconds, window.since()));
+        // K15: the loss figures, the truncated flag that covers a loss too, the own cost.
+        long lostBytes = JfrWindow.lostBytes(window.events());
+        int lossEvents = 0;
+        for (RecordedEvent event : window.events()) {
+            if (JfrWindow.LOSS_EVENT.equals(event.getEventType().getName())) {
+                lossEvents++;
+            }
+        }
+        boolean eventsTruncated = Boolean.TRUE.equals(result.get("truncated"));
+        result.put("events_truncated", eventsTruncated);
+        result.put("events_lost_bytes", lostBytes);
+        result.put("loss_events", lossEvents);
+        result.put("truncated", eventsTruncated || lossEvents > 0);
+        String message = (String) result.get("message");
+        if (lossEvents > 0) {
+            message = (message == null ? "" : message + " ") + "JFR lost " + lostBytes + " bytes of event data in the"
+                    + " window (" + lossEvents + " loss event(s)), so the list may be incomplete: truncated is true for"
+                    + " that reason.";
+        } else if (eventsTruncated) {
+            message = (message == null ? "" : message + " ") + "Events are truncated to limit " + maxEvents + " of "
+                    + result.get("total_events") + ".";
+        }
+        result.put("message", message);
+        cost.put(result);
         return result;
     }
 
@@ -163,6 +197,13 @@ public class PinnedThreadsInspector {
     }
 
     private static Map<String, Object> unavailable(Map<String, Object> result, String why) {
+        result.put("events_lost_bytes", 0);
+        result.put("loss_events", 0);
+        result.put("events_truncated", false);
+        if (!result.containsKey("tool_alloc_bytes")) {
+            result.put("tool_alloc_bytes", null);
+            result.put("tool_cpu_ms", null);
+        }
         result.put("available", false);
         result.put("window_seconds", null);
         result.put("since", null);

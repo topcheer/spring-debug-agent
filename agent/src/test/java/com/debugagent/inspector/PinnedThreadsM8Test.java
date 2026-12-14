@@ -28,7 +28,9 @@ class PinnedThreadsM8Test {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final List<String> KEYS = List.of("available", "window_seconds", "since", "threshold_ms",
-            "events", "total_events", "truncated", "total_pinned_ms", "max_pinned_ms", "by_thread", "message", "error");
+            "events", "total_events", "truncated", "total_pinned_ms", "max_pinned_ms", "by_thread", "message", "error",
+            // K15: what was lost and what the call itself cost
+            "events_lost_bytes", "loss_events", "events_truncated", "tool_alloc_bytes", "tool_cpu_ms");
 
     private static JsonNode call(String arguments) throws Exception {
         ToolRegistry registry = new ToolRegistry();
@@ -44,7 +46,24 @@ class PinnedThreadsM8Test {
             assertTrue(r.has(key), "key " + key + " missing: " + r);
         }
         assertTrue(r.get("error").isNull(), r.toString());
+        assertEquals(0, r.get("events_lost_bytes").asLong(), "no loss in a plain window: " + r);
+        assertEquals(0, r.get("loss_events").asInt(), r.toString());
+        assertEquals(false, r.get("events_truncated").asBoolean(), r.toString());
+        if (r.get("available").asBoolean() && r.get("tool_alloc_bytes").isNumber()) {
+            System.out.println("EVIDENCE get_pinned_threads own cost (java " + System.getProperty("java.version") + "): tool_alloc_bytes="
+                    + r.get("tool_alloc_bytes") + " tool_cpu_ms=" + r.get("tool_cpu_ms"));
+            assertTrue(r.get("tool_alloc_bytes").asLong() >= 0 && r.get("tool_cpu_ms").asDouble() >= 0, r.toString());
+        }
         int jdk = Runtime.version().feature();
+        if (jdk >= 21 && r.get("tool_alloc_bytes").isNumber()) {
+            // K15: the first window of a JVM pays JFR's start-up; the second shows the steady cost.
+            JsonNode second = call("{\"duration_seconds\":1}");
+            System.out.println("EVIDENCE get_pinned_threads own cost, second window: tool_alloc_bytes="
+                    + second.get("tool_alloc_bytes") + " tool_cpu_ms=" + second.get("tool_cpu_ms"));
+            assertTrue(second.get("tool_alloc_bytes").asLong() < r.get("tool_alloc_bytes").asLong(),
+                    "the first window pays JFR's start-up, the second costs less: first " + r.get("tool_alloc_bytes")
+                    + " vs " + second.get("tool_alloc_bytes"));
+        }
         if (jdk < 21) {
             assertEquals(false, r.get("available").asBoolean(), r.toString());
             assertTrue(r.get("message").asText().contains("Java 21"), "says since when: " + r);

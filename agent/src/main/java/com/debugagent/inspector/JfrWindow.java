@@ -96,6 +96,67 @@ final class JfrWindow {
         }
     }
 
+    /**
+     * What a window tool's call costs on its own thread (K15): bytes allocated and CPU time between
+     * {@link #start()} and {@link #put(Map)} - the recording's Java-side work, the dump and the parsing.
+     * Through {@code com.sun.management.ThreadMXBean}; the keys are null when the JVM cannot tell.
+     */
+    static final class CostMeter {
+        private final com.sun.management.ThreadMXBean bean;
+        private final long alloc0;
+        private final long cpu0;
+
+        private CostMeter(com.sun.management.ThreadMXBean bean, long alloc0, long cpu0) {
+            this.bean = bean;
+            this.alloc0 = alloc0;
+            this.cpu0 = cpu0;
+        }
+
+        static CostMeter start() {
+            java.lang.management.ThreadMXBean mx = java.lang.management.ManagementFactory.getThreadMXBean();
+            if (!(mx instanceof com.sun.management.ThreadMXBean sun) || !sun.isThreadAllocatedMemorySupported()
+                    || !sun.isThreadCpuTimeSupported()) {
+                return new CostMeter(null, 0, 0);
+            }
+            sun.setThreadAllocatedMemoryEnabled(true);
+            sun.setThreadCpuTimeEnabled(true);
+            return new CostMeter(sun, sun.getThreadAllocatedBytes(Thread.currentThread().getId()),
+                    sun.getCurrentThreadCpuTime());
+        }
+
+        /** Puts {@code tool_alloc_bytes} and {@code tool_cpu_ms} into the answer. */
+        void put(Map<String, Object> result) {
+            if (bean == null) {
+                result.put("tool_alloc_bytes", null);
+                result.put("tool_cpu_ms", null);
+                return;
+            }
+            long alloc = bean.getThreadAllocatedBytes(Thread.currentThread().getId()) - alloc0;
+            long cpu = bean.getCurrentThreadCpuTime() - cpu0;
+            result.put("tool_alloc_bytes", Math.max(0, alloc));
+            result.put("tool_cpu_ms", Math.max(0, cpu) / 1_000_000.0);
+        }
+    }
+
+    /** JFR's event for data it lost ("Data could not be copied out of a buffer, typically because of contention"). */
+    static final String LOSS_EVENT = "jdk.DataLoss";
+
+    /** Settings that switch the loss event on with no threshold. */
+    static Map<String, String> lossSettings() {
+        return settings("enabled", "true", "threshold", "0 ms");
+    }
+
+    /** Bytes of event data JFR reports lost in the window (sum of {@code amount} over {@code jdk.DataLoss}). */
+    static long lostBytes(List<RecordedEvent> events) {
+        long lost = 0;
+        for (RecordedEvent event : events) {
+            if (LOSS_EVENT.equals(event.getEventType().getName())) {
+                lost += event.getLong("amount");
+            }
+        }
+        return lost;
+    }
+
     /** Settings for an event. */
     static Map<String, String> settings(String... pairs) {
         Map<String, String> settings = new LinkedHashMap<>();

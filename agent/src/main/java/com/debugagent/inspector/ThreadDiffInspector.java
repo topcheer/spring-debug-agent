@@ -51,9 +51,11 @@ public class ThreadDiffInspector {
         result.put("error", null);
         ThreadMXBean bean = ManagementFactory.getThreadMXBean();
         boolean contention;
+        boolean switchedOnNow = false;
         if (bean.isThreadContentionMonitoringSupported()) {
             if (!bean.isThreadContentionMonitoringEnabled()) {
                 bean.setThreadContentionMonitoringEnabled(true);
+                switchedOnNow = true;
             }
             contention = true;
         } else {
@@ -76,6 +78,13 @@ public class ThreadDiffInspector {
         result.put("thread_states_now", states(now));
         result.put("contention_monitoring_enabled", contention);
         result.put("blocked_times_available", contention);
+        // K15-like honesty about what the call changed: the JVM's default is off, and only a later call can
+        // tell how long the blocked threads were blocked in between.
+        result.put("contention_monitoring_switched_on_now", switchedOnNow);
+        String switched = switchedOnNow
+                ? " This call switched thread contention monitoring on (the JVM's default is off) and it stays on;"
+                  + " the next call can tell how long the blocked threads were blocked in between, this one cannot."
+                : "";
         if (before == null) {
             result.put("previous", null);
             result.put("interval_ms", null);
@@ -83,7 +92,8 @@ public class ThreadDiffInspector {
             result.put("ended_threads", null);
             result.put("blocked", null);
             result.put("message", "No previous snapshot: this call took the first one, call diff_threads again to"
-                    + " see which threads appeared or ended and how long the blocked ones were blocked in between.");
+                    + " see which threads appeared or ended and how long the blocked ones were blocked in between."
+                    + switched);
             return result;
         }
 
@@ -126,9 +136,10 @@ public class ThreadDiffInspector {
         result.put("new_threads", cut(appeared, result, "new_threads_truncated"));
         result.put("ended_threads", cut(ended, result, "ended_threads_truncated"));
         result.put("blocked", cut(blocked, result, "blocked_truncated"));
-        result.put("message", appeared.isEmpty() && ended.isEmpty() && blocked.isEmpty()
+        String message = appeared.isEmpty() && ended.isEmpty() && blocked.isEmpty()
                 ? "No thread appeared or ended since the previous call and none was blocked in between."
-                : null);
+                : null;
+        result.put("message", switchedOnNow ? (message == null ? "No thread change." : message) + switched : message);
         return result;
     }
 

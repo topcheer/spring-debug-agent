@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -21,8 +22,8 @@ class ThreadDiffM8Test {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final List<String> KEYS = List.of("thread_count_now", "thread_states_now",
-            "contention_monitoring_enabled", "blocked_times_available", "previous", "interval_ms", "new_threads",
-            "ended_threads", "blocked", "message", "error");
+            "contention_monitoring_enabled", "blocked_times_available", "contention_monitoring_switched_on_now",
+            "previous", "interval_ms", "new_threads", "ended_threads", "blocked", "message", "error");
 
     private static JsonNode call(ThreadDiffInspector inspector) throws Exception {
         ToolRegistry registry = new ToolRegistry();
@@ -38,6 +39,16 @@ class ThreadDiffM8Test {
         }
         assertTrue(r.get("previous").isNull() && r.get("new_threads").isNull(), r.toString());
         assertTrue(r.get("message").asText().startsWith("No previous snapshot"), r.toString());
+        // The call says what it changed: when it switched contention monitoring on, the message says so; the
+        // JVM of an earlier test may have it on already, then it says nothing about switching.
+        if (r.get("contention_monitoring_switched_on_now").asBoolean()) {
+            assertTrue(r.get("message").asText().contains("This call switched thread contention monitoring on"),
+                    "says it switched it on: " + r.get("message"));
+        } else {
+            assertFalse(r.get("message").asText().contains("switched thread contention monitoring on"), r.get("message").asText());
+        }
+        System.out.println("EVIDENCE diff_threads first call: switched_on_now=" + r.get("contention_monitoring_switched_on_now")
+                + " message=" + r.get("message").asText());
         assertEquals(true, r.get("contention_monitoring_enabled").asBoolean(), "switched on once, said in the answer: " + r);
         assertTrue(r.get("error").isNull(), r.toString());
     }

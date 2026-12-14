@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -144,25 +145,106 @@ class AllocProfileContractM8Test {
         assertEquals(r.get("sample_count").asInt() > 0, true, r.toString());
     }
 
+    /*
+     * Three allocating methods inside the agent's packages. Each has its own allocation loop on purpose (no shared
+     * helper): the profiler's site is the first frame outside the JDK, so a shared helper would be one site.
+     */
+    static void agentSiteA(long millis) {
+        List<Object> keep = new ArrayList<>();
+        long end = System.currentTimeMillis() + millis;
+        while (System.currentTimeMillis() < end) {
+            keep.add(new byte[64 * 1024]);
+            keep.add(new String(new char[1024]));
+            if (keep.size() > 64) {
+                keep.remove(0);
+            }
+        }
+    }
+
+    static void agentSiteB(long millis) {
+        List<Object> keep = new ArrayList<>();
+        long end = System.currentTimeMillis() + millis;
+        while (System.currentTimeMillis() < end) {
+            keep.add(new byte[32 * 1024]);
+            keep.add(new String(new char[2048]));
+            if (keep.size() > 64) {
+                keep.remove(0);
+            }
+        }
+    }
+
+    static void agentSiteC(long millis) {
+        List<Object> keep = new ArrayList<>();
+        long end = System.currentTimeMillis() + millis;
+        while (System.currentTimeMillis() < end) {
+            keep.add(new byte[16 * 1024]);
+            keep.add(new String(new char[4096]));
+            if (keep.size() > 64) {
+                keep.remove(0);
+            }
+        }
+    }
+
+    private static List<Thread> agentAllocators(long millis) {
+        List<Thread> threads = new ArrayList<>();
+        for (java.util.function.LongConsumer site : List.<java.util.function.LongConsumer>of(
+                AllocProfileContractM8Test::agentSiteA, AllocProfileContractM8Test::agentSiteB,
+                AllocProfileContractM8Test::agentSiteC)) {
+            Thread t = new Thread(() -> site.accept(millis), "agent-site-allocator");
+            t.setDaemon(true);
+            t.start();
+            threads.add(t);
+        }
+        return threads;
+    }
+
     @Test
     void includeAgentListsTheAgentsOwnSitesAndLimitTruncates() throws Exception {
-        JsonNode r = call("{\"duration_seconds\":1,\"include_agent\":true,\"limit\":1}");
-        if (!r.get("available").asBoolean()) {
+        JsonNode available = call("{\"duration_seconds\":1}");
+        if (!available.get("available").asBoolean()) {
             return;
         }
-        // In this JVM the test itself allocates inside com.debugagent: with include_agent the agent's
-        // samples are listed, not only counted.
-        if (r.get("agent_samples").asInt() > 0) {
-            boolean agentSite = false;
-            for (JsonNode site : r.get("sites")) {
-                agentSite |= site.get("function").asText().startsWith("com.debugagent.");
+        // Deterministic, not left to what the test JVM happens to allocate: three threads allocate from three
+        // methods of this class (inside com.debugagent) for the whole window, so the agent has at least three
+        // sites and more sites than a limit of 1.
+        List<Thread> allocators = agentAllocators(3500);
+        JsonNode withAgent = call("{\"duration_seconds\":2,\"include_agent\":true,\"limit\":200}");
+        allocators.forEach(Thread::interrupt);
+        System.out.println("EVIDENCE get_alloc_profile include_agent: " + withAgent.get("agent_samples") + " agent samples, sites "
+                + withAgent.get("sites").size() + ", truncated " + withAgent.get("truncated"));
+        assertTrue(withAgent.get("agent_samples").asInt() >= 3, "the three allocating methods were sampled: " + withAgent);
+        assertTrue(withAgent.get("agent_bytes").asLong() > 0, withAgent.toString());
+        java.util.Set<String> agentSites = new java.util.TreeSet<>();
+        for (JsonNode site : withAgent.get("sites")) {
+            String f = site.get("function").asText();
+            if (f.startsWith("com.debugagent.")) {
+                agentSites.add(f);
             }
-            assertTrue(agentSite, "include_agent lists the agent's own sites: " + r.get("sites"));
         }
-        if (r.get("sample_count").asInt() > 1) {
-            assertTrue(r.get("truncated").asBoolean(), "limit 1 truncates: " + r);
-            assertEquals(1, r.get("sites").size(), r.toString());
+        assertTrue(agentSites.size() >= 3, "include_agent lists the agent's own sites, one per method: " + agentSites);
+        for (String site : List.of("agentSiteA", "agentSiteB", "agentSiteC")) {
+            assertTrue(agentSites.stream().anyMatch(f -> f.endsWith("." + site)), site + " is a site of its own: " + agentSites);
         }
+        assertEquals(0, withAgent.get("loss_events").asInt(), withAgent.toString());
+
+        // kept out by default
+        allocators = agentAllocators(2500);
+        JsonNode withoutAgent = call("{\"duration_seconds\":2,\"limit\":200}");
+        allocators.forEach(Thread::interrupt);
+        for (JsonNode site : withoutAgent.get("sites")) {
+            assertFalse(site.get("function").asText().startsWith("com.debugagent."), "the agent stays out: " + site);
+        }
+        assertTrue(withoutAgent.get("agent_samples").asInt() >= 3, "but it is counted: " + withoutAgent);
+
+        // the limit truncates the list, says so, and keeps the totals
+        allocators = agentAllocators(2500);
+        JsonNode one = call("{\"duration_seconds\":2,\"include_agent\":true,\"limit\":1}");
+        allocators.forEach(Thread::interrupt);
+        assertEquals(1, one.get("sites").size(), one.toString());
+        assertTrue(one.get("truncated").asBoolean() && one.get("sites_truncated").asBoolean(),
+                "more sites than the limit: truncated and sites_truncated: " + one);
+        assertEquals(0, one.get("loss_events").asInt(), "no loss behind that truncated: " + one);
+        assertTrue(one.get("message").asText().contains("Sites are truncated to limit 1"), one.get("message").asText());
     }
 
     @Test
