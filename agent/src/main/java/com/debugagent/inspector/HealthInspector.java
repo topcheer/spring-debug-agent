@@ -84,7 +84,7 @@ public class HealthInspector implements ApplicationContextAware {
     @DebugTool(description = "Run one registered health check by name (e.g. 'db', 'redis', 'ping') and return "
             + "its status, how long it took and what it produced; unknown names list the registered checks.")
     public Map<String, Object> getHealthComponentDetail(
-            @ToolParam(description = "Registered health check to run (e.g. 'db', 'redis', 'ping')", required = true) String componentName
+            @ToolParam(description = "Health check to run (e.g. 'db', 'ping')", required = true) String componentName
     ) {
         // Contract get_health_detail (docs/design/m8-rules.md): the common keys name every answer, also
         // when nothing is registered; the camelCase keys of the tool stay.

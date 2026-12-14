@@ -102,14 +102,14 @@ public class LogInspector {
         }
     }
 
-    @DebugTool(description = "Get the most recent log entries from memory, newest first, filtered by level, logger, text and age.")
+    @DebugTool(description = "Recent log entries from memory, newest first, filtered by level, logger, text and age.")
     public Map<String, Object> getRecentLogs(
             @ToolParam(description = "Entries to return, 1 to 200 (default 50)") Integer limit,
-            @ToolParam(description = "Lowest level to return: DEBUG, INFO, WARN, ERROR (default WARN)") String level,
-            @ToolParam(description = "Only this logger (its name or category)") String source,
-            @ToolParam(description = "Only entries whose message holds this text (case-insensitive)") String contains,
+            @ToolParam(description = "Lowest level: DEBUG, INFO, WARN, ERROR (default WARN)") String level,
+            @ToolParam(description = "Only this logger") String source,
+            @ToolParam(description = "Only messages holding this text") String contains,
             @ToolParam(description = "Only entries newer than this many seconds") Integer sinceSeconds,
-            @ToolParam(description = "Same as limit (the parameter's old name)") Integer maxEntries
+            @ToolParam(description = "Same as limit") Integer maxEntries
     ) {
         // Contract get_log_buffer (docs/design/m8-rules.md): the top-level array the tool returned before M8
         // becomes an object; the parameters of the contract are added and the old ones (max_entries, level) stay.

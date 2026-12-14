@@ -105,7 +105,7 @@ public class JvmInspector {
         return result;
     }
 
-    @DebugTool(description = "Find deadlocked threads with the JVM's own lock graph, and the threads blocked on a lock right now with the lock and its owner.")
+    @DebugTool(description = "Deadlocked threads from the JVM's lock graph, and the threads blocked on a lock now with the owner.")
     public Map<String, Object> detectDeadlocks() {
         ThreadMXBean tb = ManagementFactory.getThreadMXBean();
         long[] deadlockedIds = tb.findDeadlockedThreads();
@@ -295,7 +295,7 @@ public class JvmInspector {
         return result;
     }
 
-    @DebugTool(description = "Get GC (garbage collection) statistics: collections and stop time summed and per collector, and the live heap size.")
+    @DebugTool(description = "GC collections and stop time, summed and per collector, and the live heap size.")
     public Map<String, Object> getGcStats() {
         // Contract get_gc_stats (docs/design/m8-rules.md): the per-collector list the tool returned before M8
         // moves unchanged to spring.collectors; the common keys sum it. The JVM reports the collector's elapsed
