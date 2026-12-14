@@ -1,10 +1,13 @@
 package com.debugagent.inspector;
 
 import com.debugagent.tool.annotation.DebugTool;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 
 import java.lang.reflect.Method;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.*;
 
 /**
@@ -15,11 +18,24 @@ import java.util.*;
  */
 public class OpenApiInspector implements ApplicationContextAware {
 
+    // Shared, thread-safe HttpClient: building one per call spawned a new SelectorManager thread and
+    // executor pool every time get_openapi_spec ran (M8, old defect 1). Redirects are never followed.
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build();
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
     private ApplicationContext ctx;
 
     @Override
     public void setApplicationContext(ApplicationContext ctx) {
         this.ctx = ctx;
+    }
+
+    /** Package-visible for the reuse test: the one client every {@code get_openapi_spec} call shares. */
+    HttpClient httpClient() {
+        return httpClient;
     }
 
     @DebugTool(description = "Generate and return the OpenAPI specification overview: paths, components/schemas, and security schemes. Useful for auditing what the API exposes.")
@@ -331,7 +347,6 @@ public class OpenApiInspector implements ApplicationContextAware {
     @SuppressWarnings("unchecked")
     private Map<String, Object> fetchOpenApiViaHttp() {
         try {
-            var client = java.net.http.HttpClient.newHttpClient();
             var port = ctx.getEnvironment().getProperty("server.port");
             if (port == null || port.equals("0")) port = "8080";
             var request = java.net.http.HttpRequest.newBuilder()
@@ -339,10 +354,10 @@ public class OpenApiInspector implements ApplicationContextAware {
                     .timeout(java.time.Duration.ofSeconds(5))
                     .GET()
                     .build();
-            var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+            var response = httpClient.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) return null;
 
-            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var mapper = objectMapper;
             var root = mapper.readValue(response.body(), Map.class);
 
             Map<String, Object> result = new LinkedHashMap<>();
