@@ -5,7 +5,7 @@ An AI-powered debugging agent for Spring Boot applications with two integration 
 - **Embedded mode** — Add one Maven dependency, configure an LLM key, and chat with your live application at `/agent` to inspect threads, memory, Spring beans, JMX MBeans, HTTP requests, metrics, and set runtime watch points — no external process, no agent attach, no IDE plugin required.
 - **Javaagent mode** *(new in v0.9.0)* — Attach to **any** Spring Boot app with zero code changes: `java -javaagent:agent.jar -jar app.jar`. The agent runs on a separate port (default 9900) and never interferes with the host application.
 
-> **258 diagnostic tools** across **71 inspectors** (248 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
+> **261 diagnostic tools** across **74 inspectors** (251 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
 
 ## Why?
 
@@ -368,7 +368,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 
 ---
 
-## Diagnostic Tools (258 total)
+## Diagnostic Tools (261 total)
 
 ### JVM Diagnostics (`JvmInspector` — 14 tools)
 
@@ -663,6 +663,14 @@ try {
 |------|-------------|
 | `get_cpu_hotspots` | Sample CPU hotspots: top methods by CPU time via thread sampling |
 | `get_allocation_hotspots` | Sample memory allocation: top allocating threads by bytes |
+
+### Allocation profile, thread changes and virtual thread pinning (`AllocProfileInspector`, `ThreadDiffInspector`, `PinnedThreadsInspector` — 3 tools)
+
+| Tool | Description |
+|------|-------------|
+| `get_alloc_profile` | Where the process allocates: sites (function, line) with the most bytes over a window of 1-30 s (default 5), from the JDK's own allocation sampling (JFR `jdk.ObjectAllocationSample`; Java 14+). Sampled and scaled; sites grouped by the first frame outside the JDK; the agent's own allocation is counted under `agent_bytes` and listed only with `include_agent: true`. Leaves no recording and no file behind |
+| `diff_threads` | Threads that appeared or ended since the previous call, and how long each blocked thread was blocked in between (no stack traces; needs and switches on thread contention monitoring). The first call keeps the snapshot and says so; platform threads only |
+| `get_pinned_threads` | Virtual threads that pinned their carrier during a window of 1-30 s (default 5): thread, carrier, duration, reason and the frame, from JFR `jdk.VirtualThreadPinned` (Java 21+). Since Java 24 a `synchronized` block no longer pins; the events left come from native or VM frames while the thread blocks |
 
 ### Reactive / WebFlux (`ReactiveInspector` — 2 tools)
 *Requires Project Reactor*
@@ -1101,7 +1109,7 @@ The `note` field joins these with `"; "` when several apply:
 │  │  └──────────┘     └────┬─────┘     └─────────────┘     │ │
 │  │                         │                                │ │
 │  │    ┌────────────────────┼────────────────────────┐      │ │
-│  │    │        71 Inspectors (258 tools)            │      │ │
+│  │    │        74 Inspectors (261 tools)            │      │ │
 │  │    │                    │                        │      │ │
 │  │  ┌─▼──┐ ┌────┐ ┌──────┐ ┌─────┐ ┌─────┐ ┌─────┐ │      │ │
 │  │  │JVM │ │Spng│ │Watch │ │ JMX │ │Reqs │ │Metrc│ │      │ │
@@ -1134,7 +1142,7 @@ The `note` field joins these with `"; "` when several apply:
 | Decision | Rationale |
 |----------|-----------|
 | **Embedded** (not external attach) | Zero friction — works in any IDE, no JVM attach permissions |
-| **258 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
+| **261 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
 | **Custom HTTP client** (not Spring AI) | Minimal dependencies, works with any OpenAI-compatible endpoint |
 | **ByteBuddy** (not JDI) | Runtime bytecode enhancement, no separate agent process |
 | **Self-contained UI** (no CDN) | Works in enterprise environments with no internet access |
@@ -1161,7 +1169,7 @@ spring-debug-agent/
 │       │   ├── annotation/          # @DebugTool, @ToolParam
 │       │   ├── ToolRegistry.java    # Discovers and registers tools
 │       │   └── ToolExecutor.java    # Invokes tools, marshals args
-│       ├── inspector/               # 71 diagnostic inspectors (258 tools)
+│       ├── inspector/               # 74 diagnostic inspectors (261 tools)
 │       │   ├── JvmInspector.java        # Threads, memory, GC, heap, process info
 │       │   ├── ResourceLimitsInspector.java # cgroup CPU/memory/pids limits + TCP socket states
 │       │   ├── NetworkConfigInspector.java # Default HTTP client timeouts/pool/proxy/TLS + DNS resolver info
