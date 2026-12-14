@@ -72,6 +72,55 @@ class WatchPointManagerClasspathScanM8Test {
         return last;
     }
 
+    @Test
+    void headersReadStayWithinTheHitsForAPatternWithoutDots() throws Exception {
+        WatchPointManager manager = over(REAL_CLASSES);
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        org.springframework.core.type.classreading.CachingMetadataReaderFactory readers =
+                new org.springframework.core.type.classreading.CachingMetadataReaderFactory();
+        manager.setClassHeaderReader(resource -> {
+            reads.incrementAndGet();
+            return readers.getMetadataReader(resource).getClassMetadata();
+        });
+
+        List<Map<String, Object>> result = manager.searchLoadedClasses("WatchPointManager");
+
+        long hits = result.stream().filter(r -> r.containsKey("className")).count();
+        assertTrue(hits >= 1, result.toString());
+        assertTrue(reads.get() <= hits + 2,
+                "with a pattern without dots the class headers read (" + reads.get() + ") must stay within the hits ("
+                        + hits + ") plus a small constant: " + result);
+        // The answer says where the list came from.
+        Map<String, Object> info = infoOf(result);
+        assertEquals("classpath", info.get("source"));
+        assertTrue(info.get("note").toString().contains("class path"), info.toString());
+        assertTrue(info.get("note").toString().contains("not the loaded classes"), info.toString());
+        assertEquals(true, info.get("complete"), result.toString());
+        assertEquals(reads.get() + ((Number) info.get("skippedByPreFilter")).longValue(),
+                ((Number) info.get("scannedClasses")).longValue(),
+                "every file seen is either skipped by the pre-filter or read: " + result);
+    }
+
+    @Test
+    void thePartialScanIsSaidToBePartial() throws Exception {
+        int files = scatter(3_000, "Class%05d.class");
+        long saved = WatchPointManager.classpathScanBudgetMillis;
+        WatchPointManager.classpathScanBudgetMillis = 1;
+        try {
+            List<Map<String, Object>> result = over(dir).searchLoadedClasses("class");
+            Map<String, Object> info = infoOf(result);
+            assertEquals(false, info.get("complete"), result.toString());
+            assertTrue(info.get("note").toString().contains("is incomplete"), result.toString());
+            assertEquals("before the time limit", info.get("stopped"), result.toString());
+            assertTrue(info.get("note").toString().contains("Scanned " + ((Number) info.get("scannedClasses")).longValue()
+                    + " class files"), "the note says how many files were seen: " + info);
+            assertTrue(result.stream().anyMatch(r -> r.containsKey("note") && r.get("note").toString().contains("stopped")),
+                    result.toString());
+        } finally {
+            WatchPointManager.classpathScanBudgetMillis = saved;
+        }
+    }
+
     private static long timed(Runnable action) {
         long t0 = System.nanoTime();
         action.run();

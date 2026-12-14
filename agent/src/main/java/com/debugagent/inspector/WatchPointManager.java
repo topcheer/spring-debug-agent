@@ -48,6 +48,19 @@ public class WatchPointManager implements ApplicationContextAware {
      */
     static volatile long classpathScanBudgetMillis = 5_000;
 
+    /** Reads a class file's header (name, flags). Package-private so a test can count the headers read. */
+    interface ClassHeaderReader {
+        ClassMetadata read(Resource resource) throws Exception;
+    }
+
+    /** The header reader of the class-path scan; null means Spring's caching metadata reader of the scan. */
+    private ClassHeaderReader headerReader;
+
+    /** Tests plug in a counting reader; null restores the default. */
+    void setClassHeaderReader(ClassHeaderReader headerReader) {
+        this.headerReader = headerReader;
+    }
+
     /** Class entries at most per search; the answer then says it was truncated. */
     private static final int MAX_SEARCH_RESULTS = 30;
     private final Map<String, FieldWatchInfo> fieldWatchPoints = new ConcurrentHashMap<>();
@@ -258,7 +271,8 @@ public class WatchPointManager implements ApplicationContextAware {
                 }
             }
         }
-        result.add(searchInfo("instrumentation", allClasses.length, -1, count, complete, elapsedMs(start)));
+        result.add(searchInfo("instrumentation", allClasses.length, -1, count, complete, elapsedMs(start),
+                complete ? null : "at the cap of " + MAX_SEARCH_RESULTS + " matches"));
         return result;
     }
 
@@ -294,14 +308,18 @@ public class WatchPointManager implements ApplicationContextAware {
         int skipped = 0;
         int matched = 0;
         boolean complete = true;
+        String stopped = null;
         long budgetNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0, classpathScanBudgetMillis));
         try {
             PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver(loader);
             CachingMetadataReaderFactory readers = new CachingMetadataReaderFactory(resolver);
+            ClassHeaderReader headerReader = this.headerReader != null ? this.headerReader
+                    : resource -> readers.getMetadataReader(resource).getClassMetadata();
             for (Resource resource : resolver.getResources("classpath*:**/*.class")) {
                 if ((scanned & 0xFF) == 0 && System.nanoTime() - start > budgetNanos) {
                     result.add(timeLimitNote(elapsedMs(start), scanned));
                     complete = false;
+                    stopped = "before the time limit";
                     break;
                 }
                 scanned++;
@@ -309,7 +327,7 @@ public class WatchPointManager implements ApplicationContextAware {
                     skipped++;
                     continue;
                 }
-                ClassMetadata metadata = readers.getMetadataReader(resource).getClassMetadata();
+                ClassMetadata metadata = headerReader.read(resource);
                 String className = metadata.getClassName();
                 if (!className.toLowerCase().contains(lowerPattern)) {
                     continue;
@@ -319,13 +337,14 @@ public class WatchPointManager implements ApplicationContextAware {
                 if (matched >= MAX_SEARCH_RESULTS) {
                     result.add(truncatedNote());
                     complete = false;
+                    stopped = "at the cap of " + MAX_SEARCH_RESULTS + " matches";
                     break;
                 }
             }
         } catch (Exception e) {
             result.add(Map.of("error", ReflectionHelper.describe(e)));
         }
-        result.add(searchInfo("classpath", scanned, skipped, matched, complete, elapsedMs(start)));
+        result.add(searchInfo("classpath", scanned, skipped, matched, complete, elapsedMs(start), stopped));
         return result;
     }
 
@@ -362,7 +381,7 @@ public class WatchPointManager implements ApplicationContextAware {
 
     /** The last entry of every search: where the list came from and how complete it is. */
     private static Map<String, Object> searchInfo(String source, int scanned, int skipped, int matched,
-                                                  boolean complete, long timeMs) {
+                                                  boolean complete, long timeMs, String stopped) {
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("source", source);
         info.put("scannedClasses", scanned);
@@ -372,6 +391,15 @@ public class WatchPointManager implements ApplicationContextAware {
         info.put("matchedClasses", matched);
         info.put("timeMs", timeMs);
         info.put("complete", complete);
+        if (stopped != null) {
+            info.put("stopped", stopped);
+        }
+        if ("classpath".equals(source)) {
+            info.put("note", "Classes enumerated from the class path, not the loaded classes: no Instrumentation is"
+                    + " attached (the javaagent supplies one). Scanned " + scanned + " class files"
+                    + (complete ? "." : " " + stopped + "; the list is incomplete.") + " Attach the javaagent"
+                    + " (-javaagent) to search the loaded classes instead.");
+        }
         return info;
     }
 
