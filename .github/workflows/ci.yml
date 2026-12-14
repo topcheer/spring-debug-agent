@@ -30,8 +30,12 @@ jobs:
           node-version: '20'
 
       # verify, not test: the javaagent module's tests need the shaded JAR and run after packaging.
+      # -Dgpg.skip=true: CI publishes nothing, so it signs nothing. agent/pom.xml binds an unconditional
+      # maven-gpg-plugin execution to the verify phase (Maven Central needs signed artifacts); the runner has
+      # no private key, so without this the build fails at "gpg: signing failed: No secret key". Signing
+      # happens in release.yml, which deploys with -Prelease.
       - name: Run tests
-        run: mvn -q -B verify
+        run: mvn -q -B verify -Dgpg.skip=true
 
       - name: Run chat page behavior tests
         run: sh page-tests/run.sh
