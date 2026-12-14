@@ -18,7 +18,7 @@ import java.util.*;
 @Component
 public class RequestInspector {
 
-    @DebugTool(description = "Get recent HTTP requests from in-memory ring buffer. Shows method, path, status code, duration, client IP, and exception info.")
+    @DebugTool(description = "Recent HTTP requests from memory: method, path, status, duration, client IP, exception.")
     public Map<String, Object> getRecentRequests(
             @ToolParam(description = "Filter by path prefix (e.g., '/api/'). Leave empty for all.") String pathFilter,
             @ToolParam(description = "Filter by HTTP status code range (e.g., '5xx', '4xx', '2xx'). Leave empty for all.") String statusFilter,
@@ -269,7 +269,7 @@ public class RequestInspector {
 
     // ==================== In-flight requests ====================
 
-    @DebugTool(description = "HTTP requests in flight right now, oldest first, with age. Requests seen by RequestCaptureFilter are tracked automatically; other handlers must be wrapped with RequestCaptureFilter.beginRequest. Long-lived entries point at stuck handlers or slow downstream calls.")
+    @DebugTool(description = "HTTP requests in flight, oldest first, with age; tracked through RequestCaptureFilter (other handlers: RequestCaptureFilter.beginRequest). Long-lived entries point at stuck handlers or slow downstream calls.")
     public Map<String, Object> getActiveRequests(
             @ToolParam(description = "Max requests to return (default 20)") Integer limit,
             @ToolParam(description = "Only requests in flight for at least this long, in milliseconds (default 0)") Long minDurationMs

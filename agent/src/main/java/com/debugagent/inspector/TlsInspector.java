@@ -36,13 +36,9 @@ public class TlsInspector implements ApplicationContextAware {
     //  Keystore / Truststore inspection
     // ================================================================
 
-    @DebugTool(description = "Inspect TLS keystore and truststore configuration: file paths, types, providers, "
-            + "and all loaded certificates with their alias, issuer, subject, serial number, and expiry date. "
-            + "Reads from Spring Boot server.ssl.* properties. Useful for diagnosing certificate expiry "
-            + "or misconfigured keystores in mTLS scenarios.")
+    @DebugTool(description = "TLS keystore and truststore configuration from Spring Boot server.ssl.*: paths, types, providers, and the loaded certificates with alias, issuer, subject, serial and expiry.")
     public Map<String, Object> getTlsKeystoreInfo(
-            @ToolParam(description = "Keystore password (if not configured in properties). Optional — "
-                    + "if omitted, uses server.ssl.key-store-password from config") String password
+            @ToolParam(description = "Keystore password if not in the properties (default: server.ssl.key-store-password)") String password
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         if (ctx == null) {

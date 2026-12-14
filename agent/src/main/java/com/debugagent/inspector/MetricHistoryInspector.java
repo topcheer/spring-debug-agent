@@ -43,16 +43,11 @@ public class MetricHistoryInspector {
         MetricCounters.install(requestTracking);
     }
 
-    @DebugTool(description = "Time series of one process metric sampled by the agent's flight recorder every "
-            + "DEBUG_AGENT_METRICS_INTERVAL_SECONDS (default 10 s, up to 2 h kept): " + MetricDef.NAMES + ". "
-            + "Returns points (oldest first, averaged when there are more than max_points) and a summary with a "
-            + "trend: rising/falling when the last third of the window differs from the first third by 10% or more. "
-            + "Use it to answer \"is it growing\", \"when did it start\" and \"is it getting worse\"; "
-            + "start with get_metric_trends to see which metric changed.")
+    @DebugTool(description = "Time series of one process metric sampled by the agent every 10 s (up to 2 h kept): points oldest first plus a trend (rising or falling when the last third differs from the first by 10% or more). Start with get_metric_trends to see which metric changed.")
     public Map<String, Object> getMetricHistory(
             @ToolParam(description = "Metric name (required); one of: " + MetricDef.NAMES) String metric,
-            @ToolParam(description = "Window ending now, in minutes (default 10, capped at the retention)") Double lastMinutes,
-            @ToolParam(description = "Max points returned; older points are averaged into buckets (default 60, max 300)") Integer maxPoints
+            @ToolParam(description = "Window ending now, in minutes (default 10)") Double lastMinutes,
+            @ToolParam(description = "Points returned; older ones are averaged (default 60, max 300)") Integer maxPoints
     ) {
         MetricRecorder recorder = MetricRecorder.getInstance();
         recorder.ensureStarted();

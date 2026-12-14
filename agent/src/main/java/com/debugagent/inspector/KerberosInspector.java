@@ -238,10 +238,7 @@ public class KerberosInspector implements ApplicationContextAware {
     //  Kerberos login / ticket test
     // ================================================================
 
-    @DebugTool(description = "Test Kerberos login by attempting to obtain a TGT (Ticket Granting Ticket) "
-            + "using the specified principal and keytab. "
-            + "Reports success/failure, obtained credentials, and detailed error diagnostics. "
-            + "Essential for verifying that the service can authenticate to the KDC.")
+    @DebugTool(description = "Test a Kerberos login by obtaining a TGT with the principal and keytab: success or failure with the error's details.")
     public Map<String, Object> testKerberosLogin(
             @ToolParam(description = "Kerberos principal (e.g., 'HTTP/service.example.com@EXAMPLE.COM')") String principal,
             @ToolParam(description = "Keytab file path") String keytabPath,

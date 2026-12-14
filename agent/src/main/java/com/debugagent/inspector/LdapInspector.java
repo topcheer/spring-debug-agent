@@ -154,10 +154,7 @@ public class LdapInspector implements ApplicationContextAware {
     //  LDAP bind / authentication test
     // ================================================================
 
-    @DebugTool(description = "Test LDAP bind authentication: attempt to connect and authenticate "
-            + "against the LDAP server using the configured ContextSource. "
-            + "Reports success/failure, response time, and error details if the bind fails. "
-            + "Critical for diagnosing 'cannot connect to LDAP' or 'authentication failed' issues.")
+    @DebugTool(description = "Test an LDAP bind: connect and authenticate with the configured ContextSource; success or failure with response time and error details.")
     public Map<String, Object> testLdapBind(
             @ToolParam(description = "Test bind DN (e.g., 'cn=admin,dc=example,dc=com'). "
                     + "If omitted, uses the configured bind user") String bindDn,
@@ -380,10 +377,7 @@ public class LdapInspector implements ApplicationContextAware {
     //  LDAP search / directory query
     // ================================================================
 
-    @DebugTool(description = "Search LDAP directory for entries matching a filter. "
-            + "Returns up to 20 entries with DN, attributes, and object classes. "
-            + "Useful for verifying user/group existence and testing LDAP query filters. "
-            + "Example: searchBase='ou=users,dc=example,dc=com', filter='(uid=john*)'")
+    @DebugTool(description = "Search the LDAP directory: up to max_results entries with DN, attributes and object classes, e.g. search_base='ou=users,dc=example,dc=com', filter='(uid=john*)'.")
     public List<Map<String, Object>> searchLdapDirectory(
             @ToolParam(description = "Search base DN (e.g., 'ou=users,dc=example,dc=com')") String searchBase,
             @ToolParam(description = "LDAP search filter (e.g., '(objectClass=person)' or '(uid=john*)')") String filter,

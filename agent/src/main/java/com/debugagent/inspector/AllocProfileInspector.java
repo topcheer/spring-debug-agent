@@ -39,15 +39,11 @@ public class AllocProfileInspector {
     /** Package prefixes of the JDK: a site is the first frame outside these. */
     static final List<String> JDK_PACKAGES = List.of("java.", "javax.", "jdk.", "sun.", "com.sun.");
 
-    @DebugTool(timeoutSeconds = 35, description = "Where the process allocates memory: the sites (function, file, line)"
-            + " with the most bytes attributed to them, most first, measured over a window of a few seconds with the JDK's"
-            + " allocation sampling. Sampled and scaled, not every allocation. The agent's own allocation is kept out"
-            + " unless include_agent is true.")
+    @DebugTool(timeoutSeconds = 35, description = "Where the process allocates over a window: sites (function, line) with the most bytes, most first, from the JDK's allocation sampling (sampled, scaled). The agent's own allocation stays out unless include_agent.")
     public Map<String, Object> getAllocProfile(
-            @ToolParam(description = "Length of the window to measure in seconds, 1 to 30 (default 5)") Integer durationSeconds,
-            @ToolParam(description = "How many sites to return at most, 1 to 200 (default 20)") Integer limit,
-            @ToolParam(description = "Include the debug agent's own allocation in the sites (default false);"
-                    + " it is counted under agent_bytes either way") Boolean includeAgent
+            @ToolParam(description = "Window in seconds, 1 to 30 (default 5)") Integer durationSeconds,
+            @ToolParam(description = "Sites to return, 1 to 200 (default 20)") Integer limit,
+            @ToolParam(description = "Include the agent's own sites (default false)") Boolean includeAgent
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("error", null);

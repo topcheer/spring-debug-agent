@@ -88,12 +88,12 @@ public class EndpointTestInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Actively call an application API endpoint via internal HTTP loopback. Shows status code, response body preview, and response time. Useful for quick API smoke tests.")
+    @DebugTool(description = "Call an API endpoint via internal HTTP loopback: status, body preview, response time.")
     public Map<String, Object> testEndpoint(
             @ToolParam(description = "HTTP method: GET, POST, PUT, DELETE, PATCH", required = true) String method,
             @ToolParam(description = "API path (e.g., /api/orders/1)", required = true) String path,
-            @ToolParam(description = "Request body (for POST/PUT). Leave empty for GET/DELETE.") String body,
-            @ToolParam(description = "Content-Type header (default application/json)") String contentType,
+            @ToolParam(description = "Request body (POST/PUT)") String body,
+            @ToolParam(description = "Content-Type (default application/json)") String contentType,
             @ToolParam(description = "Server port (default 8080)") Integer port
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -302,7 +302,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Test an endpoint with custom authentication headers. Useful for verifying security configuration or testing as different users.")
+    @DebugTool(description = "Test an endpoint with custom authentication headers (for example as a different user).")
     public Map<String, Object> testEndpointAuth(
             @ToolParam(description = "HTTP method (GET, POST, etc.)", required = true) String method,
             @ToolParam(description = "API path", required = true) String path,
@@ -442,7 +442,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
         return actualPath.matches(normalizedPattern.replace("/", "\\/"));
     }
 
-    @DebugTool(description = "Compare responses from the same endpoint on two different ports or hosts. Useful for A/B testing, canary deployment verification, or staging vs. production comparison.")
+    @DebugTool(description = "Compare one endpoint's responses on two hosts or ports (A/B, canary, staging vs production).")
     public Map<String, Object> compareEndpoints(
             @ToolParam(description = "HTTP method (GET, POST, etc.)", required = true) String method,
             @ToolParam(description = "API path (e.g., /api/orders)", required = true) String path,
