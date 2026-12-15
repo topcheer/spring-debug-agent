@@ -5,7 +5,7 @@ An AI-powered debugging agent for Spring Boot applications with two integration 
 - **Embedded mode** — Add one Maven dependency, configure an LLM key, and chat with your live application at `/agent` to inspect threads, memory, Spring beans, JMX MBeans, HTTP requests, metrics, and set runtime watch points — no external process, no agent attach, no IDE plugin required.
 - **Javaagent mode** *(new in v0.9.0)* — Attach to **any** Spring Boot app with zero code changes: `java -javaagent:agent.jar -jar app.jar`. The agent runs on a separate port (default 9900) and never interferes with the host application.
 
-> **109 diagnostic tools** across **74 inspectors** (99 visible by default; 10 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
+> **131 diagnostic tools** across **78 inspectors** (120 visible by default; 11 mutating tools are hidden unless `DEBUG_AGENT_ALLOW_MUTATING_TOOLS=true`) — the most comprehensive embedded debugging toolkit for the JVM.
 
 ## Why?
 
@@ -375,13 +375,13 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 
 ---
 
-## Diagnostic Tools (109 total)
+## Diagnostic Tools (131 total)
 
 Each tool's description is one sentence that says what comes back (at most 160 bytes), each parameter
 description at most 80 bytes; limits, preconditions and the "nothing to report" answers live in the parameter
 descriptions or in the answer's `message`, not in the description. The **Details** column of each table keeps the
-finer points that used to be second sentences. What is sent to the model per turn - the 99 visible tools - is
-**36,909 bytes** (budget 85,000, measured with the formula of `docs/design/probes/m8/check.py`; pinned by
+finer points that used to be second sentences. What is sent to the model per turn - the 120 visible tools - is
+**43,100 bytes** (budget 85,000, measured with the formula of `docs/design/probes/m8/check.py`; pinned by
 `ToolDefinitionSizeTest` together with the two per-definition caps and `ReadmeToolTableTest`, which checks that
 these tables name exactly the registered tools). A host that can take fewer definitions sets
 `debug-agent.llm.max-tools-per-request` (javaagent: `max-tools-per-request=`): the first N tool names in
@@ -393,7 +393,7 @@ parameters (a parameter of some views only says `view=a, b only`), every view an
 slice tool answered, and `view` omitted is the overview slice. The old slice tools are not offered to the
 model any more; calling one by its old name answers `... is now <tool> with view=<view>` until 0.20.0. The
 tables below map each view to the old tool (63 merged tools replace 215 slice tools). With the mutating
-gate open 109 tools are registered (99 read-only and 10 mutating); a model service whose tool limit is
+gate open 131 tools are registered (120 read-only and 11 mutating); a model service whose tool limit is
 below that (128 for some) sets `max-tools-per-request`, which sends the first names in alphabetical order.
 
 ### Snapshots, deployment and recent errors (`SnapshotInspector`, `DeploymentInspector`, `CpuProfileInspector`, `RecentErrorsInspector` — 12 tools)
@@ -989,7 +989,7 @@ The `note` field joins these with `"; "` when several apply:
 │  │  └──────────┘     └────┬─────┘     └─────────────┘     │ │
 │  │                         │                                │ │
 │  │    ┌────────────────────┼────────────────────────┐      │ │
-│  │    │        74 Inspectors (109 tools)            │      │ │
+│  │    │        78 Inspectors (131 tools)            │      │ │
 │  │    │                    │                        │      │ │
 │  │  ┌─▼──┐ ┌────┐ ┌──────┐ ┌─────┐ ┌─────┐ ┌─────┐ │      │ │
 │  │  │JVM │ │Spng│ │Watch │ │ JMX │ │Reqs │ │Metrc│ │      │ │
@@ -1022,7 +1022,7 @@ The `note` field joins these with `"; "` when several apply:
 | Decision | Rationale |
 |----------|-----------|
 | **Embedded** (not external attach) | Zero friction — works in any IDE, no JVM attach permissions |
-| **109 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
+| **131 tools, zero hard dependencies** | All optional inspectors use `@ConditionalOnClass` — agent JAR never forces a dependency |
 | **Custom HTTP client** (not Spring AI) | Minimal dependencies, works with any OpenAI-compatible endpoint |
 | **ByteBuddy** (not JDI) | Runtime bytecode enhancement, no separate agent process |
 | **Self-contained UI** (no CDN) | Works in enterprise environments with no internet access |
@@ -1049,7 +1049,7 @@ spring-debug-agent/
 │       │   ├── annotation/          # @DebugTool, @ToolParam
 │       │   ├── ToolRegistry.java    # Discovers and registers tools
 │       │   └── ToolExecutor.java    # Invokes tools, marshals args
-│       ├── inspector/               # 74 diagnostic inspectors (109 tools)
+│       ├── inspector/               # 78 diagnostic inspectors (131 tools)
 │       │   ├── JvmInspector.java        # Threads, memory, GC, heap, process info
 │       │   ├── ResourceLimitsInspector.java # cgroup CPU/memory/pids limits + TCP socket states
 │       │   ├── NetworkConfigInspector.java # Default HTTP client timeouts/pool/proxy/TLS + DNS resolver info
