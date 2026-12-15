@@ -105,6 +105,7 @@ public class SqlInspector implements ApplicationContextAware {
         out.put("min_avg_ms", threshold);
         Boolean statisticsEnabled = null;
         int sessionFactories = 0;
+        String queryStatisticsMessage = null;
         boolean jpaOnClasspath = false;
 
         try {
@@ -139,25 +140,11 @@ public class SqlInspector implements ApplicationContextAware {
                     statisticsEnabled = false;
                 }
 
-                // Get query statistics
-                Method getQueryStatistics = statistics.getClass().getMethod("getQueryStatistics");
-                Map<String, ?> queryStats = (Map<String, ?>) getQueryStatistics.invoke(statistics);
-
-                for (Map.Entry<String, ?> entry : queryStats.entrySet()) {
-                    Object qs = entry.getValue();
-                    long avgTime = (Long) ReflectionHelper.invokeMethod(qs, "getExecutionAvgTime");
-                    if (avgTime >= threshold) {
-                        Map<String, Object> qInfo = new LinkedHashMap<>();
-                        qInfo.put("query", entry.getKey());
-                        qInfo.put("executionCount", ReflectionHelper.invokeMethod(qs, "getExecutionCount"));
-                        qInfo.put("avgTimeMs", avgTime);
-                        qInfo.put("maxTimeMs", ReflectionHelper.invokeMethod(qs, "getExecutionMaxTime"));
-                        qInfo.put("minTimeMs", ReflectionHelper.invokeMethod(qs, "getExecutionMinTime"));
-                        qInfo.put("totalRows", ReflectionHelper.invokeMethod(qs, "getExecutionRowCount"));
-                        qInfo.put("cacheHitCount", ReflectionHelper.invokeMethod(qs, "getCacheHitCount"));
-                        qInfo.put("cacheMissCount", ReflectionHelper.invokeMethod(qs, "getCacheMissCount"));
-                        slowQueries.add(qInfo);
-                    }
+                // Query statistics: Hibernate 6 (getQueries() + getQueryStatistics(String)), else
+                // Hibernate 5 (getQueryStatistics() without arguments); neither: said in message, not error.
+                String versionMessage = readQueryStatistics(statistics, threshold, slowQueries);
+                if (versionMessage != null && queryStatisticsMessage == null) {
+                    queryStatisticsMessage = versionMessage;
                 }
             }
 
@@ -181,6 +168,11 @@ public class SqlInspector implements ApplicationContextAware {
             out.put("message", "Hibernate statistics are off (hibernate.generate_statistics=true, or"
                     + " spring.jpa.properties.hibernate.generate_statistics=true), so no query statistics are"
                     + " collected; the slow SQL list is empty.");
+        } else if (queryStatisticsMessage != null) {
+            out.put("message", queryStatisticsMessage);
+        } else if (slowQueries.isEmpty()) {
+            out.put("message", "Hibernate statistics are on and no query so far averaged " + threshold
+                    + " ms or more (min_avg_ms); lower it or run the queries first.");
         }
         if (statisticsEnabled != null) {
             out.put("hibernate_statistics_enabled", statisticsEnabled);
@@ -190,6 +182,69 @@ public class SqlInspector implements ApplicationContextAware {
             out.put("truncated", true);
         }
         return out;
+    }
+
+    /**
+     * The query statistics of one Hibernate Statistics object, as slow_queries entries over the threshold.
+     * Returns null, or a message when this Hibernate version lists no query statistics at all (the
+     * caller puts it in message; nothing goes into error).
+     */
+    static String readQueryStatistics(Object statistics, long threshold, List<Map<String, Object>> out) {
+        try {
+            Method getQueries = statistics.getClass().getMethod("getQueries");
+            Method perQuery = statistics.getClass().getMethod("getQueryStatistics", String.class);
+            Object queries = getQueries.invoke(statistics);
+            if (queries instanceof Object[] array) {
+                for (Object query : array) {
+                    if (query == null) {
+                        continue;
+                    }
+                    Object stats = perQuery.invoke(statistics, query);
+                    if (stats != null) {
+                        addSlowQuery(out, String.valueOf(query), stats, threshold);
+                    }
+                }
+            }
+            return null;
+        } catch (NoSuchMethodException notSix) {
+            // Hibernate 5: one map for every query
+            try {
+                Method legacy = statistics.getClass().getMethod("getQueryStatistics");
+                Object stats = legacy.invoke(statistics);
+                if (stats instanceof Map<?, ?> map) {
+                    for (Map.Entry<?, ?> entry : map.entrySet()) {
+                        if (entry.getValue() != null) {
+                            addSlowQuery(out, String.valueOf(entry.getKey()), entry.getValue(), threshold);
+                        }
+                    }
+                }
+                return null;
+            } catch (NoSuchMethodException notFive) {
+                return "This Hibernate version (" + statistics.getClass().getName() + ") exposes neither"
+                        + " getQueries() nor getQueryStatistics(), so its query statistics cannot be listed;";
+            } catch (Exception e) {
+                throw new IllegalStateException("reading Hibernate 5 query statistics failed", e);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException("reading Hibernate query statistics failed", e);
+        }
+    }
+
+    private static void addSlowQuery(List<Map<String, Object>> out, String query, Object qs, long threshold) {
+        long avgTime = ((Number) ReflectionHelper.invokeMethod(qs, "getExecutionAvgTime")).longValue();
+        if (avgTime < threshold) {
+            return;
+        }
+        Map<String, Object> qInfo = new LinkedHashMap<>();
+        qInfo.put("query", query);
+        qInfo.put("executionCount", ReflectionHelper.invokeMethod(qs, "getExecutionCount"));
+        qInfo.put("avgTimeMs", avgTime);
+        qInfo.put("maxTimeMs", ReflectionHelper.invokeMethod(qs, "getExecutionMaxTime"));
+        qInfo.put("minTimeMs", ReflectionHelper.invokeMethod(qs, "getExecutionMinTime"));
+        qInfo.put("totalRows", ReflectionHelper.invokeMethod(qs, "getExecutionRowCount"));
+        qInfo.put("cacheHitCount", ReflectionHelper.invokeMethod(qs, "getCacheHitCount"));
+        qInfo.put("cacheMissCount", ReflectionHelper.invokeMethod(qs, "getCacheMissCount"));
+        out.add(qInfo);
     }
 
     private static Class<?> classOrNull(String name, ClassLoader loader) {
