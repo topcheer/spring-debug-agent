@@ -49,7 +49,10 @@ services:
     command: ["server", "-dev"]
 
   minio:
-    image: quay.io/minio/minio:latest
+    # MinIO itself (the Bitnami archive of it): minio/minio on Docker Hub and quay.io/minio/minio have
+    # no pullable tags any more; this image takes the same MINIO_ROOT_USER / MINIO_ROOT_PASSWORD and
+    # serves the S3 API on 9000 and the console on 9001 (verified: health/live 200, get_s3 answers).
+    image: bitnamilegacy/minio:latest
     container_name: demo-minio
     ports:
       - "9000:9000"
@@ -57,7 +60,7 @@ services:
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
-    command: ["server", "/data", "--console-address", ":9001"]
+    command: ["server", "/bitnami/minio/data", "--console-address", ":9001"]
 
   # ================================================================
   # v0.8.0 Framework Dependencies
