@@ -2,9 +2,12 @@ name: Release to Maven Central
 
 # Trigger: push a tag like v0.2.0
 # The tag name IS the source of truth — the workflow overrides all POM versions to match.
-# After a successful release, the agent POM version on main is bumped to the next SNAPSHOT, and the
+# After the release version is set, the agent POM version is bumped to the next SNAPSHOT and the
 # dependencies of javaagent and demo on the agent are pointed at that same SNAPSHOT (their own versions
 # stay the released ones), so the next reactor build on main resolves without waiting for Maven Central.
+# That commit is pushed with [skip ci] (a GITHUB_TOKEN push triggers no workflow anyway), so the workflow
+# then dispatches CI on main itself and waits for both JDK jobs (M10-S3): a red CI stops the release
+# before anything is deployed to Maven Central or published as a GitHub Release.
 #
 # Usage:
 #   git tag v0.2.0
@@ -24,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write      # dispatch CI on main after the bump commit and read its result
 
     steps:
       - name: Checkout
@@ -98,34 +102,7 @@ jobs:
           </settings>
           SETTINGS
 
-      # ── Step 5: Deploy agent to Maven Central ────────────────────
-      - name: Deploy agent to Maven Central
-        run: |
-          mvn clean deploy -DskipTests \
-            -Prelease \
-            -Dgpg.passphrase="" \
-            -B -V \
-            -f agent/pom.xml
-        env:
-          MAVEN_OPTS: "-Xmx2g"
-          SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
-          SONATYPE_TOKEN: ${{ secrets.SONATYPE_TOKEN }}
-
-      # ── Step 6: Build javaagent fat JAR ──────────────────────────
-      - name: Build javaagent fat JAR
-        run: |
-          # Install agent to local repo so javaagent can resolve it
-          mvn install -f agent/pom.xml -DskipTests -q -Dgpg.skip=true
-
-          # Build the javaagent fat JAR
-          mvn clean package -f javaagent/pom.xml -DskipTests -q -Dgpg.skip=true
-
-          # Verify output
-          echo "=== Javaagent JAR ==="
-          ls -lh javaagent/target/spring-debug-agent-javaagent.jar
-          unzip -p javaagent/target/spring-debug-agent-javaagent.jar META-INF/MANIFEST.MF | head -5
-
-      # ── Step 7: Bump to the next SNAPSHOT ────────────────────────────
+      # ── Step 5: Bump to the next SNAPSHOT ────────────────────────────
       # The agent module moves to the next SNAPSHOT. javaagent and demo keep their released versions but
       # their dependency on the agent must follow, otherwise the next reactor build on main cannot resolve
       # the agent until Maven Central has published the release (after 0.12.2 and after 0.18.0 this needed
@@ -144,7 +121,7 @@ jobs:
             mvn versions:use-dep-version -DdepVersion="$SNAPSHOT"                -Dincludes=dev.ggcode:spring-debug-agent -DallowSnapshots=true                -DgenerateBackupPoms=false -f "$module/pom.xml" -q
           done
 
-      # Self-check before anything is committed to main: the three POMs must agree.
+      # ── Step 6: Self-check before anything is committed to main: the three POMs must agree.
       - name: Check the three POMs agree on the agent version
         run: |
           python3 - <<'CHECK'
@@ -190,7 +167,9 @@ jobs:
           sys.exit(1 if problems else 0)
           CHECK
 
+      # ── Step 7: Commit the bumped POMs ────────────────────────────
       - name: Commit the bumped POMs
+        id: bump
         run: |
           SNAPSHOT="${{ steps.version.outputs.snapshot_version }}"
           git config user.name "github-actions[bot]"
@@ -198,8 +177,111 @@ jobs:
           git add agent/pom.xml javaagent/pom.xml demo/pom.xml
           git commit -m "chore: bump version to $SNAPSHOT and point javaagent and demo at it [skip ci]"
           git push origin HEAD:main
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Pushed $SNAPSHOT to main as $(git rev-parse HEAD)"
 
-      # ── Step 8: Create GitHub Release ────────────────────────────
+      # ── Step 8: Continuous integration of the bumped main, before anything is published ──
+      # The push above carries [skip ci], and a push made with GITHUB_TOKEN triggers no workflow anyway,
+      # so the bumped main (javaagent and demo now depend on a SNAPSHOT that exists nowhere but in this
+      # runner) was never built by CI after 0.18.1. Dispatch CI on main explicitly and wait for both JDK
+      # jobs; a red run fails the release here, before the deploy and the GitHub Release. The run must be
+      # the one of the commit just pushed: main may have moved on in the meantime.
+      - name: Run continuous integration on main and wait for it
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          EXPECT="${{ steps.bump.outputs.sha }}"
+          echo "Dispatching CI on main for $EXPECT"
+          gh workflow run ci.yml --ref main
+
+          # The dispatched run appears in the list a few seconds later.
+          RUN=""
+          for _ in $(seq 1 60); do
+            FILTER=".[] | select(.headSha == \"$EXPECT\") | .databaseId"
+            RUN=$(gh run list --workflow ci.yml --branch main --event workflow_dispatch --limit 10 --json databaseId,headSha -q "$FILTER" | head -n 1)
+            if [ -n "$RUN" ]; then
+              break
+            fi
+            sleep 5
+          done
+          if [ -z "$RUN" ]; then
+            echo "::error::No CI run for commit $EXPECT appeared within 5 minutes; the release stops here (nothing deployed, no GitHub Release)."
+            gh run list --workflow ci.yml --branch main --limit 5 || true
+            exit 1
+          fi
+          URL=$(gh run view "$RUN" --json url -q .url)
+          echo "CI run $RUN for $EXPECT: $URL"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+          # Wait (the matrix takes about five minutes); --exit-status makes a red run a failed step.
+          set +e
+          timeout 60m gh run watch "$RUN" --exit-status --interval 15 > /tmp/ci-watch.log 2>&1
+          WATCH=$?
+          set -e
+          if [ "$WATCH" != 0 ]; then
+            tail -n 40 /tmp/ci-watch.log || true
+            echo "::error::Continuous integration of $EXPECT did not succeed (watch exit $WATCH): $URL. The release stops here (nothing deployed, no GitHub Release)."
+            exit 1
+          fi
+
+          # Both JDK jobs must have succeeded; a skipped or cancelled job is not a green run.
+          JOBS_FILTER=$(printf '(.conclusion == "success") and (.headSha == "%s") and ([.jobs[] | select(.name == "test (JDK 17)" or .name == "test (JDK 27)") | .conclusion] | length == 2 and all(. == "success"))' "$EXPECT")
+          JOBS=$(gh run view "$RUN" --json jobs,conclusion,headSha -q "$JOBS_FILTER")
+          if [ "$JOBS" != "true" ]; then
+            gh run view "$RUN" --json jobs -q '.jobs[] | "  \(.name): \(.conclusion)"'
+            echo "::error::Continuous integration of $EXPECT is not green on both JDKs: $URL. The release stops here (nothing deployed, no GitHub Release)."
+            exit 1
+          fi
+          echo "::notice::Continuous integration of the bumped main ($EXPECT) passed on JDK 17 and JDK 27: $URL"
+
+      # ── Step 9: Back to the released POMs ─────────────────────────────
+      # The bump step moved the working tree to the SNAPSHOT state; the deploy and the fat JAR must be
+      # built from the tagged release commit, so the three POMs go back to it (HEAD is the bump commit,
+      # the tag's commit is GITHUB_SHA).
+      - name: Restore the released POMs
+        run: |
+          git checkout "$GITHUB_SHA" -- agent/pom.xml javaagent/pom.xml demo/pom.xml
+          RELEASE="${{ steps.version.outputs.release_version }}"
+          for p in agent javaagent demo; do
+            V=$(grep -m1 -E '<version>' "$p/pom.xml" | tr -d ' ' | sed 's/<[^>]*>//g')
+            echo "$p/pom.xml: $V"
+            if [ "$V" != "$RELEASE" ]; then
+              echo "::error::$p/pom.xml is $V after the restore, expected the released $RELEASE"
+              exit 1
+            fi
+          done
+
+
+      # ── Step 10: Deploy agent to Maven Central ───────────────────
+      # After the CI gate: the working tree holds the released POMs again (restored two steps above).
+      - name: Deploy agent to Maven Central
+        run: |
+          mvn clean deploy -DskipTests \
+            -Prelease \
+            -Dgpg.passphrase="" \
+            -B -V \
+            -f agent/pom.xml
+        env:
+          MAVEN_OPTS: "-Xmx2g"
+          SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
+          SONATYPE_TOKEN: ${{ secrets.SONATYPE_TOKEN }}
+
+      # ── Step 11: Build javaagent fat JAR ──────────────────────────
+      - name: Build javaagent fat JAR
+        run: |
+          # Install agent to local repo so javaagent can resolve it
+          mvn install -f agent/pom.xml -DskipTests -q -Dgpg.skip=true
+
+          # Build the javaagent fat JAR
+          mvn clean package -f javaagent/pom.xml -DskipTests -q -Dgpg.skip=true
+
+          # Verify output
+          echo "=== Javaagent JAR ==="
+          ls -lh javaagent/target/spring-debug-agent-javaagent.jar
+          unzip -p javaagent/target/spring-debug-agent-javaagent.jar META-INF/MANIFEST.MF | head -5
+
+      # ── Step 12: Create GitHub Release ────────────────────────────
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -237,3 +319,6 @@ jobs:
             ```
 
             Chat UI: http://localhost:9900
+
+            Continuous integration of the post-release `main` (agent at ${{ steps.version.outputs.snapshot_version }}):
+            ${{ steps.ci.outputs.url }}

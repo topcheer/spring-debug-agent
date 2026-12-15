@@ -10,6 +10,10 @@ on:
     branches:
       - main
   pull_request:
+  # The release workflow dispatches this workflow on main after the post-release bump commit (that push
+  # carries [skip ci] and is made with GITHUB_TOKEN, so it triggers nothing by itself) and waits for the
+  # result before publishing (M10-S3).
+  workflow_dispatch:
 
 jobs:
   test:
