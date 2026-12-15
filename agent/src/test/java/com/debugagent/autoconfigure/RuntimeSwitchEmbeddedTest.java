@@ -43,7 +43,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class RuntimeSwitchEmbeddedTest {
 
-    private static final String HEALTH_BODY = "{\"status\":\"ok\",\"agent\":\"spring-debug-agent\"}";
+    /** The health body starts with these two keys (M10 adds the tool counts after them). */
+    private static final String HEALTH_BODY = "{\"status\":\"ok\",\"agent\":\"spring-debug-agent\",";
 
     private Function<String, String> savedEnv;
 
@@ -355,7 +356,7 @@ class RuntimeSwitchEmbeddedTest {
         AgentController controller = new AgentController();
 
         MockHttpServletResponse open = new MockHttpServletResponse();
-        assertEquals(HEALTH_BODY, controller.health(open));
+        assertTrue(controller.health(open).startsWith(HEALTH_BODY), controller.health(open));
         assertTrue(controller.chatPage(request("GET", "/agent", null), new MockHttpServletResponse()).contains("<!DOCTYPE html>"));
 
         assertTrue(RuntimeSwitch.setEnabled(false));
@@ -376,7 +377,9 @@ class RuntimeSwitchEmbeddedTest {
         assertEquals(404, clear.getStatus());
 
         assertTrue(RuntimeSwitch.setEnabled(true));
-        assertEquals(HEALTH_BODY, controller.health(new MockHttpServletResponse()));
+        String healthBody = controller.health(new MockHttpServletResponse());
+        assertTrue(healthBody.startsWith(HEALTH_BODY), healthBody);
+        assertTrue(healthBody.contains("\"offeredToolCount\""), healthBody);
     }
 
     // ==================== Flight recorder ====================

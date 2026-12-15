@@ -379,6 +379,13 @@ public class DebugAgentProperties {
         private int maxToolRounds = 25;
 
         /**
+         * How many tool definitions at most are offered to the model per request, the first ones in the
+         * alphabetical order of the tool names; 0 (the default) means every visible tool. A context budget,
+         * not a permission: a tool outside the limit still runs when called by name (M10).
+         */
+        private int maxToolsPerRequest = 0;
+
+        /**
          * Request timeout in seconds. Resolves property -> LLM_TIMEOUT_SECONDS -> 120.
          */
         private Integer timeoutSeconds;
@@ -431,6 +438,8 @@ public class DebugAgentProperties {
         public void setMaxTokens(int maxTokens) { this.maxTokens = maxTokens; }
 
         public int getMaxToolRounds() { return maxToolRounds; }
+        public int getMaxToolsPerRequest() { return maxToolsPerRequest; }
+        public void setMaxToolsPerRequest(int maxToolsPerRequest) { this.maxToolsPerRequest = Math.max(0, maxToolsPerRequest); }
         public void setMaxToolRounds(int maxToolRounds) { this.maxToolRounds = maxToolRounds; }
 
         public int getTimeoutSeconds() {

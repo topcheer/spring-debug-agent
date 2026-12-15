@@ -46,7 +46,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RuntimeSwitchEmbeddedServerTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String HEALTH = "{\"status\":\"ok\",\"agent\":\"spring-debug-agent\"}";
+    /** The health body starts with these two keys (M10 adds the tool counts after them). */
+    private static final String HEALTH = "{\"status\":\"ok\",\"agent\":\"spring-debug-agent\",";
 
     private final HttpClient client = HttpClient.newHttpClient();
 
@@ -162,7 +163,9 @@ class RuntimeSwitchEmbeddedServerTest {
             HttpResponse<String> reply = send((String) c[0], (String) c[1], (String) c[2]);
             assertEquals(c[3], reply.statusCode(), "open: " + c[0] + " " + c[1]);
         }
-        assertEquals(HEALTH, send("GET", "/agent/api/health", "secret").body());
+        String health = send("GET", "/agent/api/health", "secret").body();
+        assertTrue(health.startsWith(HEALTH), health);
+        assertTrue(health.contains("\"offeredToolCount\""), health);
         assertEquals("https://ops.example.com",
                 send("OPTIONS", "/agent/api/chat", null).headers().firstValue("Access-Control-Allow-Origin").orElse(null));
 

@@ -14,6 +14,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -171,6 +173,18 @@ public class ToolExecutor {
 
         try {
             Object result = future.get(timeoutMillis, TimeUnit.MILLISECONDS);
+
+            // M10: a tool outside max-tools-per-request still runs; its answer says that the model was
+            // not shown it, so nobody mistakes this for a permission check.
+            if (result instanceof Map<?, ?> map && !registry.isOffered(toolName) && !map.containsKey("note")) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> copy = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    copy.put(String.valueOf(entry.getKey()), entry.getValue());
+                }
+                copy.put("note", ToolRegistry.notOfferedNote());
+                result = copy;
+            }
 
             JsonNode tree = objectMapper.valueToTree(result);
             JsonNode redactedTree = SecretRedactor.redactJsonNode(tree, objectMapper);

@@ -484,7 +484,10 @@ public class AgentHttpServer {
                 "port", config.getPort(),
                 "llmConfigured", config.isLlmConfigured(),
                 "model", config.getModel(),
-                "toolCount", toolCount));
+                "toolCount", toolCount,
+                "offeredToolCount", com.debugagent.tool.ToolRegistry.lastOffering().offered(),
+                "notOfferedToolCount", com.debugagent.tool.ToolRegistry.lastOffering().notOffered(),
+                "maxToolsPerRequest", com.debugagent.tool.ToolRegistry.getMaxToolsPerRequest()));
         sendResponse(exchange, 200, health);
     }
 

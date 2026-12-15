@@ -21,6 +21,24 @@ class AgentConfigTest {
     }
 
     @Test
+    void maxToolsPerRequestComesFromTheAgentArgsThePropertyOrStaysUnlimited() {
+        assertEquals(0, AgentConfig.parse("").getMaxToolsPerRequest(), "default: no limit");
+        assertEquals(120, AgentConfig.parse("max-tools-per-request=120").getMaxToolsPerRequest());
+        assertEquals(7, AgentConfig.parse("maxtools=7").getMaxToolsPerRequest(), "the short alias");
+        assertEquals(0, AgentConfig.parse("max-tools-per-request=-3").getMaxToolsPerRequest(), "negative means no limit");
+        System.setProperty("debug-agent.llm.max-tools-per-request", "12");
+        try {
+            assertEquals(12, AgentConfig.parse("").getMaxToolsPerRequest(), "the system property");
+            assertEquals(12, AgentConfig.parse("max-tools-per-request=5").getMaxToolsPerRequest(),
+                    "the system property wins over the agent arg, as for every other setting (max-tokens, ...)");
+        } finally {
+            System.clearProperty("debug-agent.llm.max-tools-per-request");
+        }
+        // LLM_MAX_TOOLS_PER_REQUEST is read the same way as LLM_TIMEOUT_SECONDS; System.getenv cannot be set
+        // from inside the JVM, so that path is covered by the real run in the M10 report, not here.
+    }
+
+    @Test
     void hardeningDefaultsMatchTheEmbeddedMode() {
         AgentConfig config = AgentConfig.parse("");
         assertTrue(config.isEnabled());

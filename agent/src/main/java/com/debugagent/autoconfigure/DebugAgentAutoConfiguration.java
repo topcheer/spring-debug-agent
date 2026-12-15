@@ -567,6 +567,7 @@ public class DebugAgentAutoConfiguration {
         // Read-only by default: applied before any engine builds its prompt/tool list from the registry.
         ToolRegistry.setAllowMutatingTools(props.isAllowMutatingTools());
         ToolRegistry.setEndpointAllowedHosts(props.getEndpointAllowedHosts());
+        ToolRegistry.setMaxToolsPerRequest(props.getLlm().getMaxToolsPerRequest());
 
         List<Object> inspectors = new ArrayList<>();
         inspectors.add(jvmInspector);

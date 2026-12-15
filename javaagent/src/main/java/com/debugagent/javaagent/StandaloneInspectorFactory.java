@@ -105,6 +105,7 @@ public class StandaloneInspectorFactory {
         log.info("Standalone agent initialized: {} tools ({} offered to the LLM, mutating tools {})",
                 registry.toolCount(), registry.visibleToolCount(),
                 ToolRegistry.isAllowMutatingTools() ? "enabled" : "disabled");
+        ToolRegistry.logOffering();
         lastToolCount = registry.toolCount();
 
         return engine;
@@ -118,6 +119,7 @@ public class StandaloneInspectorFactory {
     ToolRegistry buildRegistry(AgentConfig config) {
         ToolRegistry.setAllowMutatingTools(config.isAllowMutatingTools());
         ToolRegistry.setEndpointAllowedHosts(config.getEndpointAllowedHosts());
+        ToolRegistry.setMaxToolsPerRequest(config.getMaxToolsPerRequest());
 
         List<Object> inspectors = createAllInspectors(config);
 

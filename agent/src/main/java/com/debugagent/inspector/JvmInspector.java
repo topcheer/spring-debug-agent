@@ -346,6 +346,15 @@ public class JvmInspector {
         result.put("uptimeHuman", formatDuration(rt.getUptime()));
 
         result.put("availableProcessors", runtime.availableProcessors());
+        {
+            com.debugagent.tool.ToolRegistry.Offering offering = com.debugagent.tool.ToolRegistry.lastOffering();
+            Map<String, Object> tools = new LinkedHashMap<>();
+            tools.put("registered", offering.registered());
+            tools.put("offered", offering.offered());
+            tools.put("notOffered", offering.notOffered());
+            tools.put("maxToolsPerRequest", offering.maxToolsPerRequest());
+            result.put("tools", tools);
+        }
 
         // Class loading
         ClassLoadingMXBean cl = ManagementFactory.getClassLoadingMXBean();

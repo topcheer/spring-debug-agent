@@ -92,6 +92,7 @@ public class DebugAgentEngine {
                 properties.getLlm().getContextWindowTokens(), 3);
         log.info("DebugAgentEngine initialized: {} tools, context window {} tokens",
                 toolRegistry.toolCount(), properties.getLlm().getContextWindowTokens());
+        ToolRegistry.logOffering();
     }
 
     /**

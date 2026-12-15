@@ -1,5 +1,7 @@
 package com.debugagent.web;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -279,7 +281,16 @@ public class AgentController {
         if (switchedOff(response)) {
             return null;
         }
-        return "{\"status\":\"ok\",\"agent\":\"spring-debug-agent\"}";
+        com.debugagent.tool.ToolRegistry.Offering offering = com.debugagent.tool.ToolRegistry.lastOffering();
+        Map<String, Object> health = new LinkedHashMap<>();
+        health.put("status", "ok");
+        health.put("agent", "spring-debug-agent");
+        health.put("toolCount", offering.registered());
+        health.put("offeredToolCount", offering.offered());
+        health.put("notOfferedToolCount", offering.notOffered());
+        health.put("maxToolsPerRequest", offering.maxToolsPerRequest());
+        response.setContentType("application/json");
+        return objectMapper.writeValueAsString(health);
     }
 
     /**

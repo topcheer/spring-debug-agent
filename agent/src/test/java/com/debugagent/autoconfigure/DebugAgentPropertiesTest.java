@@ -334,5 +334,14 @@ class DebugAgentPropertiesTest {
         assertEquals(1000, bind(Map.of("debug-agent.tool-result-max-chars", "10")).getToolResultMaxChars(),
                 "an explicit property is clamped too");
     }
-}
 
+    @Test
+    void maxToolsPerRequestDefaultsToUnlimitedAndClampsNegativeValues() {
+        DebugAgentProperties props = new DebugAgentProperties();
+        assertEquals(0, props.getLlm().getMaxToolsPerRequest(), "0: every visible tool is offered");
+        props.getLlm().setMaxToolsPerRequest(120);
+        assertEquals(120, props.getLlm().getMaxToolsPerRequest());
+        props.getLlm().setMaxToolsPerRequest(-1);
+        assertEquals(0, props.getLlm().getMaxToolsPerRequest(), "a negative value means no limit");
+    }
+}

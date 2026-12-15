@@ -8,6 +8,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -42,6 +43,23 @@ class StandaloneInspectorFactoryGateTest {
     private static String errorOf(String result) throws Exception {
         JsonNode node = JSON.readTree(result);
         return node.has("error") ? node.get("error").asText() : null;
+    }
+
+    @Test
+    void maxToolsPerRequestIsAppliedToTheRegistryTheFactoryBuilds() {
+        ToolRegistry.setMaxToolsPerRequest(0);
+        try {
+            int all = factory.buildRegistry(AgentConfig.parse("")).visibleToolCount();
+            ToolRegistry registry = factory.buildRegistry(AgentConfig.parse("max-tools-per-request=10"));
+            assertEquals(10, registry.visibleToolCount(), "the first ten names of the one order");
+            List<String> names = registry.getAllToolDefinitions().stream()
+                    .map(def -> def.getFunction().getName()).toList();
+            assertEquals(names.stream().sorted().toList(), names, "alphabetical");
+            assertTrue(all > 10, "the unlimited registry has more: " + all);
+            assertEquals(ToolRegistry.getMaxToolsPerRequest(), 10);
+        } finally {
+            ToolRegistry.setMaxToolsPerRequest(0);
+        }
     }
 
     @Test

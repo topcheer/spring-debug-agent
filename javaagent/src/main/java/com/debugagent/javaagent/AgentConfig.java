@@ -49,6 +49,8 @@ public class AgentConfig {
     private String model = "gpt-4o";
     private double temperature = 0.3;
     private int maxTokens = 4096;
+    /** M10: how many tool definitions at most are offered to the model per request; 0 means no limit. */
+    private int maxToolsPerRequest = 0;
     private int maxToolRounds = 25;
     private int timeoutSeconds = 120;
     private int contextWindowTokens = 100000;
@@ -121,6 +123,7 @@ public class AgentConfig {
             case "model" -> model = value;
             case "temperature" -> temperature = parseDouble(value, temperature);
             case "max-tokens", "maxtokens" -> maxTokens = parseInt(value, maxTokens);
+            case "max-tools-per-request", "maxtoolsperrequest", "maxtools" -> maxToolsPerRequest = Math.max(0, parseInt(value, maxToolsPerRequest));
             case "max-tool-rounds", "maxtoolrounds" -> maxToolRounds = parseInt(value, maxToolRounds);
             case "timeout-seconds", "timeout" -> timeoutSeconds = parseInt(value, timeoutSeconds);
             case "context-window-tokens", "contextwindow" -> contextWindowTokens = parseInt(value, contextWindowTokens);
@@ -156,6 +159,7 @@ public class AgentConfig {
         model = getStrProp("debug-agent.llm.model", model);
         temperature = getDoubleProp("debug-agent.llm.temperature", temperature);
         maxTokens = getIntProp("debug-agent.llm.max-tokens", maxTokens);
+        maxToolsPerRequest = Math.max(0, getIntProp("debug-agent.llm.max-tools-per-request", maxToolsPerRequest));
         maxToolRounds = getIntProp("debug-agent.llm.max-tool-rounds", maxToolRounds);
         timeoutSeconds = getIntProp("debug-agent.llm.timeout-seconds", timeoutSeconds);
         contextWindowTokens = getIntProp("debug-agent.llm.context-window-tokens", contextWindowTokens);
@@ -210,6 +214,7 @@ public class AgentConfig {
         }
         int envTimeout = getEnvInt("LLM_TIMEOUT_SECONDS", timeoutSeconds, 120);
         if (envTimeout > 0) timeoutSeconds = envTimeout;
+        maxToolsPerRequest = getEnvInt("LLM_MAX_TOOLS_PER_REQUEST", maxToolsPerRequest, 0);
 
         // Production hardening: env vars fill in whatever is still at its default.
         enabled = getEnvBool("DEBUG_AGENT_ENABLED", enabled, true);
@@ -264,6 +269,7 @@ public class AgentConfig {
     public String getModel() { return model; }
     public double getTemperature() { return temperature; }
     public int getMaxTokens() { return maxTokens; }
+    public int getMaxToolsPerRequest() { return maxToolsPerRequest; }
     public int getMaxToolRounds() { return maxToolRounds; }
     public int getTimeoutSeconds() { return timeoutSeconds; }
     public int getContextWindowTokens() { return contextWindowTokens; }

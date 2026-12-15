@@ -36,9 +36,22 @@ public class ToolRegistry {
     /** Mirrors {@code debug-agent.allow-mutating-tools} / {@code DEBUG_AGENT_ALLOW_MUTATING_TOOLS} (default off). */
     private static volatile boolean allowMutatingTools = false;
 
+    /**
+     * Mirrors {@code debug-agent.llm.max-tools-per-request} / {@code LLM_MAX_TOOLS_PER_REQUEST}: how many tool
+     * definitions at most are offered to the model per request, the first ones in the alphabetical order of
+     * {@link #getAllToolDefinitions()}; 0 (the default) means every visible tool. Read-only and mutating tools
+     * share the one order; the limit is a context budget, not a permission (M10).
+     */
+    private static volatile int maxToolsPerRequest = 0;
+
     private final Map<String, ToolMethodInfo> tools = new ConcurrentHashMap<>();
 
-    private record CachedDefinitions(long version, boolean allowMutating, List<ToolDefinition> definitions) {}
+    private record CachedDefinitions(long version, boolean allowMutating, int limit, List<ToolDefinition> definitions) {}
+
+    /** What the last {@link #getAllToolDefinitions()} saw: for the start-up log, the health check and get_runtime_info. */
+    public record Offering(int registered, int offered, int notOffered, int maxToolsPerRequest) {}
+
+    private static volatile Offering lastOffering = new Offering(0, 0, 0, 0);
 
     private final AtomicLong version = new AtomicLong(0);
     private volatile CachedDefinitions cachedAllDefinitions;
@@ -47,6 +60,21 @@ public class ToolRegistry {
     /** Enables or disables the mutating tools for every registry in this class loader. */
     public static void setAllowMutatingTools(boolean allowed) {
         allowMutatingTools = allowed;
+    }
+
+    /** Sets the maximum number of tool definitions offered per request; 0 or less means no limit. */
+    public static void setMaxToolsPerRequest(int max) {
+        maxToolsPerRequest = Math.max(0, max);
+    }
+
+    /** The maximum number of tool definitions offered per request; 0 means no limit. */
+    public static int getMaxToolsPerRequest() {
+        return maxToolsPerRequest;
+    }
+
+    /** The counts of the last {@link #getAllToolDefinitions()}: registered, offered, not offered, and the limit. */
+    public static Offering lastOffering() {
+        return lastOffering;
     }
 
     /** Whether mutating tools are currently enabled. */
@@ -183,25 +211,62 @@ public class ToolRegistry {
     /**
      * Get all tool definitions for sending to the LLM, sorted deterministically by tool name
      * for stable prompt prefixes. Mutating tools are omitted while they are disabled, so the
-     * model never sees a tool it may not call. The resulting immutable list is cached until
-     * a tool is registered or {@link #setAllowMutatingTools(boolean)} changes.
+     * model never sees a tool it may not call. With {@link #setMaxToolsPerRequest(int)} above zero
+     * only the first definitions of that order are offered (M10: a context budget, not a permission -
+     * the executor still runs a tool that is not offered, with a note in its answer). The resulting
+     * immutable list is cached until a tool is registered, the mutating-tool gate or the limit changes.
      */
     public List<ToolDefinition> getAllToolDefinitions() {
         boolean allow = allowMutatingTools;
+        int limit = maxToolsPerRequest;
         long v = version.get();
         CachedDefinitions cached = this.cachedAllDefinitions;
-        if (cached != null && cached.version == v && cached.allowMutating == allow) {
+        if (cached != null && cached.version == v && cached.allowMutating == allow && cached.limit == limit) {
             return cached.definitions;
         }
-        List<ToolDefinition> defs = tools.values().stream()
+        List<ToolDefinition> visible = tools.values().stream()
                 .filter(info -> !info.isMutating() || allow)
                 .sorted(Comparator.comparing(ToolMethodInfo::getName))
                 .map(ToolMethodInfo::getToolDefinition)
                 .toList();
-        if (version.get() == v && allowMutatingTools == allow) {
-            this.cachedAllDefinitions = new CachedDefinitions(v, allow, defs);
+        List<ToolDefinition> defs = limit > 0 && limit < visible.size()
+                ? List.copyOf(visible.subList(0, limit))
+                : visible;
+        if (version.get() == v && allowMutatingTools == allow && maxToolsPerRequest == limit) {
+            this.cachedAllDefinitions = new CachedDefinitions(v, allow, limit, defs);
         }
+        lastOffering = new Offering(tools.size(), defs.size(), visible.size() - defs.size(), limit);
         return defs;
+    }
+
+    /** Whether the tool is in the definitions offered to the model now (registered, visible, within the limit). */
+    public boolean isOffered(String name) {
+        for (ToolDefinition definition : getAllToolDefinitions()) {
+            if (definition.getFunction().getName().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * One line at start-up when {@link #getMaxToolsPerRequest()} is above zero: how many definitions are
+     * offered and how many are not, and by what order (M10). Nothing is logged without a limit.
+     */
+    public static void logOffering() {
+        Offering offering = lastOffering;
+        if (offering.maxToolsPerRequest() > 0) {
+            log.info("Tool definitions per request: {} of {} (debug-agent.llm.max-tools-per-request={}, "
+                            + "alphabetical prefix of the tool names); {} not offered",
+                    offering.offered(), offering.registered() - offering.notOffered(), offering.maxToolsPerRequest(),
+                    offering.notOffered());
+        }
+    }
+
+    /** The note a tool's answer carries when it ran although it is not offered to the model. */
+    public static String notOfferedNote() {
+        return "not offered to the model in this configuration (debug-agent.llm.max-tools-per-request="
+                + maxToolsPerRequest + ")";
     }
 
     /**
@@ -212,7 +277,7 @@ public class ToolRegistry {
         boolean allow = allowMutatingTools;
         long v = version.get();
         CachedDefinitions cached = this.cachedHiddenDefinitions;
-        if (cached != null && cached.version == v && cached.allowMutating == allow) {
+        if (cached != null && cached.version == v && cached.allowMutating == allow && cached.limit == 0) {
             return cached.definitions;
         }
         List<ToolDefinition> defs = tools.values().stream()
@@ -221,7 +286,7 @@ public class ToolRegistry {
                 .map(ToolMethodInfo::getToolDefinition)
                 .toList();
         if (version.get() == v && allowMutatingTools == allow) {
-            this.cachedHiddenDefinitions = new CachedDefinitions(v, allow, defs);
+            this.cachedHiddenDefinitions = new CachedDefinitions(v, allow, 0, defs);
         }
         return defs;
     }
@@ -254,7 +319,7 @@ public class ToolRegistry {
         return tools.size();
     }
 
-    /** Number of tools currently offered to the LLM (registered minus hidden mutating ones). */
+    /** Number of tools currently offered to the LLM (registered, minus hidden mutating ones, within the limit). */
     public int visibleToolCount() {
         return getAllToolDefinitions().size();
     }

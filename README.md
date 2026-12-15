@@ -200,6 +200,7 @@ system properties (`-Ddebug-agent.api-key=...`) or the env vars.
 | `endpoint-allowed-hosts` | `DEBUG_AGENT_ENDPOINT_ALLOWED_HOSTS` | *(empty = loopback only)* | Comma-separated extra hostnames `compare_endpoints` may call besides loopback (exact, case-insensitive). As a javaagent agent arg use `;` (`endpoint-allowed-hosts=a;b`) because agent args are comma-tokenised |
 | `metrics-interval-seconds` | `DEBUG_AGENT_METRICS_INTERVAL_SECONDS` | `10` | Seconds between flight-recorder samples for `get_metric_trends` / `get_metric_history` (720 samples kept = 2 h at the default); `0` disables metric history, any other value outside `1..3600` falls back to `10`. As a javaagent agent arg: `metrics-interval-seconds=5` |
 | `llm.*` | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | — | LLM provider settings (see Quick Start) |
+| `llm.max-tools-per-request` | `LLM_MAX_TOOLS_PER_REQUEST` | `0` | Offer at most N tool definitions per request: the first N in the alphabetical order of the tool names (read-only and mutating tools share the order). `0`: every visible tool. A context budget, not a permission: a tool outside the limit still runs when called by name and its answer carries a `note`. The start-up log, `/api/health` (`offeredToolCount`, `notOfferedToolCount`) and `get_runtime_info` (`tools`) say how many are offered. Javaagent agent arg: `max-tools-per-request=120`. With a small N the tools late in the alphabet (most `get_*`) are the ones not sent |
 
 ### Troubleshooting is read-only by default
 
@@ -382,7 +383,9 @@ descriptions or in the answer's `message`, not in the description. The **Details
 finer points that used to be second sentences. What is sent to the model per turn - the 251 visible tools - is
 **61,062 bytes** (budget 85,000, measured with the formula of `docs/design/probes/m8/check.py`; pinned by
 `ToolDefinitionSizeTest` together with the two per-definition caps and `ReadmeToolTableTest`, which checks that
-these tables name exactly the registered tools).
+these tables name exactly the registered tools). A host that can take fewer definitions sets
+`debug-agent.llm.max-tools-per-request` (javaagent: `max-tools-per-request=`): the first N tool names in
+alphabetical order are sent, the rest stay callable by name.
 
 ### JVM Diagnostics (`JvmInspector` — 14 tools)
 
