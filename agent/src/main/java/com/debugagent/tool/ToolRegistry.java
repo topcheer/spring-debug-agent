@@ -225,6 +225,7 @@ public class ToolRegistry {
             return cached.definitions;
         }
         List<ToolDefinition> visible = tools.values().stream()
+                .filter(info -> info.getMergedInto() == null)
                 .filter(info -> !info.isMutating() || allow)
                 .sorted(Comparator.comparing(ToolMethodInfo::getName))
                 .map(ToolMethodInfo::getToolDefinition)
@@ -235,7 +236,7 @@ public class ToolRegistry {
         if (version.get() == v && allowMutatingTools == allow && maxToolsPerRequest == limit) {
             this.cachedAllDefinitions = new CachedDefinitions(v, allow, limit, defs);
         }
-        lastOffering = new Offering(tools.size(), defs.size(), visible.size() - defs.size(), limit);
+        lastOffering = new Offering(toolCount(), defs.size(), visible.size() - defs.size(), limit);
         return defs;
     }
 
@@ -299,24 +300,166 @@ public class ToolRegistry {
                 .collect(Collectors.toCollection(TreeSet::new));    }
 
     /**
-     * Get all registered tool names (sorted alphabetically).
+     * Names of the registered tools a caller can name (sorted alphabetically): a slice tool that a merged
+     * tool replaced is a dispatch target, not a tool, and answers with where it went.
      */
     public Set<String> getAllToolNames() {
-        return Collections.unmodifiableSet(new TreeSet<>(tools.keySet()));
+        Set<String> names = new TreeSet<>();
+        for (ToolMethodInfo info : tools.values()) {
+            if (info.getMergedInto() == null) {
+                names.add(info.getName());
+            }
+        }
+        return Collections.unmodifiableSet(names);
+    }
+
+    /** The slice tools a merged tool replaced, old name to "merged tool with view=x". */
+    public Map<String, String> getMergedMemberTargets() {
+        Map<String, String> targets = new TreeMap<>();
+        for (ToolMethodInfo info : tools.values()) {
+            if (info.getMergedInto() != null) {
+                targets.put(info.getName(), info.getMergedInto() + " with view=" + info.getMergedIntoView());
+            }
+        }
+        return Collections.unmodifiableMap(targets);
     }
 
     /**
-     * Number of registered tools.
+     * Number of registered tools: merged tools count once, the slice tools they replaced do not count.
      */
     public int size() {
-        return tools.size();
+        return toolCount();
     }
 
     /**
-     * Alias for size() — number of registered tools.
+     * Number of registered tools (merged tools count once, their slice tools do not count).
      */
     public int toolCount() {
-        return tools.size();
+        int count = 0;
+        for (ToolMethodInfo info : tools.values()) {
+            if (info.getMergedInto() == null) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * M10: registers one merged tool per group whose slices are registered here. Every registered member
+     * stops being offered and answers "now <merged> with view=<v>" when called by name; its code, parameters
+     * and keys are untouched. A member that is not registered on this host (its inspector needs a class the
+     * host lacks) is left out of the view enum; a group with no registered member is skipped.
+     *
+     * @throws IllegalStateException when two members name a parameter differently (same name, different type
+     *         or meaning): such a group must not be merged
+     */
+    public void applyMerges(List<MergedTools.Group> groups) {
+        for (MergedTools.Group group : groups) {
+            LinkedHashMap<String, ToolMethodInfo> members = new LinkedHashMap<>();
+            for (Map.Entry<String, String> view : group.views().entrySet()) {
+                ToolMethodInfo member = tools.get(view.getValue());
+                if (member != null && member.getMergedInto() == null && !member.isMerged()) {
+                    members.put(view.getKey(), member);
+                }
+            }
+            if (members.isEmpty()) {
+                continue;
+            }
+            registerMergedTool(group, members);
+        }
+    }
+
+    private void registerMergedTool(MergedTools.Group group, LinkedHashMap<String, ToolMethodInfo> members) {
+        Map<String, Map<String, Object>> properties = new LinkedHashMap<>();
+        Map<String, Integer> requiredBy = new LinkedHashMap<>();
+        int timeoutSeconds = 0;
+        properties.put("view", Map.of("type", "string", "description",
+                "Which slice; omitted: " + members.keySet().iterator().next() + ".", "enum", new ArrayList<>(members.keySet())));
+        // which views use each parameter: a parameter of some views only says so first
+        Map<String, List<String>> viewsOf = new LinkedHashMap<>();
+        Map<String, Map<String, Object>> definitions = new LinkedHashMap<>();
+        List<?> noRequired = List.of();
+        for (Map.Entry<String, ToolMethodInfo> entry : members.entrySet()) {
+            ToolMethodInfo member = entry.getValue();
+            timeoutSeconds = Math.max(timeoutSeconds, member.getTimeoutSeconds());
+            if (!(member.getToolDefinition().getFunction().getParameters() instanceof Map<?, ?> schema)
+                    || !(schema.get("properties") instanceof Map<?, ?> memberProps)) {
+                continue;
+            }
+            List<?> memberRequired = schema.get("required") instanceof List<?> list ? list : noRequired;
+            for (Map.Entry<?, ?> p : memberProps.entrySet()) {
+                String paramName = String.valueOf(p.getKey());
+                @SuppressWarnings("unchecked")
+                Map<String, Object> property = new LinkedHashMap<>((Map<String, Object>) p.getValue());
+                if (property.get("enum") instanceof List<?> en) {
+                    property.put("enum", new ArrayList<>(en));
+                }
+                if (!definitions.containsKey(paramName)) {
+                    definitions.put(paramName, property);
+                    requiredBy.put(paramName, 0);
+                } else {
+                    // same name in two members: the same type or the group is wrong
+                    Map<String, Object> first = definitions.get(paramName);
+                    if (!String.valueOf(first.get("type")).equals(String.valueOf(property.get("type")))) {
+                        throw new IllegalStateException(group.name() + ": parameter '" + paramName + "' is "
+                                + first.get("type") + " in one member and " + property.get("type") + " in another");
+                    }
+                }
+                viewsOf.computeIfAbsent(paramName, k -> new ArrayList<>()).add(entry.getKey());
+                if (memberRequired.contains(paramName)) {
+                    requiredBy.put(paramName, requiredBy.get(paramName) + 1);
+                }
+            }
+        }
+        for (Map.Entry<String, Map<String, Object>> def : definitions.entrySet()) {
+            List<String> usedBy = viewsOf.get(def.getKey());
+            String description = String.valueOf(def.getValue().getOrDefault("description", ""));
+            if (usedBy.size() < members.size()) {
+                description = withViews(usedBy, description);
+            }
+            def.getValue().put("description", description);
+            properties.put(def.getKey(), def.getValue());
+        }
+        List<String> required = new ArrayList<>();
+        requiredBy.forEach((name, count) -> {
+            if (count == members.size() && !name.equals("view")) {
+                required.add(name);
+            }
+        });
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        parameters.put("type", "object");
+        parameters.put("properties", properties);
+        parameters.put("required", required);
+        Map<String, ToolMethodInfo> views = new LinkedHashMap<>();
+        members.forEach((view, member) -> {
+            views.put(view, member);
+            member.markMergedInto(group.name(), view);
+        });
+        ToolDefinition definition = new ToolDefinition(group.name(), group.description(), parameters);
+        ToolMethodInfo merged = new ToolMethodInfo(group.name(), group.description(), definition, timeoutSeconds, views);
+        // A merged tool may carry the name of one of its slices (get_thread_pools): the slice stays reachable
+        // through the merged tool's views, its entry here is the merged tool's.
+        tools.put(group.name(), merged);
+        version.incrementAndGet();
+        cachedAllDefinitions = null;
+        cachedHiddenDefinitions = null;
+    }
+
+    /** A parameter used by some views only says so first ("view=a, b only. ..."), within the parameter cap. */
+    private static String withViews(List<String> views, String description) {
+        String text = "view=" + String.join(", ", views) + " only. " + description;
+        if (text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 80) {
+            return text;
+        }
+        int room = 80 - 3;
+        StringBuilder cut = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            if (cut.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length + 1 > room) {
+                break;
+            }
+            cut.append(text.charAt(i));
+        }
+        return cut.toString().replaceAll("[ ,.]+$", "") + "...";
     }
 
     /** Number of tools currently offered to the LLM (registered, minus hidden mutating ones, within the limit). */

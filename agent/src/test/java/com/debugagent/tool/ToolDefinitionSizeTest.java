@@ -45,6 +45,7 @@ class ToolDefinitionSizeTest {
             for (Class<?> inspector : OfferedToolsSmokeTest.inspectorClasses()) {
                 registry.register(OfferedToolsSmokeTest.newInspector(inspector, ctx));
             }
+            registry.applyMerges(MergedTools.CORE);
             check(registry.getAllToolDefinitions(), violations);
             int offeredBytes = definitionBytes(registry.getAllToolDefinitions());
             int offered = registry.getAllToolDefinitions().size();

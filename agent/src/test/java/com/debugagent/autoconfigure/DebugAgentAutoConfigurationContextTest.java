@@ -98,8 +98,8 @@ class DebugAgentAutoConfigurationContextTest {
                     "dump_heap", "evict_cache", "invoke_bean_method", "invoke_mbean_operation", "invalidate_session"}) {
                 assertFalse(offered.contains(gated), gated + " offered to the LLM by default: " + offered);
             }
-            for (String readOnly : new String[]{"test_endpoint", "get_gc_stats", "list_watch_points",
-                    "get_cache_stats", "get_http_endpoints"}) {
+            for (String readOnly : new String[]{"test_endpoint", "get_gc_stats", "get_watch_points",
+                    "get_cache", "get_http_endpoints"}) {
                 assertTrue(offered.contains(readOnly), "read-only tool missing: " + offered);
             }
             // 3 watch points + GC + heap dump + cache eviction + bean invoke + MBean invoke + session invalidate
@@ -122,7 +122,7 @@ class DebugAgentAutoConfigurationContextTest {
 
             ToolRegistry registry = context.getBean(ToolRegistry.class);
             Set<String> offered = names(registry);
-            for (String tool : new String[]{"get_resource_limits", "get_tcp_connection_states", "get_active_requests"}) {
+            for (String tool : new String[]{"get_resource_limits", "get_tcp_connection_states", "get_requests"}) {
                 assertTrue(offered.contains(tool), tool + " missing from the embedded registry: " + offered);
             }
 
@@ -134,7 +134,7 @@ class DebugAgentAutoConfigurationContextTest {
             String tcp = executor.execute("get_tcp_connection_states", "{\"limit\":2}");
             assertFalse(tcp.contains("\"error\""), tcp);
             assertTrue(tcp.contains("\"by_state\"") && tcp.contains("\"top_remote_endpoints\""), tcp);
-            String active = executor.execute("get_active_requests", "{}");
+            String active = executor.execute("get_requests", "{\"view\":\"active\"}");
             assertFalse(active.contains("\"error\""), active);
             assertTrue(active.contains("\"total\"") && active.contains("\"tracking_hint\""), active);
         });
@@ -152,7 +152,7 @@ class DebugAgentAutoConfigurationContextTest {
 
             RequestCaptureFilter.RequestEnd end = RequestCaptureFilter.beginRequest("GET", "/ctx-inflight", "test-client");
             try {
-                JsonNode inFlight = json.readTree(executor.execute("get_active_requests", "{}"));
+                JsonNode inFlight = json.readTree(executor.execute("get_requests", "{\"view\":\"active\"}"));
                 assertFalse(inFlight.has("error"), inFlight.toString());
                 assertEquals(1, inFlight.get("total").asInt(), inFlight.toString());
                 JsonNode request = inFlight.get("requests").get(0);
@@ -164,7 +164,7 @@ class DebugAgentAutoConfigurationContextTest {
                 end.end(200);
             }
 
-            JsonNode finished = json.readTree(executor.execute("get_active_requests", "{}"));
+            JsonNode finished = json.readTree(executor.execute("get_requests", "{\"view\":\"active\"}"));
             assertEquals(0, finished.get("total").asInt(), "ended request still in flight: " + finished);
             assertEquals(0, finished.get("requests").size(), finished.toString());
         });
@@ -191,15 +191,19 @@ class DebugAgentAutoConfigurationContextTest {
             assertEquals(3600, recorder.intervalSeconds(), "the bound property reaches the recorder");
             assertTrue(recorder.sampleCount() >= 1, "the first sample is taken when the context starts");
 
-            assertTrue(names(context.getBean(ToolRegistry.class)).containsAll(Set.of("get_metric_history", "get_metric_trends")));
+            assertTrue(names(context.getBean(ToolRegistry.class)).contains("get_metrics"));
+            assertFalse(names(context.getBean(ToolRegistry.class)).contains("get_metric_history"), "a slice of get_metrics now");
+            assertFalse(names(context.getBean(ToolRegistry.class)).contains("get_metric_trends"), "a slice of get_metrics now");
             ToolExecutor executor = context.getBean(ToolExecutor.class);
             ObjectMapper json = new ObjectMapper();
-            JsonNode trends = json.readTree(executor.execute("get_metric_trends", "{}"));
+            JsonNode trends = json.readTree(executor.execute("get_metrics", "{\"view\":\"trends\"}"));
+            assertEquals("trends", trends.get("view").asText(), trends.toString());
             assertFalse(trends.has("error"), trends.toString());
             assertTrue(trends.get("total_samples").asInt() >= 1, trends.toString());
             assertTrue(trends.get("trends").size() >= 3, "heap, threads and classes are always measurable: " + trends);
-            JsonNode history = json.readTree(executor.execute("get_metric_history",
-                    "{\"metric\":\"heap_used_bytes\"}"));
+            JsonNode history = json.readTree(executor.execute("get_metrics",
+                    "{\"view\":\"history\",\"metric\":\"heap_used_bytes\"}"));
+            assertEquals("history", history.get("view").asText(), history.toString());
             assertFalse(history.has("error"), history.toString());
             assertTrue(history.get("available").asBoolean(), history.toString());
             assertTrue(history.get("points").size() >= 1, history.toString());
@@ -218,9 +222,9 @@ class DebugAgentAutoConfigurationContextTest {
             assertEquals(0, recorder.intervalSeconds(), "DEBUG_AGENT_METRICS_INTERVAL_SECONDS binds like the other settings");
 
             String history = context.getBean(ToolExecutor.class)
-                    .execute("get_metric_history", "{\"metric\":\"heap_used_bytes\"}");
+                    .execute("get_metrics", "{\"view\":\"history\",\"metric\":\"heap_used_bytes\"}");
             assertTrue(history.contains("metric history is disabled: DEBUG_AGENT_METRICS_INTERVAL_SECONDS=0"), history);
-            String trends = context.getBean(ToolExecutor.class).execute("get_metric_trends", "{}");
+            String trends = context.getBean(ToolExecutor.class).execute("get_metrics", "{\"view\":\"trends\"}");
             assertTrue(trends.contains("metric history is disabled: DEBUG_AGENT_METRICS_INTERVAL_SECONDS=0"), trends);
         });
         assertFalse(recorder.isStarted());

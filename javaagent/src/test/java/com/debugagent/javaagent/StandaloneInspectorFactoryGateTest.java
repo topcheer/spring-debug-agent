@@ -76,7 +76,7 @@ class StandaloneInspectorFactoryGateTest {
         assertFalse(offered.contains("remove_watch_point"), "watch point exposed: " + offered);
         assertFalse(offered.contains("trigger_gc"), "GC trigger exposed: " + offered);
         assertTrue(offered.contains("get_gc_stats"), "read-only tools must stay: " + offered);
-        assertTrue(offered.contains("list_watch_points"), "read-only tools must stay: " + offered);
+        assertTrue(offered.contains("get_watch_points"), "read-only tools must stay (M10: the merged name): " + offered);
         assertEquals(Set.of("add_watch_point", "remove_watch_point", "add_field_watch_point",
                 "trigger_gc", "dump_heap", "invoke_mbean_operation"), registry.getMutatingToolNames());
         assertEquals(6, registry.toolCount() - registry.visibleToolCount(), "exactly the mutating tools are hidden");

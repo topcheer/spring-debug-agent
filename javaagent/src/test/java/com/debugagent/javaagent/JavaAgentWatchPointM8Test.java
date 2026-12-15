@@ -124,8 +124,8 @@ class JavaAgentWatchPointM8Test {
                     assertEquals(200, ping.statusCode(), ping.body());
                 }
                 // ... and the results are there.
-                JsonNode results = tool(http, model, agentPort, new ScriptedModelServer.ToolCall("get_watch_results",
-                        "{\"class_name\":\"" + CONTROLLER + "\",\"method_name\":\"ping\"}"));
+                JsonNode results = tool(http, model, agentPort, new ScriptedModelServer.ToolCall("get_watch_points",
+                        "{\"view\":\"results\",\"class_name\":\"" + CONTROLLER + "\",\"method_name\":\"ping\"}"));
                 System.out.println("EVIDENCE watch point via javaagent: " + results);
                 assertTrue(results.path("totalCapturedCalls").asInt() >= 1,
                         "the watch point recorded nothing: " + results + "\nhost lines:\n" + interesting(lines));

@@ -116,6 +116,21 @@ public class ToolExecutor {
         if (toolInfo == null) {
             return errorJson("Unknown tool: " + toolName);
         }
+        // M10: a slice tool that a merged tool replaced tells where it went instead of running twice under
+        // two names; the table of old names is not part of anything the model sees.
+        if (toolInfo.getMergedInto() != null) {
+            return errorJson(toolName + " is now " + toolInfo.getMergedInto()
+                    + " with view=" + toolInfo.getMergedIntoView());
+        }
+        if (toolInfo.isMerged()) {
+            return executeMerged(toolInfo, arguments);
+        }
+        return execute(toolInfo, arguments, false);
+    }
+
+    /** One tool, looked up already. {@code viaMerge}: a slice tool run for a merged tool; no "not offered" note. */
+    private String execute(ToolMethodInfo toolInfo, String arguments, boolean viaMerge) {
+        final String toolName = toolInfo.getName();
 
         // Refused before the arguments are even parsed: a mutating tool must never run while
         // the gate is off, whatever the caller sends.
@@ -176,7 +191,7 @@ public class ToolExecutor {
 
             // M10: a tool outside max-tools-per-request still runs; its answer says that the model was
             // not shown it, so nobody mistakes this for a permission check.
-            if (result instanceof Map<?, ?> map && !registry.isOffered(toolName) && !map.containsKey("note")) {
+            if (!viaMerge && result instanceof Map<?, ?> map && !registry.isOffered(toolName) && !map.containsKey("note")) {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> copy = new LinkedHashMap<>();
                 for (Map.Entry<?, ?> entry : map.entrySet()) {
@@ -215,6 +230,46 @@ public class ToolExecutor {
             log.error("Error executing tool: " + toolName, cause);
             String message = cause.getMessage() != null ? cause.getMessage() : cause.toString();
             return errorJson("Error executing tool " + toolName + ": " + SecretRedactor.redactString(message));
+        }
+    }
+
+    /**
+     * M10: runs the slice tool the {@code view} argument names (the merged tool's default when omitted),
+     * without the {@code view} argument, and puts {@code view} first in the answer. The slice tool's
+     * formatting, budget and redaction are the ones it always had.
+     */
+    private String executeMerged(ToolMethodInfo merged, String arguments) {
+        String view = merged.getDefaultView();
+        com.fasterxml.jackson.databind.node.ObjectNode args;
+        try {
+            com.fasterxml.jackson.databind.JsonNode parsed = (arguments == null || arguments.isBlank())
+                    ? objectMapper.createObjectNode() : objectMapper.readTree(arguments);
+            args = parsed instanceof com.fasterxml.jackson.databind.node.ObjectNode object ? object
+                    : objectMapper.createObjectNode();
+            if (args.has("view") && !args.get("view").isNull()) {
+                view = args.get("view").asText();
+            }
+            args.remove("view");
+        } catch (Exception e) {
+            return errorJson("Error executing tool " + merged.getName() + ": arguments are not a JSON object");
+        }
+        ToolMethodInfo member = merged.memberFor(view);
+        if (member == null) {
+            return errorJson("unknown view '" + view + "' for " + merged.getName()
+                    + "; views: " + String.join(", ", merged.getViewTargets().keySet()));
+        }
+        String result = execute(member, args.toString(), true);
+        try {
+            com.fasterxml.jackson.databind.JsonNode tree = objectMapper.readTree(result);
+            if (tree instanceof com.fasterxml.jackson.databind.node.ObjectNode object) {
+                com.fasterxml.jackson.databind.node.ObjectNode withView = objectMapper.createObjectNode();
+                withView.put("view", view);
+                object.fields().forEachRemaining(entry -> withView.set(entry.getKey(), entry.getValue()));
+                return objectMapper.writeValueAsString(withView);
+            }
+            return result;
+        } catch (Exception e) {
+            return result;
         }
     }
 

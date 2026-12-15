@@ -665,6 +665,8 @@ public class DebugAgentAutoConfiguration {
                 log.warn("Failed to register inspector {}: {}", inspector.getClass().getSimpleName(), e.getMessage());
             }
         }
+        // M10: slices of one data source become one tool with a view; the slice tools stay dispatch targets.
+        registry.applyMerges(com.debugagent.tool.MergedTools.CORE);
 
         log.info("Spring Debug Agent: {} inspectors registered, {} tools available ({} offered to the LLM, mutating tools {})",
                 inspectors.size(), registry.toolCount(), registry.visibleToolCount(),

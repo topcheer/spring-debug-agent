@@ -59,20 +59,22 @@ class StandaloneInspectorFactoryNetworkAndContextTest {
         ToolRegistry registry = new StandaloneInspectorFactory(null, null).buildRegistry(AgentConfig.parse(""));
         ToolExecutor executor = new ToolExecutor(registry);
 
-        for (String tool : List.of("get_http_client_config", "get_dns_info")) {
-            assertTrue(registry.hasTool(tool), registry.getAllToolNames().toString());
-            assertFalse(registry.getTool(tool).isMutating());
-            assertTrue(registry.getAllToolDefinitions().stream()
-                    .anyMatch(d -> tool.equals(d.getFunction().getName())), tool + " must be offered to the LLM");
-        }
+        // M10: the two network tools are views of get_network_config, offered in JVM-only mode like before.
+        assertTrue(registry.hasTool("get_network_config"), registry.getAllToolNames().toString());
+        assertFalse(registry.getTool("get_network_config").isMutating());
+        assertTrue(registry.getAllToolDefinitions().stream()
+                .anyMatch(d -> "get_network_config".equals(d.getFunction().getName())),
+                "get_network_config must be offered to the LLM");
 
-        JsonNode client = JSON.readTree(executor.execute("get_http_client_config", "{}"));
+        JsonNode client = JSON.readTree(executor.execute("get_network_config", "{\"view\":\"http_client\"}"));
+        assertEquals("http_client", client.get("view").asText());
         assertEquals("java", client.get("platform").asText());
         assertTrue(client.has("warnings") && client.has("notes") && client.has("proxy") && client.has("tls"),
                 client.toString());
         assertFalse(client.has("error"), client.toString());
 
-        JsonNode dns = JSON.readTree(executor.execute("get_dns_info", "{}"));
+        JsonNode dns = JSON.readTree(executor.execute("get_network_config", "{\"view\":\"dns\"}"));
+        assertEquals("dns", dns.get("view").asText());
         assertEquals("localhost", dns.get("hostname").asText());
         assertTrue(dns.get("error").isNull(), dns.toString());
         assertFalse(dns.get("resolved_ips").isNull(), dns.toString());

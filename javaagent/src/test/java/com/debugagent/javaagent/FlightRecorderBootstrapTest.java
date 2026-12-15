@@ -70,11 +70,14 @@ class FlightRecorderBootstrapTest {
         assertEquals(1, recorder.sampleCount(), "no restart, no second loop");
 
         ToolRegistry registry = new StandaloneInspectorFactory(null, null).buildRegistry(AgentConfig.parse(""));
-        JsonNode trends = JSON.readTree(call(registry, "get_metric_trends", "{}"));
+        JsonNode trends = JSON.readTree(call(registry, "get_metrics", "{\"view\":\"trends\"}"));
         assertFalse(trends.has("error"), trends.toString());
+        assertEquals("trends", trends.get("view").asText(), "M10: the trends are a view of get_metrics: " + trends);
         assertEquals(1, trends.get("total_samples").asInt(), "the tools read the premain buffer: " + trends);
         assertEquals(3600, trends.get("sampling_interval_seconds").asInt());
-        JsonNode history = JSON.readTree(call(registry, "get_metric_history", "{\"metric\":\"heap_used_bytes\"}"));
+        JsonNode history = JSON.readTree(call(registry, "get_metrics",
+                "{\"view\":\"history\",\"metric\":\"heap_used_bytes\"}"));
+        assertEquals("history", history.get("view").asText(), "M10: the history is a view of get_metrics: " + history);
         assertTrue(history.get("available").asBoolean(), history.toString());
         assertEquals(1, history.get("points").size(), history.toString());
         // The launcher does not wrap the host's filter chain: request metrics are unavailable, never a flat zero.
@@ -98,11 +101,11 @@ class FlightRecorderBootstrapTest {
         assertTrue(stderr.contains("Flight recorder started (disabled"), stderr);
 
         ToolRegistry registry = new StandaloneInspectorFactory(null, null).buildRegistry(AgentConfig.parse(""));
-        for (String tool : new String[]{"get_metric_trends", "get_metric_history"}) {
-            String args = "get_metric_history".equals(tool) ? "{\"metric\":\"heap_used_bytes\"}" : "{}";
-            JsonNode res = JSON.readTree(call(registry, tool, args));
+        for (String view : new String[]{"trends", "history"}) {
+            JsonNode res = JSON.readTree(call(registry, "get_metrics", "history".equals(view)
+                    ? "{\"view\":\"history\",\"metric\":\"heap_used_bytes\"}" : "{\"view\":\"trends\"}"));
             assertEquals("metric history is disabled: DEBUG_AGENT_METRICS_INTERVAL_SECONDS=0",
-                    res.get("error").asText(), tool);
+                    res.get("error").asText(), view);
         }
     }
 

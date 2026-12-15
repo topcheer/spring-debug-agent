@@ -25,6 +25,18 @@ public class ToolMethodInfo {
     private final boolean mutating;
     private final int timeoutSeconds;
 
+    /**
+     * M10: a merged tool has no method of its own. {@code views} maps each {@code view} argument to the
+     * registered slice tool that answers it; the executor calls that tool and adds {@code view} to its
+     * answer. The map is by object, not by name: a merged tool may carry the name of one of its slices.
+     */
+    private Map<String, ToolMethodInfo> views;
+    private String defaultView;
+
+    /** M10: for a slice tool that a merged tool replaced, the merged tool's name (and its view). */
+    private volatile String mergedInto;
+    private volatile String mergedIntoView;
+
     public ToolMethodInfo(String name, String description, Method method, Object bean,
                           ToolDefinition toolDefinition) {
         this(name, description, method, bean, toolDefinition, false, 0);
@@ -44,6 +56,36 @@ public class ToolMethodInfo {
         this.toolDefinition = toolDefinition;
         this.mutating = mutating;
         this.timeoutSeconds = Math.max(0, timeoutSeconds);
+        this.views = null;
+        this.defaultView = null;
+    }
+
+    /** A merged tool: {@code views} is ordered, the default view first. */
+    public ToolMethodInfo(String name, String description, ToolDefinition toolDefinition, int timeoutSeconds,
+                          Map<String, ToolMethodInfo> views) {
+        this(name, description, null, null, toolDefinition, false, timeoutSeconds);
+        // insertion order, not Map.copyOf (which does not keep it): the first view is the default
+        this.defaultView = views.keySet().iterator().next();
+        this.views = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(views));
+    }
+
+    public boolean isMerged() { return views != null; }
+    /** The slice tool that answers a view, or null for an unknown view. */
+    public ToolMethodInfo memberFor(String view) { return views == null ? null : views.get(view); }
+    /** view -> the slice tool's name, in order; for logs, tests and the README. */
+    public Map<String, String> getViewTargets() {
+        Map<String, String> targets = new LinkedHashMap<>();
+        if (views != null) {
+            views.forEach((view, member) -> targets.put(view, member.getName()));
+        }
+        return targets;
+    }
+    public String getDefaultView() { return defaultView; }
+    public String getMergedInto() { return mergedInto; }
+    public String getMergedIntoView() { return mergedIntoView; }
+    void markMergedInto(String mergedTool, String view) {
+        this.mergedInto = mergedTool;
+        this.mergedIntoView = view;
     }
 
     public String getName() { return name; }

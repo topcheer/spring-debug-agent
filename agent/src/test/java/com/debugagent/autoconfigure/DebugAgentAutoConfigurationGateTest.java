@@ -64,7 +64,7 @@ class DebugAgentAutoConfigurationGateTest {
         assertFalse(offered.contains("add_watch_point"), "mutating tool exposed: " + offered);
         assertFalse(offered.contains("trigger_gc"), "mutating tool exposed: " + offered);
         assertTrue(offered.contains("get_gc_stats"));
-        assertTrue(offered.contains("list_watch_points"));
+        assertTrue(offered.contains("get_watch_points"), "the merged watch point tool: " + offered);
 
         String refusal = new ToolExecutor(registry).execute("trigger_gc", "{}");
         assertTrue(refusal.contains("disabled"), refusal);

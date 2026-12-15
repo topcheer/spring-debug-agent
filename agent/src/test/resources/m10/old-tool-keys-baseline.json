@@ -1,0 +1,1701 @@
+{
+ "check_certificate_expiry": {
+  "keys": [
+   "items",
+   "items_truncated",
+   "truncated"
+  ],
+  "parameters": [
+   "password"
+  ],
+  "type": "object"
+ },
+ "detect_connection_leak": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "find_class_location": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "class_name"
+  ],
+  "type": "object"
+ },
+ "get_active_requests": {
+  "keys": [
+   "oldest_age_ms",
+   "requests",
+   "total",
+   "tracking_hint",
+   "warnings"
+  ],
+  "parameters": [
+   "limit",
+   "min_duration_ms"
+  ],
+  "type": "object"
+ },
+ "get_active_sql_queries": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_all_beans": {
+  "keys": [],
+  "parameters": [
+   "type_filter"
+  ],
+  "type": "array"
+ },
+ "get_amqp_connection_info": {
+  "keys": [
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_amqp_consumers": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_amqp_exchanges": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_amqp_queues": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_amqp_template_info": {
+  "keys": [
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_aop_advice_info": {
+  "keys": [
+   "info"
+  ],
+  "parameters": [
+   "aspect_name"
+  ],
+  "type": "object"
+ },
+ "get_aop_aspects": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_api_changelog": {
+  "keys": [
+   "documentedButMissing",
+   "documentedButMissingCount",
+   "documentedPathCount",
+   "livePathCount",
+   "undocumentedCount",
+   "undocumentedEndpoints"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_async_task_info": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_authentication_info": {
+  "keys": [
+   "authenticated",
+   "note"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_batch_failures": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_batch_job_executions": {
+  "keys": [],
+  "parameters": [
+   "job_name",
+   "limit"
+  ],
+  "type": "array"
+ },
+ "get_batch_jobs": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_batch_step_stats": {
+  "keys": [],
+  "parameters": [
+   "job_name"
+  ],
+  "type": "array"
+ },
+ "get_bean_annotations": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "bean_name"
+  ],
+  "type": "object"
+ },
+ "get_bean_creation_order": {
+  "keys": [
+   "beans",
+   "totalAnalyzed"
+  ],
+  "parameters": [
+   "filter"
+  ],
+  "type": "object"
+ },
+ "get_bean_dependencies": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "bean_name"
+  ],
+  "type": "object"
+ },
+ "get_bean_details": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "bean_name"
+  ],
+  "type": "object"
+ },
+ "get_bean_methods": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "bean_name"
+  ],
+  "type": "object"
+ },
+ "get_buffer_pool_stats": {
+  "keys": [
+   "bufferPools",
+   "poolCount"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_cache_config": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_cache_stats": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_camel_consumers": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_camel_context_info": {
+  "keys": [
+   "hint",
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_camel_endpoints": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_camel_route_stats": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_camel_routes": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_cassandra_cluster_info": {
+  "keys": [
+   "hint",
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_cassandra_keyspaces": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_cassandra_session_stats": {
+  "keys": [
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_circuit_breakers": {
+  "keys": [],
+  "parameters": [
+   "name"
+  ],
+  "type": "array"
+ },
+ "get_circular_references": {
+  "keys": [
+   "cycleCount",
+   "message"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_classloading_info": {
+  "keys": [
+   "classLoaderHierarchy",
+   "loadedClassCount",
+   "totalLoadedClassCount",
+   "unloadedClassCount",
+   "verboseClassLoading"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_cloud_circuit_breakers": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_config_server_status": {
+  "keys": [
+   "propertySources"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_configuration_properties_report": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_cpu_consuming_threads": {
+  "keys": [],
+  "parameters": [
+   "limit"
+  ],
+  "type": "array"
+ },
+ "get_current_states": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_data_source_info": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_db_migrations": {
+  "keys": [
+   "note"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_dead_letter_queues": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_deadlock_graph": {
+  "keys": [
+   "deadlockDetected",
+   "message"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_distributed_cache_members": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_distributed_cache_stats": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_dns_info": {
+  "keys": [
+   "error",
+   "hostname",
+   "nameservers",
+   "notes",
+   "resolution_time",
+   "resolution_time_ms",
+   "resolved_ips",
+   "resolver_config_path",
+   "resolver_options",
+   "search_domains",
+   "warnings"
+  ],
+  "parameters": [
+   "hostname"
+  ],
+  "type": "object"
+ },
+ "get_dubbo_application_config": {
+  "keys": [
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_dubbo_references": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_dubbo_registry_status": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_dubbo_services": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_dubbo_thread_pool": {
+  "keys": [
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_environment_diff": {
+  "keys": [
+   "activeProfiles",
+   "propertySources",
+   "totalUniqueProperties"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_environment_properties": {
+  "keys": [
+   "sources",
+   "totalSources"
+  ],
+  "parameters": [
+   "source_filter"
+  ],
+  "type": "object"
+ },
+ "get_error_requests": {
+  "keys": [
+   "byPath",
+   "byStatus",
+   "errorCount",
+   "errors"
+  ],
+  "parameters": [
+   "error_type",
+   "limit",
+   "path_filter"
+  ],
+  "type": "object"
+ },
+ "get_es_cluster_health": {
+  "keys": [
+   "configuredUri",
+   "error",
+   "hint"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_es_indices": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_es_slow_queries": {
+  "keys": [
+   "configuredUri",
+   "error"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_event_listeners": {
+  "keys": [],
+  "parameters": [
+   "type_filter"
+  ],
+  "type": "array"
+ },
+ "get_event_loop_status": {
+  "keys": [
+   "blockedReactorThreads",
+   "nettyEventLoopThreads",
+   "note",
+   "reactorSchedulerThreads",
+   "threads"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_feign_client_config": {
+  "keys": [],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_feign_clients": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_feign_interceptors": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_feign_target_info": {
+  "keys": [
+   "info"
+  ],
+  "parameters": [
+   "client_name"
+  ],
+  "type": "object"
+ },
+ "get_filter_chains": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_flowable_active_instances": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_flowable_engine_config": {
+  "keys": [
+   "hint",
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_flowable_process_definitions": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_flowable_tasks": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_gateway_actuator_info": {
+  "keys": [
+   "properties"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_gateway_discovery_config": {
+  "keys": [
+   "discoveryRouteLocatorPresent"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_gateway_global_filters": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_gateway_routes": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_graphql_errors": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_graphql_queries": {
+  "keys": [],
+  "parameters": [
+   "limit"
+  ],
+  "type": "array"
+ },
+ "get_graphql_schema": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_grpc_call_stats": {
+  "keys": [],
+  "parameters": [
+   "method_filter"
+  ],
+  "type": "array"
+ },
+ "get_grpc_channels": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_grpc_services": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_health_status": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_http_client_config": {
+  "keys": [
+   "client",
+   "connect_timeout_ms",
+   "follows_redirects",
+   "keep_alive",
+   "keep_alive_timeout_ms",
+   "max_connections_per_host",
+   "max_idle_connections",
+   "max_idle_connections_per_host",
+   "max_redirects",
+   "notes",
+   "overall_request_timeout_ms",
+   "platform",
+   "proxy",
+   "read_timeout_ms",
+   "response_header_timeout_ms",
+   "tls",
+   "tls_handshake_timeout_ms",
+   "warnings",
+   "write_timeout_ms"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_http_client_pool_stats": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_http_connection_detail": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_http_endpoints": {
+  "keys": [],
+  "parameters": [
+   "filter"
+  ],
+  "type": "array"
+ },
+ "get_http_sessions": {
+  "keys": [
+   "configuredTimeout",
+   "cookieName",
+   "note",
+   "sessions",
+   "trackedSessions"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_jaas_configuration": {
+  "keys": [
+   "configClass",
+   "configFile",
+   "entries",
+   "entryCount",
+   "hint",
+   "systemProperty"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_jpa_entities": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_jpa_query_stats": {
+  "keys": [
+   "info"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_jpa_repositories": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_kafka_consumers": {
+  "keys": [],
+  "parameters": [
+   "group_id"
+  ],
+  "type": "array"
+ },
+ "get_kerberos_environment": {
+  "keys": [
+   "currentUser",
+   "krb5Debug",
+   "krb5confContents",
+   "krb5confExists",
+   "krb5confLastModified",
+   "krb5confPath",
+   "krb5confSize",
+   "osUserHome",
+   "systemProperties",
+   "useSubjectCredsOnly"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_kerberos_security_config": {
+  "keys": [
+   "hint",
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_lazy_beans": {
+  "keys": [
+   "lazyBeans",
+   "lazyCount"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_ldap_connection_pool_stats": {
+  "keys": [
+   "hint",
+   "poolConfig",
+   "poolingEnabled"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_ldap_context_source_info": {
+  "keys": [
+   "hint",
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_ldap_search_config": {
+  "keys": [
+   "hint",
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_lock_owners": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_log_stats": {
+  "keys": [
+   "countByLevel",
+   "errorCount",
+   "errorRate",
+   "sampleSize",
+   "topLoggers",
+   "totalEntries"
+  ],
+  "parameters": [
+   "sample_size"
+  ],
+  "type": "object"
+ },
+ "get_mbean_attribute": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "attribute_name",
+   "object_name"
+  ],
+  "type": "object"
+ },
+ "get_mbean_attributes": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "object_name"
+  ],
+  "type": "object"
+ },
+ "get_memory_manager_stats": {
+  "keys": [
+   "managerCount",
+   "managers"
+  ],
+  "parameters": [
+   "manager_filter"
+  ],
+  "type": "object"
+ },
+ "get_memory_pool_details": {
+  "keys": [
+   "poolCount",
+   "pools"
+  ],
+  "parameters": [
+   "pool_filter"
+  ],
+  "type": "object"
+ },
+ "get_memory_summary": {
+  "keys": [
+   "heap",
+   "memoryPools",
+   "nonHeap",
+   "objectsPendingFinalization"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_meter_registries": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_metric_history": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "last_minutes",
+   "max_points",
+   "metric"
+  ],
+  "type": "object"
+ },
+ "get_metric_trends": {
+  "keys": [
+   "latest_sample_age_seconds",
+   "note",
+   "retention_minutes",
+   "sample_count",
+   "sampling_interval_seconds",
+   "total_samples",
+   "trend_threshold_percent",
+   "trends",
+   "unavailable_metrics",
+   "window_minutes"
+  ],
+  "parameters": [
+   "last_minutes"
+  ],
+  "type": "object"
+ },
+ "get_metric_value": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "metric_name"
+  ],
+  "type": "object"
+ },
+ "get_metrics_list": {
+  "keys": [
+   "error",
+   "suggestion"
+  ],
+  "parameters": [
+   "name_filter"
+  ],
+  "type": "object"
+ },
+ "get_module_dependencies": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_modules": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_mongo_collections": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_mongo_indexes": {
+  "keys": [],
+  "parameters": [
+   "collection_name"
+  ],
+  "type": "array"
+ },
+ "get_mongo_info": {
+  "keys": [
+   "error",
+   "hint"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_mongo_slow_queries": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_my_batis_cache_config": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_my_batis_configuration": {
+  "keys": [
+   "hint",
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_my_batis_interceptors": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_my_batis_mappers": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_my_batis_sql_session_info": {
+  "keys": [
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_nacos_config": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "data_id",
+   "group"
+  ],
+  "type": "object"
+ },
+ "get_nacos_config_listeners": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_nacos_health": {
+  "keys": [
+   "configService",
+   "namingService"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_nacos_namespaces": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_nacos_services": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_oauth2clients": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_oauth2consents": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_oauth2tokens": {
+  "keys": [
+   "available",
+   "note"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_openapi_spec": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_outbound_errors": {
+  "keys": [],
+  "parameters": [
+   "limit"
+  ],
+  "type": "array"
+ },
+ "get_outbound_request_stats": {
+  "keys": [
+   "note",
+   "totalCalls"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_outbound_requests": {
+  "keys": [],
+  "parameters": [
+   "limit"
+  ],
+  "type": "array"
+ },
+ "get_pending_migrations": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_pointcut_expressions": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_process_info": {
+  "keys": [
+   "arch",
+   "availableProcessors",
+   "committedVirtualMemory",
+   "containerDetected",
+   "freePhysicalMemory",
+   "freeSwapSpace",
+   "hostname",
+   "jvmMaxMemory",
+   "osName",
+   "osVersion",
+   "pid",
+   "processCpuLoad",
+   "systemCpuLoad",
+   "systemLoadAverage",
+   "totalPhysicalMemory",
+   "totalSwapSpace"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_property": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "key"
+  ],
+  "type": "object"
+ },
+ "get_proxy_beans": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_quartz_job_history": {
+  "keys": [],
+  "parameters": [
+   "job_name_filter",
+   "limit"
+  ],
+  "type": "array"
+ },
+ "get_quartz_jobs": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_quartz_triggers": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_queue_info": {
+  "keys": [
+   "note"
+  ],
+  "parameters": [
+   "queue_name"
+  ],
+  "type": "object"
+ },
+ "get_rate_limit_stats": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_rate_limiters": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_reactive_streams": {
+  "keys": [
+   "contextApiAvailable",
+   "note",
+   "parallelScheduler",
+   "reactiveEnabled"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_recent_events": {
+  "keys": [
+   "events",
+   "note",
+   "returnedCount",
+   "totalCaptured"
+  ],
+  "parameters": [
+   "limit",
+   "type_filter"
+  ],
+  "type": "object"
+ },
+ "get_recent_requests": {
+  "keys": [
+   "requests",
+   "returnedCount",
+   "totalCaptured"
+  ],
+  "parameters": [
+   "limit",
+   "path_filter",
+   "status_filter"
+  ],
+  "type": "object"
+ },
+ "get_recent_spans": {
+  "keys": [],
+  "parameters": [
+   "limit"
+  ],
+  "type": "array"
+ },
+ "get_recent_transactions": {
+  "keys": [],
+  "parameters": [
+   "limit"
+  ],
+  "type": "array"
+ },
+ "get_redis_info": {
+  "keys": [
+   "error",
+   "hint"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_redis_key_info": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "key"
+  ],
+  "type": "object"
+ },
+ "get_redis_slowlog": {
+  "keys": [],
+  "parameters": [
+   "count"
+  ],
+  "type": "array"
+ },
+ "get_rejected_tasks": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_request_stats": {
+  "keys": [
+   "message",
+   "note"
+  ],
+  "parameters": [
+   "path_filter"
+  ],
+  "type": "object"
+ },
+ "get_resource_limits": {
+  "keys": [
+   "available",
+   "cgroup_path",
+   "cgroup_version",
+   "cpu",
+   "memory",
+   "pids",
+   "platform",
+   "pressure",
+   "reason",
+   "rlimits",
+   "warnings"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_retry_stats": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_rocket_mq_consumers": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_rocket_mq_producer_info": {
+  "keys": [
+   "hint",
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_rocket_mq_server_info": {
+  "keys": [
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_rocket_mq_subscriptions": {
+  "keys": [
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_rocket_mq_transaction_info": {
+  "keys": [
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_rollback_history": {
+  "keys": [],
+  "parameters": [
+   "limit"
+  ],
+  "type": "array"
+ },
+ "get_s3buckets": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_s3object_info": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "bucket",
+   "key"
+  ],
+  "type": "object"
+ },
+ "get_scheduled_tasks": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_seata_global_config": {
+  "keys": [
+   "hint",
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_seata_rm_config": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_seata_tc_status": {
+  "keys": [
+   "grouplist",
+   "registryType"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_seata_tm_config": {
+  "keys": [
+   "defaultGlobalTransactionTimeoutMs",
+   "tmConfig"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_secret_engines": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_secret_metadata": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "path"
+  ],
+  "type": "object"
+ },
+ "get_security_config": {
+  "keys": [
+   "authenticationManagers",
+   "chainCount",
+   "filterChains",
+   "securityEnabled",
+   "userDetailsServices"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_security_events": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_sentinel_datasources": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_sentinel_degrade_rules": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_sentinel_flow_rules": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_sentinel_metrics": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "resource_name"
+  ],
+  "type": "object"
+ },
+ "get_service_discovery": {
+  "keys": [
+   "note"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_session_attributes": {
+  "keys": [
+   "count",
+   "sessions"
+  ],
+  "parameters": [
+   "session_id"
+  ],
+  "type": "object"
+ },
+ "get_session_info": {
+  "keys": [
+   "note",
+   "totalSessions"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_slow_outbound_requests": {
+  "keys": [],
+  "parameters": [
+   "limit",
+   "min_duration_ms"
+  ],
+  "type": "array"
+ },
+ "get_slow_requests": {
+  "keys": [
+   "returnedCount",
+   "slowestRequests"
+  ],
+  "parameters": [
+   "limit",
+   "path_filter"
+  ],
+  "type": "object"
+ },
+ "get_slow_spans": {
+  "keys": [],
+  "parameters": [
+   "min_duration_ms"
+  ],
+  "type": "array"
+ },
+ "get_slow_sql": {
+  "keys": [],
+  "parameters": [
+   "min_avg_ms"
+  ],
+  "type": "array"
+ },
+ "get_slow_transactions": {
+  "keys": [],
+  "parameters": [
+   "limit",
+   "min_duration_ms"
+  ],
+  "type": "array"
+ },
+ "get_ssl_context_info": {
+  "keys": [
+   "defaultHostnameVerifier",
+   "defaultProtocol",
+   "hostnameVerifierWarning",
+   "jvmSslSystemProperties",
+   "provider"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_state_machines": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_state_transitions": {
+  "keys": [],
+  "parameters": [
+   "machine_id"
+  ],
+  "type": "array"
+ },
+ "get_system_properties": {
+  "keys": [
+   "count",
+   "properties",
+   "truncated"
+  ],
+  "parameters": [
+   "prefix"
+  ],
+  "type": "object"
+ },
+ "get_tcp_connection_states": {
+  "keys": [
+   "available",
+   "by_state",
+   "platform",
+   "reason",
+   "source",
+   "top_remote_endpoints",
+   "total",
+   "warnings"
+  ],
+  "parameters": [
+   "limit"
+  ],
+  "type": "object"
+ },
+ "get_thread_contention": {
+  "keys": [
+   "anyDeadlockDetected",
+   "blockedCount",
+   "blockedThreads",
+   "hint",
+   "monitorDeadlockDetected",
+   "threadContentionMonitoringEnabled",
+   "waitingCount",
+   "waitingThreads"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_thread_dump": {
+  "keys": [
+   "chars",
+   "error",
+   "preview"
+  ],
+  "parameters": [
+   "include_stack",
+   "state_filter"
+  ],
+  "type": "object"
+ },
+ "get_thread_pool_stats": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "pool_name"
+  ],
+  "type": "object"
+ },
+ "get_thread_pools": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_tls_keystore_info": {
+  "keys": [
+   "clientAuth",
+   "keystore",
+   "mtlsEnabled",
+   "truststore"
+  ],
+  "parameters": [
+   "password"
+  ],
+  "type": "object"
+ },
+ "get_tls_protocols_and_ciphers": {
+  "keys": [
+   "defaultCipherSuites",
+   "defaultProtocols",
+   "supportedCipherSuites",
+   "supportedProtocols"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_trace_dependencies": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_trace_info": {
+  "keys": [
+   "braveOnClasspath",
+   "bufferedSpans",
+   "exporterConfig",
+   "hint",
+   "micrometerTracingOnClasspath",
+   "openTelemetryOnClasspath",
+   "samplingProbability",
+   "tracerActive",
+   "tracerType"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_transaction_info": {
+  "keys": [
+   "boundResources",
+   "resourceCount",
+   "transactionActive",
+   "transactionManager"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_transaction_stats": {
+  "keys": [
+   "avgDurationMs",
+   "rollbackRate",
+   "totalCommits",
+   "totalRollbacks",
+   "totalTransactions"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_watch_results": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "class_name",
+   "method_name"
+  ],
+  "type": "object"
+ },
+ "get_websocket_messages": {
+  "keys": [
+   "sessions",
+   "totalSessionsWithMessages"
+  ],
+  "parameters": [
+   "session_id"
+  ],
+  "type": "object"
+ },
+ "get_websocket_sessions": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "get_websocket_stats": {
+  "keys": [
+   "activeSessions",
+   "messagesReceived",
+   "messagesSent",
+   "totalSessionsCreated",
+   "trackedSessionBuffer"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_zk_children": {
+  "keys": [],
+  "parameters": [
+   "path"
+  ],
+  "type": "array"
+ },
+ "get_zk_cluster_status": {
+  "keys": [
+   "hint",
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "get_zk_node": {
+  "keys": [
+   "hint",
+   "status"
+  ],
+  "parameters": [
+   "path"
+  ],
+  "type": "object"
+ },
+ "get_zk_watchers": {
+  "keys": [
+   "status"
+  ],
+  "parameters": [],
+  "type": "object"
+ },
+ "list_database_tables": {
+  "keys": [],
+  "parameters": [
+   "table_pattern",
+   "types"
+  ],
+  "type": "array"
+ },
+ "list_mbeans": {
+  "keys": [
+   "domains",
+   "totalDomains",
+   "totalMBeans"
+  ],
+  "parameters": [
+   "domain_filter"
+  ],
+  "type": "object"
+ },
+ "list_watch_points": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "search_ldap_directory": {
+  "keys": [],
+  "parameters": [
+   "filter",
+   "max_results",
+   "search_base"
+  ],
+  "type": "array"
+ },
+ "search_logs": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "keyword",
+   "max_entries"
+  ],
+  "type": "object"
+ },
+ "search_properties": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [
+   "keyword"
+  ],
+  "type": "object"
+ },
+ "validate_openapi": {
+  "keys": [],
+  "parameters": [],
+  "type": "array"
+ },
+ "verify_module_boundaries": {
+  "keys": [
+   "error"
+  ],
+  "parameters": [],
+  "type": "object"
+ }
+}

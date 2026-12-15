@@ -51,6 +51,7 @@ class ReadmeToolTableTest {
             for (Class<?> inspector : OfferedToolsSmokeTest.inspectorClasses()) {
                 registry.register(OfferedToolsSmokeTest.newInspector(inspector, ctx));
             }
+            registry.applyMerges(MergedTools.CORE);
             Set<String> names = new TreeSet<>();
             registry.getAllToolDefinitions().forEach(d -> names.add(d.getFunction().getName()));
             return names;

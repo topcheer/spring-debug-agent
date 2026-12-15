@@ -153,12 +153,14 @@ class JavaAgentRelocationConflictM8Test {
                 assertTrue(result.contains("from") && result.contains("host"), result);
 
                 result = runTool(model, agentPort, "s-" + mode + "-2",
-                        new ScriptedModelServer.ToolCall("get_bean_details", "{\"bean_name\":\"conflictPayload\"}"));
+                        new ScriptedModelServer.ToolCall("get_beans",
+                                "{\"view\":\"details\",\"bean_name\":\"conflictPayload\"}"));
                 assertTrue(result.contains("nested"), result);
                 assertTrue(result.contains("list"), result);
 
                 result = runTool(model, agentPort, "s-" + mode + "-3",
-                        new ScriptedModelServer.ToolCall("get_environment_properties", "{\"source_filter\":\"\"}"));
+                        new ScriptedModelServer.ToolCall("get_config",
+                                "{\"view\":\"properties\",\"source_filter\":\"\"}"));
                 assertTrue(result.contains("systemEnvironment") || result.contains("java.version"), result);
 
                 // The point of the relocation: the host application keeps its own Jackson.
