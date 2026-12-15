@@ -255,6 +255,63 @@ class M10NewToolsContractTest {
     }
 
     @Test
+    void poolWaitCacheKeysAndRedisAnswerHonestlyWithoutTheirLibraries() throws Exception {
+        try (GenericApplicationContext ctx = new GenericApplicationContext()) {
+            java.util.Map<String, org.springframework.cache.concurrent.ConcurrentMapCache> caches = new java.util.LinkedHashMap<>();
+            caches.put("orders", new org.springframework.cache.concurrent.ConcurrentMapCache("orders"));
+            caches.put("sessions", new org.springframework.cache.concurrent.ConcurrentMapCache("sessions"));
+            ctx.registerBean("cacheManager", org.springframework.cache.CacheManager.class, () -> new org.springframework.cache.CacheManager() {
+                @Override public org.springframework.cache.Cache getCache(String name) { return caches.get(name); }
+                @Override public java.util.Collection<String> getCacheNames() { return caches.keySet(); }
+            });
+            ctx.refresh();
+            org.springframework.cache.concurrent.ConcurrentMapCache orders = caches.get("orders");
+            orders.put("order:1", "a"); orders.put("order:2", "b"); orders.put("customer:9", "c");
+
+            com.debugagent.inspector.DataSourceInspector dataSource = new com.debugagent.inspector.DataSourceInspector();
+            dataSource.setApplicationContext(ctx);
+            com.debugagent.inspector.CacheInspector cache = new com.debugagent.inspector.CacheInspector();
+            cache.setApplicationContext(ctx);
+            com.debugagent.inspector.RedisInspector redis = new com.debugagent.inspector.RedisInspector();
+            redis.setApplicationContext(ctx);
+            ToolExecutor executor = executor(new ToolRegistry(), dataSource, cache, redis);
+
+            JsonNode pools = call(executor, "get_pool_wait_stats", "{}");
+            for (String key : List.of("pool_count", "pools", "message", "pool_type", "metric_source")) {
+                assertTrue(pools.has(key), key + " missing: " + pools);
+            }
+            assertEquals(0, pools.get("pool_count").asInt());
+            assertTrue(pools.get("message").asText().contains("No DataSource"), pools.toString());
+
+            JsonNode keys = call(executor, "get_cache_keys", "{\"cache\":\"orders\",\"prefix\":\"order:\"}");
+            for (String key : List.of("cache", "prefix", "count", "keys", "truncated", "message", "cache_type", "available",
+                    "reason", "error")) {
+                assertTrue(keys.has(key), key + " missing: " + keys);
+            }
+            assertEquals("concurrentMap", keys.get("cache_type").asText(), keys.toString());
+            assertEquals(2, keys.get("count").asInt());
+            assertEquals(2, keys.get("keys").size());
+            assertFalse(keys.get("truncated").asBoolean());
+            JsonNode truncated = call(executor, "get_cache_keys", "{\"cache\":\"orders\",\"limit\":1}");
+            assertTrue(truncated.get("truncated").asBoolean(), truncated.toString());
+            JsonNode unknown = call(executor, "get_cache_keys", "{\"cache\":\"nope\"}");
+            assertTrue(unknown.get("error").asText().contains("orders"), unknown.toString());
+            JsonNode emptyPrefix = call(executor, "get_cache_keys", "{\"cache\":\"sessions\"}");
+            assertTrue(emptyPrefix.get("message").asText().contains("No key"), emptyPrefix.toString());
+
+            JsonNode latency = call(executor, "get_redis_latency", "{}");
+            for (String key : List.of("client_count", "clients", "message", "client_library", "database")) {
+                assertTrue(latency.has(key), key + " missing: " + latency);
+            }
+            assertEquals(0, latency.get("client_count").asInt());
+            assertTrue(latency.get("message").asText().contains("RedisConnectionFactory"), latency.toString());
+            JsonNode pool = call(executor, "get_redis_pool_stats", "{}");
+            assertEquals(0, pool.get("client_count").asInt());
+            assertTrue(pool.get("message").asText().contains("RedisConnectionFactory"), pool.toString());
+        }
+    }
+
+    @Test
     void recentErrorsComeFromTheBufferWithTheirSource() throws Exception {
         RecentErrorsInspector inspector = new RecentErrorsInspector();
         ToolExecutor executor = executor(new ToolRegistry(), inspector);

@@ -56,6 +56,146 @@ public class RedisInspector implements ApplicationContextAware {
         return new ConnectionHandle(conn);
     }
 
+    @DebugTool(description = "Redis round-trip time per client: PING N times, minimum, average and maximum.")
+    public Map<String, Object> getRedisLatency(
+            @ToolParam(description = "Only this client (bean name); omitted: every registered client.") String clientName,
+            @ToolParam(description = "PINGs per client (1-50, default 10).") Integer samples
+    ) {
+        int count = samples == null ? 10 : Math.min(Math.max(samples, 1), 50);
+        Map<String, Object> out = new LinkedHashMap<>();
+        List<Map<String, Object>> clients = new ArrayList<>();
+        long budgetEnd = System.nanoTime() + 10_000_000_000L;
+        for (Map.Entry<String, Object> entry : redisConnectionFactories().entrySet()) {
+            if (clientName != null && !clientName.isBlank() && !clientName.equals(entry.getKey())) {
+                continue;
+            }
+            Map<String, Object> client = new LinkedHashMap<>();
+            client.put("name", entry.getKey());
+            client.put("samples", count);
+            int ok = 0;
+            int failed = 0;
+            long min = Long.MAX_VALUE;
+            long max = 0;
+            double sum = 0;
+            String error = null;
+            boolean budgetExceeded = false;
+            try (ConnectionHandle handle = openConnection(entry.getValue())) {
+                Object connection = handle.connection();
+                for (int i = 0; i < count; i++) {
+                    if (System.nanoTime() > budgetEnd) {
+                        budgetExceeded = true;
+                        break;
+                    }
+                    long start = System.nanoTime();
+                    try {
+                        Object pong = ToolTimeouts.callWithTimeoutSeconds(2, "Redis PING", () -> ReflectionHelper.invokeMethod(connection, "ping"));
+                        long micros = (System.nanoTime() - start) / 1_000;
+                        if (pong == null) {
+                            throw new IllegalStateException("PING returned nothing");
+                        }
+                        ok++;
+                        min = Math.min(min, micros);
+                        max = Math.max(max, micros);
+                        sum += micros;
+                    } catch (Exception e) {
+                        failed++;
+                        error = ReflectionHelper.describe(e);
+                    }
+                }
+            } catch (Exception e) {
+                error = ReflectionHelper.describe(e);
+                failed = count;
+            }
+            client.put("successful_pings", ok);
+            client.put("failed_pings", failed);
+            client.put("min_ms", ok == 0 ? null : Math.round(min / 10.0) / 100.0);
+            client.put("avg_ms", ok == 0 ? null : Math.round(sum / ok / 10.0) / 100.0);
+            client.put("max_ms", ok == 0 ? null : Math.round(max / 10.0) / 100.0);
+            client.put("error", error);
+            client.put("budget_exceeded", budgetExceeded);
+            clients.add(client);
+        }
+        out.put("client_count", clients.size());
+        out.put("clients", clients);
+        out.put("message", clients.isEmpty() ? "No RedisConnectionFactory bean in this context; configure spring.data.redis.* (or spring.redis.*) to register one."
+                : (System.nanoTime() > budgetEnd ? "The 10 s budget ran out; fewer PINGs than asked were made (budget_exceeded)." : null));
+        out.put("client_library", clients.isEmpty() ? null : libraryOf(redisConnectionFactories().values().iterator().next()));
+        out.put("database", clients.isEmpty() ? null : ReflectionHelper.invokeMethod(redisConnectionFactories().values().iterator().next(), "getDatabase"));
+        return out;
+    }
+
+    @DebugTool(description = "Connection pool of each Redis client: active, idle, waiting, hits, misses, timeouts.")
+    public Map<String, Object> getRedisPoolStats(
+            @ToolParam(description = "Only this client (bean name); omitted: every registered client.") String clientName
+    ) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        List<Map<String, Object>> clients = new ArrayList<>();
+        Map<String, Object> factories = redisConnectionFactories();
+        for (Map.Entry<String, Object> entry : factories.entrySet()) {
+            if (clientName != null && !clientName.isBlank() && !clientName.equals(entry.getKey())) {
+                continue;
+            }
+            Object factory = entry.getValue();
+            Map<String, Object> client = new LinkedHashMap<>();
+            client.put("name", entry.getKey());
+            String library = libraryOf(factory);
+            client.put("pool_type", library);
+            Object jedisPool = ReflectionHelper.invokeMethod(factory, "getPool");
+            if (jedisPool != null) {
+                client.put("active", ReflectionHelper.invokeMethod(jedisPool, "getNumActive"));
+                client.put("idle", ReflectionHelper.invokeMethod(jedisPool, "getNumIdle"));
+                client.put("waiting", ReflectionHelper.invokeMethod(jedisPool, "getNumWaiters"));
+                client.put("max", ReflectionHelper.invokeMethod(jedisPool, "getMaxTotal"));
+            } else {
+                // Lettuce shares one connection (or a commons-pool2 pool whose counters it does not expose)
+                client.put("pool_type", "none");
+                client.put("active", null);
+                client.put("idle", null);
+                client.put("waiting", null);
+                client.put("max", null);
+            }
+            client.put("hits", null);
+            client.put("misses", null);
+            client.put("timeouts", null);
+            client.put("error", null);
+            clients.add(client);
+        }
+        out.put("client_count", clients.size());
+        out.put("clients", clients);
+        out.put("message", clients.isEmpty() ? "No RedisConnectionFactory bean in this context; configure spring.data.redis.* (or spring.redis.*) to register one."
+                : "hits, misses and timeouts are not exposed by the Redis clients' pools here (null).");
+        out.put("client_library", clients.isEmpty() ? null : libraryOf(factories.values().iterator().next()));
+        out.put("database", clients.isEmpty() ? null : ReflectionHelper.invokeMethod(factories.values().iterator().next(), "getDatabase"));
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> redisConnectionFactories() {
+        try {
+            Class<?> factoryClass = Class.forName("org.springframework.data.redis.connection.RedisConnectionFactory", false, ctx.getClassLoader());
+            return new LinkedHashMap<>(ctx.getBeansOfType((Class<Object>) factoryClass));
+        } catch (Exception e) {
+            return new LinkedHashMap<>();
+        }
+    }
+
+    private ConnectionHandle openConnection(Object factory) throws Exception {
+        Object conn = ToolTimeouts.callWithTimeoutSeconds(
+                ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "Redis connection", () -> factory.getClass().getMethod("getConnection").invoke(factory));
+        return new ConnectionHandle(conn);
+    }
+
+    private static String libraryOf(Object factory) {
+        String name = factory.getClass().getSimpleName();
+        if (name.toLowerCase().contains("jedis")) {
+            return "jedis";
+        }
+        if (name.toLowerCase().contains("lettuce")) {
+            return "lettuce";
+        }
+        return "other";
+    }
+
     @DebugTool(description = "Redis server info: version, memory usage, connected clients, keyspace stats, replication status.")
     public Map<String, Object> getRedisInfo() {
         Map<String, Object> result = new LinkedHashMap<>();

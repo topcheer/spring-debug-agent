@@ -22,6 +22,81 @@ public class CacheInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
+    @DebugTool(description = "Keys of one Spring cache, by prefix: what a cache holds before clearing it.")
+    public Map<String, Object> getCacheKeys(
+            @ToolParam(description = "Cache name as the cache manager knows it.", required = true) String cache,
+            @ToolParam(description = "Only keys starting with this (optional).") String prefix,
+            @ToolParam(description = "How many keys to return (1-1000, default 100).") Integer limit
+    ) {
+        int max = limit == null ? 100 : Math.min(Math.max(limit, 1), 1000);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("cache", cache);
+        out.put("prefix", prefix == null || prefix.isBlank() ? null : prefix);
+        List<Object> keys = new ArrayList<>();
+        out.put("count", 0);
+        out.put("keys", keys);
+        out.put("truncated", false);
+        out.put("message", null);
+        out.put("available", true);
+        out.put("reason", null);
+        out.put("error", null);
+        try {
+            Class<?> managerClass = Class.forName("org.springframework.cache.CacheManager", false, ctx.getClassLoader());
+            Map<String, Object> managers = new LinkedHashMap<>(ctx.getBeansOfType((Class<Object>) managerClass));
+            if (managers.isEmpty()) {
+                out.put("available", false);
+                out.put("reason", "No CacheManager bean in this context; @EnableCaching registers one.");
+                out.put("cache_type", null);
+                return out;
+            }
+            Object manager = managers.values().iterator().next();
+            // through the interface: a package-private manager class would refuse the reflective call
+            Object springCache = managerClass.getMethod("getCache", String.class).invoke(manager, cache == null ? "" : cache);
+            if (springCache == null) {
+                Object names = ReflectionHelper.invokeMethod(manager, "getCacheNames");
+                out.put("error", "No cache named '" + cache + "'; caches: " + names);
+                out.put("cache_type", null);
+                return out;
+            }
+            Object nativeCache = ReflectionHelper.invokeMethod(springCache, "getNativeCache");
+            String type;
+            Collection<?> keySet;
+            Object asMap = ReflectionHelper.invokeMethod(nativeCache, "asMap");   // Caffeine
+            if (asMap instanceof Map<?, ?> map) {
+                type = "caffeine";
+                keySet = map.keySet();
+            } else if (nativeCache instanceof Map<?, ?> map) {
+                type = nativeCache.getClass().getName().contains("Concurrent") ? "concurrentMap" : "other";
+                keySet = map.keySet();
+            } else {
+                String nativeName = nativeCache == null ? "" : nativeCache.getClass().getName();
+                type = nativeName.contains("Redis") ? "redis" : "other";
+                out.put("available", false);
+                out.put("reason", "A " + type + " cache cannot list its keys here" + ("redis".equals(type)
+                        ? " (it would need a SCAN; get_redis(view=key) reads one key)" : "") + ".");
+                out.put("cache_type", type);
+                return out;
+            }
+            out.put("cache_type", type);
+            for (Object key : keySet) {
+                if (prefix != null && !prefix.isBlank() && !String.valueOf(key).startsWith(prefix)) {
+                    continue;
+                }
+                if (keys.size() >= max) {
+                    out.put("truncated", true);
+                    break;
+                }
+                keys.add(key);
+            }
+            out.put("count", keys.size());
+            out.put("message", keys.isEmpty() ? "No key" + (prefix == null || prefix.isBlank() ? "" : " starting with '" + prefix + "'")
+                    + " in cache '" + cache + "'." : null);
+        } catch (Exception e) {
+            out.put("error", ReflectionHelper.describe(e));
+        }
+        return out;
+    }
+
     @DebugTool(description = "Spring Cache statistics: cache names, sizes, and hit/miss ratios.")
     public List<Map<String, Object>> getCacheStats() {
         List<Map<String, Object>> results = new ArrayList<>();

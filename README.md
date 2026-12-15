@@ -547,12 +547,13 @@ try {
 | `set_log_level` | Set the level of one logger at runtime (root = the root logger). | **Mutating** (the gate applies). Through Spring Boot's `LoggingSystem`: `logging_system` is logback, log4j2 or jdk; `supported_levels` lists what it takes; `effective_level` is the level in effect afterwards (Logback). |
 | `get_error_patterns` | Error patterns from the captured logs and uncaught exceptions: the same error, how often. | Numbers, uuids and quoted strings become placeholders so one error at another time is one pattern; `source` names what was read (`log-capture`, `uncaught-exceptions`), `sample_stacktrace` is one stack of the buffer. |
 
-### Data Source (`DataSourceInspector` — 2 tools)
+### Data Source (`DataSourceInspector` — 3 tools)
 
 | Tool | Description | Details |
 |----------|-------------|-----------------|
 | `get_data_source` | JDBC data sources, their SQL and their pools; view selects the slice. | view=info: `get_data_source_info`; view=tables: `list_database_tables`; view=active_sql: `get_active_sql_queries`; view=slow_sql: `get_slow_sql`; view=leaks: `detect_connection_leak`. Supports HikariCP, Tomcat DBCP2, and generic pools. Requires Hibernate generate_statistics=true. |
 | `test_data_source_connection` | Result of a SELECT 1 on each DataSource bean: latency and status. | Returns latency in milliseconds and connection status for each DataSource bean. |
+| `get_pool_wait_stats` | How long requests waited for a connection per pool: waits, average, max, timeouts, waiting now. | From micrometer's `hikaricp.connections.acquire` timer per Hikari pool (`metric_source`): `sample_count`, `wait_count`, `avg_wait_ms`, `max_wait_ms`; `threads_waiting` from the pool bean; minimum and p95 are `null` unless micrometer percentiles are configured; a pool without timed acquisitions says so in its own `message`. |
 
 ### Health (`HealthInspector` — 2 tools)
 
@@ -567,12 +568,13 @@ try {
 |----------|-------------|-----------------|
 | `get_scheduling` | Scheduled and asynchronous tasks; view selects the slice. | view=tasks: `get_scheduled_tasks`; view=async: `get_async_task_info`. Monitors ThreadPoolTaskExecutor and Java ExecutorService beans. |
 
-### Caching (`CacheInspector` — 2 tools)
+### Caching (`CacheInspector` — 3 tools)
 
 | Tool | Description | Details |
 |----------|-------------|-----------------|
 | `evict_cache` | Evict all entries from a cache, or clear a specific key. | — |
 | `get_cache` | Caches and their statistics; view selects the slice. | view=config: `get_cache_config`; view=stats: `get_cache_stats`. Supports Caffeine, ConcurrentMapCache, and other Spring CacheManager implementations. |
+| `get_cache_keys` | Keys of one Spring cache, by prefix: what a cache holds before clearing it. | Caffeine and concurrent-map caches list their keys (`cache_type`); a Redis cache cannot (`available: false` + `reason`); an unknown cache name: `error` with the names that exist. |
 
 ### JPA / Hibernate (`JpaInspector` — 1 tools)
 
@@ -602,12 +604,14 @@ try {
 | `get_http_sessions` | HTTP sessions and their attributes; view selects the slice. | view=list: `get_http_sessions`; view=attributes: `get_session_attributes`. Sensitive values are redacted and session IDs are returned as SHA-256 prefixes. |
 | `invalidate_session` | Invalidate (destroy) an HTTP session by ID or hashed session ID. | All session attributes will be removed. |
 
-### Redis Diagnostics (`RedisInspector` — 1 tools)
+### Redis Diagnostics (`RedisInspector` — 3 tools)
 *Requires Spring Data Redis*
 
 | Tool | Description | Details |
 |----------|-------------|-----------------|
 | `get_redis` | Redis: server info, one key, slow log. | view=info: `get_redis_info`; view=key: `get_redis_key_info`; view=slowlog: `get_redis_slowlog` |
+| `get_redis_latency` | Redis round-trip time per client: PING N times, minimum, average and maximum. | Per `RedisConnectionFactory` bean; 2 s per PING, 10 s for the whole measurement (`budget_exceeded`); `client_library` is lettuce or jedis. |
+| `get_redis_pool_stats` | Connection pool of each Redis client: active, idle, waiting, hits, misses, timeouts. | Jedis reads its pool; Lettuce shares one connection, so `pool_type: none` and the counters are `null` (they are not exposed by the clients either way). |
 
 ### Messaging (`MessagingInspector` — 1 tools)
 *Requires Spring Kafka or Spring AMQP*

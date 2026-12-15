@@ -23,6 +23,128 @@ public class DataSourceInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
+    @DebugTool(description = "How long requests waited for a connection per pool: waits, average, max, timeouts, waiting now.")
+    public Map<String, Object> getPoolWaitStats(
+            @ToolParam(description = "Only this pool (bean name); omitted: every registered pool.") String poolName
+    ) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        List<Map<String, Object>> pools = new ArrayList<>();
+        Map<String, DataSource> dataSources;
+        try {
+            dataSources = ctx.getBeansOfType(DataSource.class);
+        } catch (Exception e) {
+            dataSources = Map.of();
+        }
+        Object registry = meterRegistry();
+        for (Map.Entry<String, DataSource> entry : dataSources.entrySet()) {
+            if (poolName != null && !poolName.isBlank() && !poolName.equals(entry.getKey())) {
+                continue;
+            }
+            DataSource ds = entry.getValue();
+            Object unwrapped = unwrapDataSource(ds);
+            Map<String, Object> pool = new LinkedHashMap<>();
+            pool.put("name", entry.getKey());
+            Object mxBean = ReflectionHelper.invokeMethod(unwrapped, "getHikariPoolMXBean");
+            String type;
+            if (mxBean != null) {
+                type = "hikari";
+            } else if (ReflectionHelper.invokeMethod(unwrapped, "getNumActive") != null) {
+                type = "dbcp2";
+            } else {
+                type = "other";
+            }
+            pool.put("pool_type", type);
+            // HikariCP times every acquisition in micrometer's hikaricp.connections.acquire timer (when a
+            // MeterRegistry is bound); the driver itself keeps no per-acquisition wait time.
+            Map<String, Object> timing = acquireTiming(registry, entry.getKey(), ds);
+            pool.put("sample_count", timing.get("count"));
+            pool.put("wait_count", timing.get("count"));
+            pool.put("avg_wait_ms", timing.get("mean_ms"));
+            pool.put("min_wait_ms", null);
+            pool.put("max_wait_ms", timing.get("max_ms"));
+            pool.put("p95_wait_ms", null);
+            pool.put("timeout_count", timeoutCount(registry, entry.getKey(), ds));
+            Object waiting = mxBean != null ? ReflectionHelper.invokeMethod(mxBean, "getThreadsAwaitingConnection")
+                    : ReflectionHelper.invokeMethod(unwrapped, "getNumWaiters");
+            pool.put("threads_waiting", waiting);
+            pool.put("estimated", false);
+            pool.put("message", timing.get("count") == null || ((Number) timing.get("count")).longValue() == 0
+                    ? "No acquisition was timed: micrometer's hikaricp.connections.acquire timer has no samples (no MeterRegistry bound, or no connection taken yet)."
+                    : null);
+            pool.put("metric_source", timing.get("source"));
+            pools.add(pool);
+        }
+        out.put("pool_count", pools.size());
+        out.put("pools", pools);
+        out.put("message", pools.isEmpty() ? "No DataSource bean in this context; configure spring.datasource.* to register one."
+                : (registry == null ? "Percentiles and minimums need micrometer's percentiles configured on hikaricp.connections.acquire (null here)." : null));
+        out.put("pool_type", pools.isEmpty() ? null : pools.get(0).get("pool_type"));
+        out.put("metric_source", pools.isEmpty() ? null : pools.get(0).get("metric_source"));
+        return out;
+    }
+
+    private Object meterRegistry() {
+        try {
+            Class<?> registryClass = Class.forName("io.micrometer.core.instrument.MeterRegistry", false, ctx.getClassLoader());
+            return ctx.getBeanProvider(registryClass).getIfAvailable();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** micrometer's hikaricp.connections.acquire timer for one pool: count, mean and max in ms. */
+    private Map<String, Object> acquireTiming(Object registry, String beanName, DataSource ds) {
+        Map<String, Object> timing = new LinkedHashMap<>();
+        timing.put("count", null);
+        timing.put("mean_ms", null);
+        timing.put("max_ms", null);
+        timing.put("source", null);
+        if (registry == null) {
+            return timing;
+        }
+        try {
+            Object search = registry.getClass().getMethod("find", String.class).invoke(registry, "hikaricp.connections.acquire");
+            Object byPool = search.getClass().getMethod("tag", String.class, String.class).invoke(search, "pool", hikariPoolName(ds, beanName));
+            Object timer = byPool.getClass().getMethod("timer").invoke(byPool);
+            if (timer == null) {
+                return timing;
+            }
+            long count = ((Number) timer.getClass().getMethod("count").invoke(timer)).longValue();
+            timing.put("count", count);
+            if (count > 0) {
+                timing.put("mean_ms", round(timer.getClass().getMethod("mean", java.util.concurrent.TimeUnit.class).invoke(timer, java.util.concurrent.TimeUnit.MILLISECONDS)));
+                timing.put("max_ms", round(timer.getClass().getMethod("max", java.util.concurrent.TimeUnit.class).invoke(timer, java.util.concurrent.TimeUnit.MILLISECONDS)));
+            }
+            timing.put("source", "micrometer:hikaricp.connections.acquire");
+        } catch (Exception e) {
+            timing.put("source", null);
+        }
+        return timing;
+    }
+
+    private static Double round(Object value) {
+        return value instanceof Number n ? Math.round(n.doubleValue() * 100.0) / 100.0 : null;
+    }
+
+    private Object timeoutCount(Object registry, String beanName, DataSource ds) {
+        if (registry == null) {
+            return null;
+        }
+        try {
+            Object search = registry.getClass().getMethod("find", String.class).invoke(registry, "hikaricp.connections.timeout");
+            Object byPool = search.getClass().getMethod("tag", String.class, String.class).invoke(search, "pool", hikariPoolName(ds, beanName));
+            Object counter = byPool.getClass().getMethod("counter").invoke(byPool);
+            return counter == null ? null : ((Number) counter.getClass().getMethod("count").invoke(counter)).longValue();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String hikariPoolName(DataSource ds, String beanName) {
+        Object name = ReflectionHelper.invokeMethod(ds, "getPoolName");
+        return name == null ? beanName : name.toString();
+    }
+
     @DebugTool(description = "Database connection pool statistics (active, idle, total connections, max pool size).")
     public List<Map<String, Object>> getDataSourceInfo() {
         List<Map<String, Object>> results = new ArrayList<>();

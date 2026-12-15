@@ -73,10 +73,10 @@ class OfferedToolsSmokeTest {
      * 24 + 39 merged tools). Raise the floor with every tool: a floor that stays lets a whole inspector
      * disappear unnoticed.
      */
-    private static final int MIN_REGISTERED_TOOLS = 123;
+    private static final int MIN_REGISTERED_TOOLS = 127;
 
     /** Offered = registered minus the 10 mutating tools hidden while the gate is off: 113 today (README). */
-    private static final int MIN_OFFERED_TOOLS = 113;
+    private static final int MIN_OFFERED_TOOLS = 116;
 
     private static final long TOOL_TIMEOUT_SECONDS = 30;
 
