@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -269,8 +270,19 @@ class AllocProfileContractM8Test {
         assertFalse(worker.isAlive(), "the interrupted window returns promptly");
         assertTrue(answer[0] != null && answer[0].has("error") && !answer[0].get("error").isNull(),
                 "the interruption is reported: " + answer[0]);
-        assertEquals(before, FlightRecorder.getFlightRecorder().getRecordings().size(),
-                "no recording left behind on the exception path");
+        // The executor cancels the pool task and answers at once; the pool thread stops the recording in
+        // JfrWindow's finally a few microseconds later. Wait for that (up to 5 s) before counting: on JDK 27
+        // the count was taken first in ~4% of the runs (the leader's 200-run reproduction).
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        int left;
+        do {
+            left = FlightRecorder.getFlightRecorder().getRecordings().size() - before;
+            if (left == 0) {
+                break;
+            }
+            Thread.sleep(5);
+        } while (System.nanoTime() < deadline);
+        assertEquals(0, left, "no recording left behind on the exception path");
     }
 
     @Test
