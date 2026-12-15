@@ -304,6 +304,14 @@
             <version>3.3.4</version>
             <scope>test</scope>
         </dependency>
+        <!-- The LDAP inspector is conditional on Spring LDAP and reaches it by reflection; the tests of its
+             ContextSource resolution need the real classes (the version the demo runs with). -->
+        <dependency>
+            <groupId>org.springframework.ldap</groupId>
+            <artifactId>spring-ldap-core</artifactId>
+            <version>3.2.6</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>

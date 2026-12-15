@@ -772,7 +772,7 @@ try {
 
 | Tool | Description | Details |
 |----------|-------------|-----------------|
-| `get_ldap` | LDAP: context source, search config, connection pool and a directory search. | view=context_source: `get_ldap_context_source_info`; view=search_config: `get_ldap_search_config`; view=pool: `get_ldap_connection_pool_stats`; view=search: `search_ldap_directory`. search_base='ou=users,dc=example,dc=com', filter='(uid=john*)'. |
+| `get_ldap` | LDAP: context source, search config, connection pool and a directory search. | view=context_source: `get_ldap_context_source_info`; view=search_config: `get_ldap_search_config`; view=pool: `get_ldap_connection_pool_stats`; view=search: `search_ldap_directory`. search_base='ou=users,dc=example,dc=com', filter='(uid=john*)'. The source followed is the application's LdapTemplate's (else @Primary, else the first; `contextSourceBean` says which); a refused connection and a search base relative to the source's base are said in the answer. |
 | `test_ldap_bind` | Result of an LDAP bind with the configured ContextSource: success or the error. | — |
 
 ### Kerberos / SPNEGO (`KerberosInspector` — 3 tools)

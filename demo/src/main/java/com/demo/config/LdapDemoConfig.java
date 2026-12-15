@@ -66,8 +66,9 @@ public class LdapDemoConfig {
         System.out.println("[LDAP] Embedded LDAP server started on port " + LDAP_PORT);
     }
 
+    /** Declared as LdapContextSource on purpose: Boot's auto-configuration backs off only when it sees that type. */
     @Bean
-    public ContextSource ldapContextSource() {
+    public LdapContextSource ldapContextSource() {
         LdapContextSource source = new LdapContextSource();
         source.setUrl("ldap://localhost:" + LDAP_PORT);
         source.setBase(BASE_DN);

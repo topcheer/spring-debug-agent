@@ -36,40 +36,25 @@ public class LdapInspector implements ApplicationContextAware {
     public Map<String, Object> getLdapContextSourceInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
-        // Find ContextSource bean
-        Object contextSource = ReflectionHelper.getFirstBeanOfType(ctx,
-                "org.springframework.ldap.core.support.LdapContextSource");
-        if (contextSource == null) {
-            contextSource = ReflectionHelper.getFirstBeanOfType(ctx,
-                    "org.springframework.ldap.core.ContextSource");
-        }
-        if (contextSource == null) {
-            // Check AbstractContextSource subclasses
-            contextSource = ReflectionHelper.getFirstBeanOfType(ctx,
-                    "org.springframework.ldap.core.support.AbstractContextSource");
-        }
-
+        // The application's own ContextSource (its LdapTemplate's, else @Primary, else the first)
+        ResolvedContextSource resolved = resolveContextSource(ctx);
+        Object contextSource = resolved == null ? null : resolved.source();
         if (contextSource == null) {
             result.put("status", "not_configured");
             result.put("hint", "No Spring LDAP ContextSource bean found. "
                     + "Add spring-ldap-core and configure spring.ldap.* properties.");
             return result;
         }
+        result.put("contextSourceBean", resolved.origin());
 
         result.put("contextSourceClass", contextSource.getClass().getSimpleName());
 
         // Extract common properties via reflection
         try {
             // getUrls() / getLdapUrl()
-            Object urls = ReflectionHelper.invokeMethod(contextSource, "getUrls");
-            if (urls != null) {
+            List<String> urls = urlsOf(contextSource);   // getUrls(), else getLdapUrl()
+            if (!urls.isEmpty()) {
                 result.put("urls", urls);
-            } else {
-                // Try getLdapUrls or getUserUrl
-                urls = ReflectionHelper.invokeMethod(contextSource, "getLdapUrl");
-                if (urls != null) {
-                    result.put("ldapUrl", urls);
-                }
             }
         } catch (Exception ignored) {}
 
@@ -159,8 +144,8 @@ public class LdapInspector implements ApplicationContextAware {
         Map<String, Object> result = new LinkedHashMap<>();
 
         try {
-            Object contextSource = ReflectionHelper.getFirstBeanOfType(ctx,
-                    "org.springframework.ldap.core.ContextSource");
+            ResolvedContextSource resolvedSource = resolveContextSource(ctx);
+            Object contextSource = resolvedSource == null ? null : resolvedSource.source();
             if (contextSource == null) {
                 result.put("status", "no_context_source");
                 result.put("error", "No ContextSource bean found");
@@ -371,22 +356,28 @@ public class LdapInspector implements ApplicationContextAware {
 
     @DebugTool(description = "Entries of the LDAP directory under a base DN matching a filter: DN, attributes, object classes.")
     public List<Map<String, Object>> searchLdapDirectory(
-            @ToolParam(description = "Search base DN (e.g., 'ou=users,dc=example,dc=com').") String searchBase,
+            @ToolParam(description = "Relative base, e.g. 'ou=users'; omitted: the source's base.") String searchBase,
             @ToolParam(description = "LDAP filter, e.g. '(uid=john*)'; omitted: all.") String filter,
             @ToolParam(description = "Max results to return (default 20).") Integer maxResults
     ) {
         List<Map<String, Object>> entries = new ArrayList<>();
         int limit = maxResults != null ? Math.min(Math.max(maxResults, 1), 50) : 20;
+        List<String> urls = new ArrayList<>();
+        // An omitted base searches from the source's own base (an empty name); an omitted filter is "all".
+        String base = searchBase == null || searchBase.isBlank() ? "" : searchBase;
+        String ldapFilter = filter == null || filter.isBlank() ? "(objectClass=*)" : filter;
+        ResolvedContextSource resolved = null;
 
         try {
-            Object contextSource = ReflectionHelper.getFirstBeanOfType(ctx,
-                    "org.springframework.ldap.core.ContextSource");
+            resolved = resolveContextSource(ctx);
+            Object contextSource = resolved == null ? null : resolved.source();
             if (contextSource == null) {
                 Map<String, Object> err = new LinkedHashMap<>();
                 err.put("error", "No ContextSource bean found");
                 entries.add(err);
                 return entries;
             }
+            urls = urlsOf(contextSource);
 
             Method getReadOnly = ReflectionHelper.findMethod(contextSource.getClass(), "getReadOnlyContext");
             if (getReadOnly == null) {
@@ -408,8 +399,9 @@ public class LdapInspector implements ApplicationContextAware {
 
                 NamingEnumeration<SearchResult> results = ToolTimeouts.callWithTimeoutSeconds(
                         ToolTimeouts.DEFAULT_IO_TIMEOUT_SECONDS, "LDAP search",
-                        () -> dirContext.search(searchBase, filter, controls));
+                        () -> dirContext.search(base, ldapFilter, controls));
 
+                try {
                 while (results.hasMore() && entries.size() < limit) {
                     SearchResult sr = results.next();
                     Map<String, Object> entry = new LinkedHashMap<>();
@@ -437,26 +429,139 @@ public class LdapInspector implements ApplicationContextAware {
                     entry.put("attributes", attrMap);
                     entries.add(entry);
                 }
+                } catch (javax.naming.SizeLimitExceededException limitHit) {
+                    // the directory stopped at max_results: say so, it is not a failure
+                    Map<String, Object> note = new LinkedHashMap<>();
+                    note.put("note", "result cut at max_results=" + limit + "; raise it (up to 50) or narrow the filter");
+                    entries.add(note);
+                }
             } finally {
                 try { dirContext.close(); } catch (Exception ignored) {}
             }
 
             if (entries.isEmpty()) {
                 Map<String, Object> note = new LinkedHashMap<>();
-                note.put("note", "No entries found matching filter '" + filter + "' under '" + searchBase + "'");
+                note.put("note", "No entries found matching filter '" + ldapFilter + "' under '"
+                        + (base.isEmpty() ? "the source's base" : base) + "'");
                 entries.add(note);
             }
 
         } catch (Exception e) {
+            Throwable root = e;
+            while (root.getCause() != null && root.getCause() != root) {
+                root = root.getCause();
+            }
             Map<String, Object> err = new LinkedHashMap<>();
             err.put("error", ReflectionHelper.describe(e));
-            if (e.getCause() != null) {
-                err.put("rootCause", e.getCause().getMessage());
+            if (root != e) {
+                err.put("rootCause", root.getClass().getName() + ": " + root.getMessage());
+            }
+            String hint = connectHint(root, urls);
+            if (hint == null && root instanceof javax.naming.NamingException && String.valueOf(root.getMessage()).contains("error code 32")) {
+                Object sourceBase = resolved == null ? null : ReflectionHelper.invokeMethod(resolved.source(), "getBaseLdapPath");
+                hint = "the search base does not exist" + (sourceBase == null || String.valueOf(sourceBase).isBlank()
+                        ? "" : " under the source's base '" + sourceBase + "': search_base is relative to it (e.g. 'ou=users')");
+            }
+            if (hint != null) {
+                err.put("hint", hint);
+            }
+            if (!urls.isEmpty()) {
+                err.put("urls", urls);
             }
             entries.add(err);
         }
 
         return entries;
+    }
+
+    /** The urls of a ContextSource (getUrls() / getLdapUrl()), as strings; empty when it does not say. */
+    static List<String> urlsOf(Object contextSource) {
+        List<String> urls = new ArrayList<>();
+        try {
+            Object raw = ReflectionHelper.invokeMethod(contextSource, "getUrls");
+            if (raw == null) {
+                raw = ReflectionHelper.invokeMethod(contextSource, "getLdapUrl");
+            }
+            if (raw instanceof Object[] array) {
+                for (Object u : array) {
+                    urls.add(String.valueOf(u));
+                }
+            } else if (raw != null) {
+                urls.add(String.valueOf(raw));
+            }
+        } catch (Exception ignored) {
+            // a source that does not expose its urls: the answer goes without them
+        }
+        return urls;
+    }
+
+    /**
+     * Why a search could not reach the directory, in words: a refused connection is the usual case (the
+     * source's default is localhost:389) and "localhost:389" alone did not tell the model that.
+     */
+    static String connectHint(Throwable root, List<String> urls) {
+        String where = urls.isEmpty() ? "" : " " + String.join(", ", urls);
+        for (Throwable t = root; t != null; t = t.getCause()) {
+            if (t instanceof java.net.ConnectException) {
+                return "connection refused: nothing listens on" + where + " - the application's LDAP source"
+                        + " points there; is the directory running, or is this the auto-configured default"
+                        + " (spring.ldap.urls) rather than the application's own?";
+            }
+            if (t instanceof java.net.UnknownHostException) {
+                return "unknown host:" + where + " - check the url of the application's LDAP source";
+            }
+        }
+        return null;
+    }
+
+    /** A ContextSource with the bean (or template bean) it came from. */
+    record ResolvedContextSource(Object source, String origin) {}
+
+    /**
+     * The application's own ContextSource when the context has several: the one an LdapTemplate uses
+     * first, then a @Primary one, then the first by name. Boot's auto-configured default (localhost:389)
+     * and the application's own can coexist; following the template picks the one the application
+     * actually queries with.
+     */
+    static ResolvedContextSource resolveContextSource(ApplicationContext ctx) {
+        Class<?> templateClass = ReflectionHelper.resolveClass("org.springframework.ldap.core.LdapTemplate", ctx);
+        if (templateClass != null) {
+            for (String name : beanNames(ctx, templateClass)) {
+                Object source = ReflectionHelper.invokeMethod(ctx.getBean(name), "getContextSource");
+                if (source != null) {
+                    return new ResolvedContextSource(source, name + ".contextSource");
+                }
+            }
+        }
+        Class<?> sourceClass = ReflectionHelper.resolveClass("org.springframework.ldap.core.ContextSource", ctx);
+        if (sourceClass == null) {
+            return null;
+        }
+        List<String> names = beanNames(ctx, sourceClass);
+        org.springframework.beans.factory.config.ConfigurableListableBeanFactory factory =
+                ctx instanceof org.springframework.context.ConfigurableApplicationContext configurable
+                        ? configurable.getBeanFactory() : null;
+        for (String name : names) {
+            try {
+                if (factory != null && factory.containsBeanDefinition(name) && factory.getBeanDefinition(name).isPrimary()) {
+                    return new ResolvedContextSource(ctx.getBean(name), name);
+                }
+            } catch (Exception ignored) {
+                // a bean definition the factory will not tell about: try the next one
+            }
+        }
+        return names.isEmpty() ? null : new ResolvedContextSource(ctx.getBean(names.get(0)), names.get(0));
+    }
+
+    private static List<String> beanNames(ApplicationContext ctx, Class<?> type) {
+        List<String> names = new ArrayList<>();
+        try {
+            names.addAll(Arrays.asList(ctx.getBeanNamesForType(type)));
+        } catch (Exception e) {
+            return names;
+        }
+        Collections.sort(names);
+        return names;
     }
 
     // ================================================================
@@ -495,10 +600,9 @@ public class LdapInspector implements ApplicationContextAware {
 
         // Check ContextSource pool setting
         try {
-            Object contextSource = ReflectionHelper.getFirstBeanOfType(ctx,
-                    "org.springframework.ldap.core.ContextSource");
-            if (contextSource != null) {
-                Object pooled = ReflectionHelper.invokeMethod(contextSource, "isPooled");
+            ResolvedContextSource resolved = resolveContextSource(ctx);
+            if (resolved != null) {
+                Object pooled = ReflectionHelper.invokeMethod(resolved.source(), "isPooled");
                 if (pooled != null) {
                     result.put("contextSourcePooled", pooled);
                 }
