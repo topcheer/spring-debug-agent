@@ -167,56 +167,69 @@ class MaxToolsPerRequestTest {
     }
 
     /**
-     * The leader's reproduction on a real application: a tool whose slice answers with a list (99 tools
-     * answer with a list, one with a string) carried no note when it was outside the limit, because the
-     * note was only put on objects. Real slices from the real inspectors, nothing constructed.
+     * The leader's reproduction on a real application, tool by tool: every non-mutating slice of the real
+     * inspectors (nothing constructed) - inside the limit its answer carries no not-offered sentence;
+     * beyond the limit every answer carries it: on an object under "note" (after a note of the tool's own,
+     * like get_http_sessions' tracking hint), on a list or scalar as {"note": ..., "result": ...}, on an
+     * error answer next to "error".
      */
     @Test
-    void realListAndStringSlicesBeyondTheLimitCarryTheNoteAndInsideTheLimitKeepTheirShape() throws Exception {
+    void everyRealSliceBeyondTheLimitCarriesTheNoteAndInsideTheLimitKeepsItsShape() throws Exception {
         try (org.springframework.context.support.GenericApplicationContext ctx = new org.springframework.context.support.GenericApplicationContext()) {
             ctx.refresh();
             ToolRegistry real = new ToolRegistry();
             for (Class<?> c : OfferedToolsSmokeTest.inspectorClasses()) {
                 real.register(OfferedToolsSmokeTest.newInspector(c, ctx));
             }
-            real.applyMerges(List.of());   // the slices stay callable under their own names; merges are not the point here
             ToolExecutor executor = new ToolExecutor(real, 30, 4000);
+            String sentence = "not offered to the model";
             int lists = 0;
-            int strings = 0;
-            for (String name : real.getAllToolNames()) {
+            int maps = 0;
+            int ownNotes = 0;
+            for (String name : new java.util.TreeSet<>(real.getAllToolNames())) {
                 ToolMethodInfo info = real.getTool(name);
                 Class<?> type = info.getMethod().getReturnType();
                 boolean isList = java.util.List.class.isAssignableFrom(type);
+                boolean isMap = java.util.Map.class.isAssignableFrom(type);
                 boolean isString = type == String.class;
-                if (!(isList || isString) || info.isMutating()) {
+                if (!(isList || isMap || isString) || info.isMutating()) {
                     continue;
                 }
-                // offered: the answer is what the slice answers, no note
                 ToolRegistry.setMaxToolsPerRequest(0);
                 real.getAllToolDefinitions();
                 String offered = executor.execute(name, "{}");
-                assertFalse(offered.contains("not offered to the model"), name + " inside the limit carries no note: " + offered);
-                // beyond the limit: the note is there, trimmed or not
+                assertFalse(offered.contains(sentence), name + " inside the limit carries no note: " + offered);
+                JsonNode offeredNode = JSON.readTree(offered);
+
                 ToolRegistry.setMaxToolsPerRequest(1);
                 real.getAllToolDefinitions();
                 if (real.isOffered(name)) {
                     continue;   // the one alphabetically first tool is inside the limit of 1
                 }
-                JsonNode beyond = JSON.readTree(executor.execute(name, "{}"));
-                assertTrue(beyond.has("note"), name + " has no note: " + beyond);
-                assertEquals(ToolRegistry.notOfferedNote(), beyond.get("note").asText(), name + ": " + beyond);
-                assertTrue(beyond.has("result") || beyond.has("error"),
-                        name + ": the list is under result, or the answer is an error that carries the note: " + beyond);
-                assertTrue(executor.execute(name, "{}").length() <= 4000, name + " within the budget");
-                if (isList) {
+                String beyond = executor.execute(name, "{}");
+                JsonNode node = JSON.readTree(beyond);
+                assertTrue(node.isObject() && node.has("note") && node.get("note").asText().contains(sentence),
+                        name + " beyond the limit: " + beyond);
+                assertTrue(beyond.length() <= 4000, name + " within the budget: " + beyond.length());
+                if (isMap) {
+                    maps++;
+                    if (offeredNode.isObject() && offeredNode.hasNonNull("note")) {
+                        ownNotes++;
+                        assertTrue(node.get("note").asText().startsWith(offeredNode.get("note").asText()),
+                                name + ": the tool's own note stays first: " + node.get("note"));
+                        // and the rest of the object is the slice's answer
+                        offeredNode.fieldNames().forEachRemaining(k -> assertTrue(node.has(k) || "note".equals(k),
+                                name + ": key " + k + " missing beyond the limit: " + beyond));
+                    }
+                } else if (isList) {
                     lists++;
-                } else {
-                    strings++;
+                    assertTrue(node.has("result") || node.has("error"), name + ": " + beyond);
                 }
             }
             ToolRegistry.setMaxToolsPerRequest(0);
-            System.out.println("REAL_SLICES lists=" + lists + " strings=" + strings);
+            System.out.println("REAL_SLICES lists=" + lists + " maps=" + maps + " mapsWithOwnNote=" + ownNotes);
             assertTrue(lists >= 20, "list slices checked: " + lists);
+            assertTrue(ownNotes >= 1, "an object with a note of its own was checked: " + ownNotes);
         }
     }
 

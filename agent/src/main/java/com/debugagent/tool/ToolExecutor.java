@@ -200,13 +200,18 @@ public class ToolExecutor {
             boolean offered = mergedName != null ? registry.isOffered(mergedName) : registry.isOffered(toolName);
             if (!offered) {
                 if (result instanceof Map<?, ?> map) {
-                    if (!map.containsKey("note")) {
+                    // A note of the tool's own stays first; the not-offered sentence follows it.
+                    Object own = map.get("note");
+                    String note = own instanceof String text && !text.isBlank()
+                            ? text + " " + ToolRegistry.notOfferedNote()
+                            : ToolRegistry.notOfferedNote();
+                    if (!note.equals(own)) {
                         @SuppressWarnings("unchecked")
                         Map<String, Object> copy = new LinkedHashMap<>();
                         for (Map.Entry<?, ?> entry : map.entrySet()) {
                             copy.put(String.valueOf(entry.getKey()), entry.getValue());
                         }
-                        copy.put("note", ToolRegistry.notOfferedNote());
+                        copy.put("note", note);
                         result = copy;
                     }
                 } else {
