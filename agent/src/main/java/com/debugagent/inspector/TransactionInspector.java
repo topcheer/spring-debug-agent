@@ -197,7 +197,7 @@ public class TransactionInspector implements ApplicationContextAware {
 
     @DebugTool(description = "Recent transaction execution records from memory.")
     public List<Map<String, Object>> getRecentTransactions(
-            @ToolParam(description = "Maximum entries to return (default 20, max 100).") Integer limit
+            @ToolParam(description = "Entries (default 20, max 100). Only transactions active during a tool call.") Integer limit
     ) {
         int max = limit != null ? Math.min(limit, 100) : 20;
         List<Map<String, Object>> snapshot = new ArrayList<>(transactionHistory);

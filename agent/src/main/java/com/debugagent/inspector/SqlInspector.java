@@ -95,7 +95,7 @@ public class SqlInspector implements ApplicationContextAware {
 
     @DebugTool(description = "Slow SQL queries captured by Hibernate statistics.")
     public List<Map<String, Object>> getSlowSql(
-            @ToolParam(description = "Minimum average execution time in ms (default 10).") Integer minAvgMs
+            @ToolParam(description = "Min avg ms (default 10). Needs Hibernate statistics on.") Integer minAvgMs
     ) {
         List<Map<String, Object>> slowQueries = new ArrayList<>();
         long threshold = minAvgMs != null ? minAvgMs : 10;

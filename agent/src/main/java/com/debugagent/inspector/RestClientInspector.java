@@ -149,7 +149,7 @@ public class RestClientInspector implements ApplicationContextAware {
 
     @DebugTool(description = "Recent outbound HTTP calls made by the application (via RestTemplate).")
     public List<Map<String, Object>> getOutboundRequests(
-            @ToolParam(description = "Maximum entries (default 20, max 100).") Integer limit
+            @ToolParam(description = "Entries (default 20, max 100). RestTemplate calls only; RestClient not captured.") Integer limit
     ) {
         tryRegisterInterceptors();
         int max = limit != null ? Math.min(limit, 100) : 20;
