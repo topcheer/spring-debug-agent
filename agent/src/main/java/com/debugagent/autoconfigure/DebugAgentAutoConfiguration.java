@@ -8,6 +8,7 @@ import com.debugagent.llm.OpenAiClient;
 import com.debugagent.tool.ToolExecutor;
 import com.debugagent.tool.ToolRegistry;
 import com.debugagent.web.AgentController;
+import com.debugagent.web.UncaughtExceptionFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -129,6 +130,39 @@ public class DebugAgentAutoConfiguration {
     @Bean
     public MetricHistoryInspector metricHistoryInspector() {
         return new MetricHistoryInspector();
+    }
+
+    // M10: snapshots, deployment facts, the background CPU profile, the uncaught-exception buffer (pure JDK)
+    @Bean
+    public SnapshotInspector snapshotInspector() {
+        return new SnapshotInspector();
+    }
+
+    @Bean
+    public DeploymentInspector deploymentInspector() {
+        return new DeploymentInspector();
+    }
+
+    @Bean
+    public CpuProfileInspector cpuProfileInspector() {
+        return new CpuProfileInspector();
+    }
+
+    @Bean
+    public RecentErrorsInspector recentErrorsInspector() {
+        return new RecentErrorsInspector();
+    }
+
+    /** Embedded mode's second source for get_recent_errors: what the host's filter chain throws (lowest precedence). */
+    @Bean
+    public FilterRegistrationBean<UncaughtExceptionFilter> uncaughtExceptionFilter() {
+        UncaughtExceptionBuffer.servletFilterInstalled();
+        FilterRegistrationBean<UncaughtExceptionFilter> registration = new FilterRegistrationBean<>(new UncaughtExceptionFilter());
+        registration.setName("debugAgentUncaughtExceptionCapture");
+        registration.addUrlPatterns("/*");
+        registration.setOrder(Ordered.LOWEST_PRECEDENCE);
+        registration.setAsyncSupported(true);
+        return registration;
     }
 
     /**
@@ -583,6 +617,11 @@ public class DebugAgentAutoConfiguration {
         addIfExists(ctx, ResourceLimitsInspector.class, inspectors);
         addIfExists(ctx, NetworkConfigInspector.class, inspectors);
         addIfExists(ctx, MetricHistoryInspector.class, inspectors);
+        // M10: snapshots, deployment facts, background CPU profile, uncaught exceptions (pure JDK)
+        addIfExists(ctx, SnapshotInspector.class, inspectors);
+        addIfExists(ctx, DeploymentInspector.class, inspectors);
+        addIfExists(ctx, CpuProfileInspector.class, inspectors);
+        addIfExists(ctx, RecentErrorsInspector.class, inspectors);
         // LogInspector only exists when Logback is on the classpath (see logInspector()).
         addIfExists(ctx, LogInspector.class, inspectors);
 

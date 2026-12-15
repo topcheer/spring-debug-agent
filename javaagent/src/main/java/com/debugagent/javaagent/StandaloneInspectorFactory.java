@@ -170,6 +170,12 @@ public class StandaloneInspectorFactory {
         // Flight recorder tools over the samples JavaAgentBootstrap's recorder takes (JVM metrics, ERROR log
         // rate with Logback; the host's filter chain is not wrapped here, so its request metrics stay unavailable).
         addInspector(inspectors, new MetricHistoryInspector(false));
+        // M10: snapshots, deployment facts, background CPU profile, uncaught exceptions (the servlet filter
+        // of the embedded mode is not here: javaagent mode does not wrap the host's filter chain)
+        addInspector(inspectors, new SnapshotInspector());
+        addInspector(inspectors, createContextAware(new DeploymentInspector()));
+        addInspector(inspectors, new CpuProfileInspector());
+        addInspector(inspectors, new RecentErrorsInspector());
 
         // WatchPointManager — inject pre-existing Instrumentation
         WatchPointManager wpm = createContextAware(new WatchPointManager());

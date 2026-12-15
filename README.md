@@ -396,6 +396,23 @@ tables below map each view to the old tool (63 merged tools replace 215 slice to
 gate open 109 tools are registered (99 read-only and 10 mutating); a model service whose tool limit is
 below that (128 for some) sets `max-tools-per-request`, which sends the first names in alphabetical order.
 
+### Snapshots, deployment and recent errors (`SnapshotInspector`, `DeploymentInspector`, `CpuProfileInspector`, `RecentErrorsInspector` — 13 tools)
+
+| Tool | Description | Details |
+|---|---|---|
+| `take_snapshot` | Take a memory snapshot (heap, pools, class loading, GC counts) to compare later. | Kept in the agent's memory: the last 20. `memory_pools` (count, used and max bytes) and `class_loading` (loaded, unloaded) are the Spring platform keys. |
+| `list_snapshots` | The memory snapshots taken so far: id, time, label and the metrics each holds. | `metric_keys` names what `compare_snapshots` can compare. |
+| `compare_snapshots` | Compare two memory snapshots: which metrics changed, by how much. | Omitted ids: the latest two; fewer than two exist: `message`. |
+| `take_heap_snapshot` | Take a class histogram (instances and bytes per type) to compare later. | HotSpot's `GC.class_histogram -i` through the diagnostic MBean: `gc_forced` is always false, `tool_cpu_ms` is on the answer; the 300 largest types are kept, the last 10 histograms in memory. Without HotSpot: `available: false` + `reason`. |
+| `compare_heap_snapshots` | Compare two class histograms: which types grew or shrank, by how much. | Omitted ids: the latest two. |
+| `get_leak_candidates` | Types whose instance count grew in every period between the histograms: leak candidates. | `consistency` is the number of periods that grew; fewer than two histograms: `message`. |
+| `get_disk_usage` | Disk space of a path (default: the working directory): total, free, used percent. | `file_store` name and type; a path that cannot be read: `available: false` + `reason`. |
+| `get_build_info` | What runs here: the Java runtime, this agent's version, the Spring Boot version. | `build_time` and `git_commit` need `build-info` / `git.properties` in the application, else `null`. |
+| `get_deployment_info` | Deployment facts: hostname, pid, uptime, container, environment, user, directory. | `container_type` is docker, podman or kubernetes when the usual marks are present; `environment` is the active profiles, else `ENVIRONMENT`/`SPRING_PROFILES_ACTIVE`, else `unknown`. |
+| `start_cpu_profile` | Start sampling the CPU use of every thread in the background; returns at once. | One profile at a time: `already_running` keeps the running one. Samples every 100 ms. |
+| `stop_cpu_profile` | Stop the CPU profile (or read the last finished one) and return the top functions. | `self_ms` is the top frame, `total_ms` counts every sample the function appears in; `calls` is `null` (sampling cannot count calls). |
+| `get_recent_errors` | The last uncaught exceptions of this process, newest first: message, thread, top of the stack. | The buffer holds 500. Sources: `uncaught_exception` always (the default handler, chained to the one that was there); `servlet` in embedded mode only (the agent's lowest-precedence filter). |
+
 ### JVM Diagnostics (`JvmInspector` — 9 tools)
 
 | Tool | Description | Details |
