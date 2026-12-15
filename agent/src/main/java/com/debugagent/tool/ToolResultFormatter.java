@@ -105,24 +105,9 @@ public final class ToolResultFormatter {
      * @return the string the engine writes into the tool message
      */
     public static String format(String serialized, JsonNode tree, int maxChars, ObjectMapper mapper) {
-        return format(serialized, tree, maxChars, mapper, null);
-    }
-
-    /**
-     * The same, with a note to carry into the fallback when the result itself is not an object (an array
-     * cannot carry a key): the executor's "not offered to the model ..." note for a tool outside the limit.
-     */
-    public static String format(String serialized, JsonNode tree, int maxChars, ObjectMapper mapper, String note) {
         int budget = clampBudget(maxChars);
         if (serialized.length() <= budget) {
             return serialized;
-        }
-        if (note != null && tree != null && tree.isArray()) {
-            // the array becomes an object that can carry the note; the rounds then trim that object
-            ObjectNode wrapper = mapper.createObjectNode();
-            wrapper.put("note", note);
-            wrapper.set("items", tree);
-            tree = wrapper;
         }
         try {
             for (int keep : KEEPS) {
@@ -139,7 +124,7 @@ public final class ToolResultFormatter {
         } catch (JsonProcessingException | RuntimeException e) {
             // fall through to the fallback: a result must never come back as half a document
         }
-        return fallback(serialized, budget, mapper, tree, note);
+        return fallback(serialized, budget, mapper, tree);
     }
 
     /** Keys of the top level that the fallback keeps: they explain the result and must not be trimmed away. */
@@ -272,7 +257,7 @@ public final class ToolResultFormatter {
      * The fallback for results that still do not fit after the K = 2 round: never a half document,
      * and sized so that the fallback object itself fits the budget.
      */
-    private static String fallback(String serialized, int budget, ObjectMapper mapper, JsonNode tree, String note) {
+    private static String fallback(String serialized, int budget, ObjectMapper mapper, JsonNode tree) {
         int previewChars = budget >= FALLBACK_FULL_PREVIEW_MIN_BUDGET
                 ? FALLBACK_PREVIEW_CHARS
                 : budget - FALLBACK_PREVIEW_RESERVE;
@@ -286,10 +271,7 @@ public final class ToolResultFormatter {
                 }
             }
         }
-        boolean ownNote = tree != null && tree.isObject() && tree.has("note");
-        if (note != null && !ownNote) {
-            previewChars -= "note".length() + note.length() + 8;
-        }
+
         while (true) {
             ObjectNode fallback = mapper.createObjectNode();
             fallback.put("error", "result too large");
@@ -303,9 +285,6 @@ public final class ToolResultFormatter {
                         fallback.put(key, value.textValue());
                     }
                 }
-            }
-            if (note != null && !ownNote) {
-                fallback.put("note", note);
             }
             String text;
             try {

@@ -122,6 +122,7 @@ class MaxToolsPerRequestTest {
         JsonNode arrayNode = JSON.readTree(arrayTrimmed);
         assertEquals("array", arrayNode.get("view").asText(), arrayTrimmed);
         assertEquals(ToolRegistry.notOfferedNote(), arrayNode.get("note").asText(), arrayTrimmed);
+        assertTrue(arrayNode.has("result"), "the array sits under result: " + arrayTrimmed.substring(0, 120));
         assertTrue(arrayNode.has("truncated") || arrayNode.has("items_truncated")
                         || "result too large".equals(arrayNode.path("error").asText()),
                 "trimmed, one way or the other; keys: " + arrayNode.fieldNames() + " " + arrayTrimmed.substring(0, 120));
@@ -197,8 +198,13 @@ class MaxToolsPerRequestTest {
         assertEquals(ToolRegistry.notOfferedNote(), hidden.get("note").asText());
         assertTrue(hidden.get("note").asText().endsWith("max-tools-per-request=1)"), hidden.toString());
 
-        // A result that is not an object cannot carry a note; it is returned as it is.
-        assertEquals("\"plain string, not a map\"", executor.execute("delta", "{}"));
+        // An answer that is not an object cannot carry a key: it comes wrapped, whatever its shape.
+        JsonNode scalar = JSON.readTree(executor.execute("delta", "{}"));
+        assertEquals(ToolRegistry.notOfferedNote(), scalar.get("note").asText(), scalar.toString());
+        assertEquals("plain string, not a map", scalar.get("result").asText(), scalar.toString());
+        JsonNode smallArray = JSON.readTree(executor.execute("gamma", "{}"));
+        assertEquals(ToolRegistry.notOfferedNote(), smallArray.get("note").asText(), smallArray.toString());
+        assertEquals("c", smallArray.path("result").path("value").asText("c"), smallArray.toString());
 
         // The limit is not a permission: the mutating gate still refuses on its own.
         assertEquals("{\"error\":\"beta is " + ToolRegistry.MUTATING_DISABLED + "\"}", executor.execute("beta", "{}"));

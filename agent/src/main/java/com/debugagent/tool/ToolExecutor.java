@@ -194,24 +194,33 @@ public class ToolExecutor {
             Object result = future.get(timeoutMillis, TimeUnit.MILLISECONDS);
 
             // M10: a tool outside max-tools-per-request still runs; its answer says that the model was
-            // not shown it, so nobody mistakes this for a permission check.
+            // not shown it, so nobody mistakes this for a permission check - whatever the answer's shape:
+            // an object gets a "note" key, an array or a scalar is wrapped as {"note": ..., "result": ...}.
+            // This happens before the result is sized, so the note survives the trimming like any key.
             boolean offered = mergedName != null ? registry.isOffered(mergedName) : registry.isOffered(toolName);
-            // An array cannot carry the note; it goes into the fallback object if the array is trimmed.
-            String arrayNote = !offered && !(result instanceof Map<?, ?>) ? ToolRegistry.notOfferedNote() : null;
-            if (!offered && result instanceof Map<?, ?> map && !map.containsKey("note")) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> copy = new LinkedHashMap<>();
-                for (Map.Entry<?, ?> entry : map.entrySet()) {
-                    copy.put(String.valueOf(entry.getKey()), entry.getValue());
+            if (!offered) {
+                if (result instanceof Map<?, ?> map) {
+                    if (!map.containsKey("note")) {
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> copy = new LinkedHashMap<>();
+                        for (Map.Entry<?, ?> entry : map.entrySet()) {
+                            copy.put(String.valueOf(entry.getKey()), entry.getValue());
+                        }
+                        copy.put("note", ToolRegistry.notOfferedNote());
+                        result = copy;
+                    }
+                } else {
+                    Map<String, Object> wrapped = new LinkedHashMap<>();
+                    wrapped.put("note", ToolRegistry.notOfferedNote());
+                    wrapped.put("result", result);
+                    result = wrapped;
                 }
-                copy.put("note", ToolRegistry.notOfferedNote());
-                result = copy;
             }
 
             JsonNode tree = objectMapper.valueToTree(result);
             JsonNode redactedTree = SecretRedactor.redactJsonNode(tree, objectMapper);
             String jsonResult = ToolResultFormatter.format(
-                    objectMapper.writeValueAsString(redactedTree), redactedTree, maxResultChars, objectMapper, arrayNote);
+                    objectMapper.writeValueAsString(redactedTree), redactedTree, maxResultChars, objectMapper);
             log.info("Tool {} returned {} chars", toolName, jsonResult.length());
             return jsonResult;
 
