@@ -125,11 +125,15 @@ public class ToolExecutor {
         if (toolInfo.isMerged()) {
             return executeMerged(toolInfo, arguments);
         }
-        return execute(toolInfo, arguments, false);
+        return execute(toolInfo, arguments, null);
     }
 
-    /** One tool, looked up already. {@code viaMerge}: a slice tool run for a merged tool; no "not offered" note. */
-    private String execute(ToolMethodInfo toolInfo, String arguments, boolean viaMerge) {
+    /**
+     * One tool, looked up already. {@code mergedName}: the merged tool a slice is run for, else null. The
+     * "not offered" note belongs to the tool the model named, so for a slice it is the merged tool's
+     * standing that counts.
+     */
+    private String execute(ToolMethodInfo toolInfo, String arguments, String mergedName) {
         final String toolName = toolInfo.getName();
 
         // Refused before the arguments are even parsed: a mutating tool must never run while
@@ -191,7 +195,10 @@ public class ToolExecutor {
 
             // M10: a tool outside max-tools-per-request still runs; its answer says that the model was
             // not shown it, so nobody mistakes this for a permission check.
-            if (!viaMerge && result instanceof Map<?, ?> map && !registry.isOffered(toolName) && !map.containsKey("note")) {
+            boolean offered = mergedName != null ? registry.isOffered(mergedName) : registry.isOffered(toolName);
+            // An array cannot carry the note; it goes into the fallback object if the array is trimmed.
+            String arrayNote = !offered && !(result instanceof Map<?, ?>) ? ToolRegistry.notOfferedNote() : null;
+            if (!offered && result instanceof Map<?, ?> map && !map.containsKey("note")) {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> copy = new LinkedHashMap<>();
                 for (Map.Entry<?, ?> entry : map.entrySet()) {
@@ -204,7 +211,7 @@ public class ToolExecutor {
             JsonNode tree = objectMapper.valueToTree(result);
             JsonNode redactedTree = SecretRedactor.redactJsonNode(tree, objectMapper);
             String jsonResult = ToolResultFormatter.format(
-                    objectMapper.writeValueAsString(redactedTree), redactedTree, maxResultChars, objectMapper);
+                    objectMapper.writeValueAsString(redactedTree), redactedTree, maxResultChars, objectMapper, arrayNote);
             log.info("Tool {} returned {} chars", toolName, jsonResult.length());
             return jsonResult;
 
@@ -258,7 +265,7 @@ public class ToolExecutor {
             return errorJson("unknown view '" + view + "' for " + merged.getName()
                     + "; views: " + String.join(", ", merged.getViewTargets().keySet()));
         }
-        String result = execute(member, args.toString(), true);
+        String result = execute(member, args.toString(), merged.getName());
         try {
             com.fasterxml.jackson.databind.JsonNode tree = objectMapper.readTree(result);
             if (tree instanceof com.fasterxml.jackson.databind.node.ObjectNode object) {

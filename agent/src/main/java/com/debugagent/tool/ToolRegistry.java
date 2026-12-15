@@ -257,10 +257,13 @@ public class ToolRegistry {
     public static void logOffering() {
         Offering offering = lastOffering;
         if (offering.maxToolsPerRequest() > 0) {
-            log.info("Tool definitions per request: {} of {} (debug-agent.llm.max-tools-per-request={}, "
-                            + "alphabetical prefix of the tool names); {} not offered",
-                    offering.offered(), offering.registered() - offering.notOffered(), offering.maxToolsPerRequest(),
-                    offering.notOffered());
+            int visible = offering.offered() + offering.notOffered();
+            int hiddenByGate = offering.registered() - visible;
+            log.info("Tool definitions per request: {} of {} visible (debug-agent.llm.max-tools-per-request={}, "
+                            + "alphabetical prefix of the tool names); {} not offered by the limit"
+                            + (hiddenByGate > 0 ? "; {} hidden by the mutating-tool gate" : ""),
+                    offering.offered(), visible, offering.maxToolsPerRequest(), offering.notOffered(),
+                    hiddenByGate > 0 ? hiddenByGate : null);
         }
     }
 

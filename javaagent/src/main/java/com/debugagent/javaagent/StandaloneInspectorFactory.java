@@ -105,7 +105,7 @@ public class StandaloneInspectorFactory {
         log.info("Standalone agent initialized: {} tools ({} offered to the LLM, mutating tools {})",
                 registry.toolCount(), registry.visibleToolCount(),
                 ToolRegistry.isAllowMutatingTools() ? "enabled" : "disabled");
-        ToolRegistry.logOffering();
+        // the per-request line is logged by the engine, which both modes build
         lastToolCount = registry.toolCount();
 
         return engine;

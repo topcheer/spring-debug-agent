@@ -20,6 +20,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class MaxToolsPerRequestTest {
 
+    public static final class HugeTools {
+        @DebugTool(description = "huge")
+        public java.util.List<java.util.Map<String, Object>> huge() {
+            java.util.List<java.util.Map<String, Object>> out = new java.util.ArrayList<>();
+            for (int i = 0; i < 600; i++) {
+                out.add(java.util.Map.of("name", "thread-" + i, "stack", "x".repeat(400)));
+            }
+            return out;
+        }
+
+        @DebugTool(description = "huge with message")
+        public java.util.Map<String, Object> hugeWithMessage() {
+            java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+            out.put("message", "the window had no samples");
+            for (int i = 0; i < 600; i++) {
+                out.put("thread" + i, "x".repeat(400));
+            }
+            return out;
+        }
+    }
+
     public static final class SortedTools {
         @DebugTool(description = "alpha")
         public java.util.Map<String, Object> alpha() { return java.util.Map.of("value", "a"); }
@@ -50,6 +71,86 @@ class MaxToolsPerRequestTest {
     void reset() {
         ToolRegistry.setMaxToolsPerRequest(0);
         ToolRegistry.setAllowMutatingTools(false);
+    }
+
+    @Test
+    void aTrimmedResultKeepsTheNoteAndTheTopLevelMessage() throws Exception {
+        ToolRegistry registry = new ToolRegistry();
+        registry.register(new HugeTools());
+        ToolRegistry.setMaxToolsPerRequest(1);          // huge_with_message is outside the limit
+        int budget = 4000;
+        ToolExecutor executor = new ToolExecutor(registry, 30, budget);
+
+        String trimmed = executor.execute("huge_with_message", "{}");
+        JsonNode node = JSON.readTree(trimmed);
+        assertEquals("result too large", node.get("error").asText(), trimmed);
+        assertEquals(ToolRegistry.notOfferedNote(), node.get("note").asText(), "the note survives the trimming: " + trimmed);
+        assertEquals("the window had no samples", node.get("message").asText(), trimmed);
+        assertTrue(trimmed.length() <= budget, "still within the budget: " + trimmed.length());
+        assertTrue(node.get("preview").asText().length() < 4000, "the content itself is only in the preview head");
+    }
+
+    @Test
+    void aMergedToolBeyondTheLimitKeepsTheNoteOnItsViewsAnswer() throws Exception {
+        ToolRegistry registry = new ToolRegistry();
+        registry.register(new HugeTools());
+        registry.register(new SortedTools());           // alpha is the first name: get_huge is beyond the limit
+        java.util.LinkedHashMap<String, String> views = new java.util.LinkedHashMap<>();
+        views.put("map", "huge_with_message");
+        views.put("array", "huge");
+        registry.applyMerges(List.of(new MergedTools.Group("get_huge", "huge things.", views)));
+
+        ToolRegistry.setMaxToolsPerRequest(1);          // offered: the first name only (get_huge is after huge)
+        registry.getAllToolDefinitions();
+        assertTrue(!registry.isOffered("get_huge"), "get_huge must be beyond the limit for this test");
+        String trimmed = new ToolExecutor(registry, 30, 4000).execute("get_huge", "{}");
+        JsonNode node = JSON.readTree(trimmed);
+        assertEquals("map", node.get("view").asText(), trimmed);
+        assertEquals("result too large", node.get("error").asText(), trimmed);
+        assertEquals(ToolRegistry.notOfferedNote(), node.get("note").asText(), trimmed);
+        assertEquals("the window had no samples", node.get("message").asText(), trimmed);
+
+        // a view that answers with an array cannot carry the note on the array; the trimmed object has it
+        ToolRegistry arrays = new ToolRegistry();
+        arrays.register(new HugeTools());
+        arrays.register(new SortedTools());
+        arrays.applyMerges(List.of(new MergedTools.Group("get_zz_huge", "huge arrays.",
+                new java.util.LinkedHashMap<>(java.util.Map.of("array", "huge")))));
+        arrays.getAllToolDefinitions();
+        assertTrue(!arrays.isOffered("get_zz_huge"), "beyond the limit");
+        String arrayTrimmed = new ToolExecutor(arrays, 30, 4000).execute("get_zz_huge", "{}");
+        JsonNode arrayNode = JSON.readTree(arrayTrimmed);
+        assertEquals("array", arrayNode.get("view").asText(), arrayTrimmed);
+        assertEquals(ToolRegistry.notOfferedNote(), arrayNode.get("note").asText(), arrayTrimmed);
+        assertTrue(arrayNode.has("truncated") || arrayNode.has("items_truncated")
+                        || "result too large".equals(arrayNode.path("error").asText()),
+                "trimmed, one way or the other; keys: " + arrayNode.fieldNames() + " " + arrayTrimmed.substring(0, 120));
+        assertTrue(arrayTrimmed.length() <= 4000, "within the budget: " + arrayTrimmed.length());
+    }
+
+    @Test
+    void theStartUpLineCountsTheVisibleToolsAndSaysWhatTheGateHid() {
+        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ToolRegistry.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new ch.qos.logback.core.read.ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            registry.getAllToolDefinitions();   // 4 registered, 3 visible, 1 mutating tool hidden by its gate
+            ToolRegistry.setMaxToolsPerRequest(2);
+            registry.getAllToolDefinitions();
+            ToolRegistry.logOffering();
+            ToolRegistry.logOffering();
+            assertEquals(2, appender.list.size());
+            String line = appender.list.get(0).getFormattedMessage();
+            assertEquals("Tool definitions per request: 2 of 3 visible (debug-agent.llm.max-tools-per-request=2, "
+                    + "alphabetical prefix of the tool names); 1 not offered by the limit; 1 hidden by the mutating-tool gate", line);
+            ToolRegistry.setMaxToolsPerRequest(0);
+            registry.getAllToolDefinitions();   // production logs right after the definitions are built
+            ToolRegistry.logOffering();
+            assertEquals(2, appender.list.size(), "no line without a limit");
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     @Test
