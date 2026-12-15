@@ -396,7 +396,7 @@ tables below map each view to the old tool (63 merged tools replace 215 slice to
 gate open 109 tools are registered (99 read-only and 10 mutating); a model service whose tool limit is
 below that (128 for some) sets `max-tools-per-request`, which sends the first names in alphabetical order.
 
-### Snapshots, deployment and recent errors (`SnapshotInspector`, `DeploymentInspector`, `CpuProfileInspector`, `RecentErrorsInspector` — 13 tools)
+### Snapshots, deployment and recent errors (`SnapshotInspector`, `DeploymentInspector`, `CpuProfileInspector`, `RecentErrorsInspector` — 12 tools)
 
 | Tool | Description | Details |
 |---|---|---|
