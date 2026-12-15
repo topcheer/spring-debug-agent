@@ -147,9 +147,9 @@ public class RestClientInspector implements ApplicationContextAware {
 
     // ==================== Tools ====================
 
-    @DebugTool(description = "Get recent outbound HTTP calls made by the application (via RestTemplate). Shows URL, method, status code, duration, and target host. Requires RestTemplate to be in use.")
+    @DebugTool(description = "Recent outbound HTTP calls made by the application (via RestTemplate).")
     public List<Map<String, Object>> getOutboundRequests(
-            @ToolParam(description = "Maximum entries (default 20, max 100)") Integer limit
+            @ToolParam(description = "Maximum entries (default 20, max 100).") Integer limit
     ) {
         tryRegisterInterceptors();
         int max = limit != null ? Math.min(limit, 100) : 20;
@@ -159,10 +159,10 @@ public class RestClientInspector implements ApplicationContextAware {
         return snapshot;
     }
 
-    @DebugTool(description = "Get the slowest outbound HTTP calls sorted by duration. Useful for finding slow third-party API dependencies or timeout-prone services.")
+    @DebugTool(description = "Slowest outbound HTTP calls sorted by duration.")
     public List<Map<String, Object>> getSlowOutboundRequests(
-            @ToolParam(description = "Maximum entries (default 10)") Integer limit,
-            @ToolParam(description = "Minimum duration in ms (default 500)") Integer minDurationMs
+            @ToolParam(description = "Maximum entries (default 10).") Integer limit,
+            @ToolParam(description = "Minimum duration in ms (default 500).") Integer minDurationMs
     ) {
         tryRegisterInterceptors();
         int max = limit != null ? Math.min(limit, 50) : 10;
@@ -182,7 +182,7 @@ public class RestClientInspector implements ApplicationContextAware {
         return slow;
     }
 
-    @DebugTool(description = "Get outbound HTTP call statistics: total calls, success rate, average/P95/P99 latency, grouped by target host. Useful for assessing third-party API health.")
+    @DebugTool(description = "Outbound HTTP call statistics: total calls, success rate, average/P95/P99 latency, grouped by target host.")
     public Map<String, Object> getOutboundRequestStats() {
         tryRegisterInterceptors();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -232,9 +232,9 @@ public class RestClientInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get outbound HTTP call errors: exceptions, timeouts, and 4xx/5xx responses. Shows which external services are failing and why.")
+    @DebugTool(description = "Outbound HTTP call errors: exceptions, timeouts, and 4xx/5xx responses.")
     public List<Map<String, Object>> getOutboundErrors(
-            @ToolParam(description = "Maximum entries (default 50)") Integer limit
+            @ToolParam(description = "Maximum entries (default 50).") Integer limit
     ) {
         tryRegisterInterceptors();
         int max = limit != null ? Math.min(limit, 100) : 50;

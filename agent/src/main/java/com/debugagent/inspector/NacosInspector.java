@@ -23,9 +23,7 @@ public class NacosInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all Nacos registered services and their instances: service name, "
-            + "instance IP:port, healthy status, weight, cluster name, and metadata. "
-            + "Useful for diagnosing service registration failures or instance not discovered.")
+    @DebugTool(description = "Nacos registered services and their instances: service name, instance IP:port, healthy status, weight, cluster name, and metadata.")
     public List<Map<String, Object>> getNacosServices() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -93,13 +91,10 @@ public class NacosInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get Nacos configuration by dataId, group, and namespace. "
-            + "Returns the raw configuration content, type (yaml/properties/json), "
-            + "and last modified time. Useful for verifying config content and "
-            + "diagnosing configuration not taking effect.")
+    @DebugTool(description = "Nacos configuration by dataId, group, and namespace.")
     public Map<String, Object> getNacosConfig(
-            @ToolParam(description = "Configuration data ID (e.g., 'application.yml')") String dataId,
-            @ToolParam(description = "Configuration group (default: 'DEFAULT_GROUP')") String group
+            @ToolParam(description = "Configuration data ID (e.g., 'application.yml').") String dataId,
+            @ToolParam(description = "Configuration group (default: 'DEFAULT_GROUP').") String group
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -129,9 +124,7 @@ public class NacosInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all Nacos namespaces: namespace ID, name, and config count. "
-            + "The default namespace has empty ID. Useful for verifying multi-tenant "
-            + "configuration isolation and namespace routing.")
+    @DebugTool(description = "Nacos namespaces: namespace ID, name, and config count.")
     public List<Map<String, Object>> getNacosNamespaces() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -171,9 +164,7 @@ public class NacosInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Check Nacos server connectivity and client health: server address, "
-            + "client status (UP/DOWN), connection info, and whether the client is "
-            + "successfully registered. Essential for diagnosing Nacos connection failures.")
+    @DebugTool(description = "Nacos server connectivity and client health.")
     public Map<String, Object> getNacosHealth() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -225,9 +216,7 @@ public class NacosInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect Nacos configuration change listeners: which dataIds are being watched, "
-            + "listener class names, and the configuration properties bound to Nacos config. "
-            + "Useful for debugging why a configuration change didn't take effect.")
+    @DebugTool(description = "Nacos configuration change listeners.")
     public List<Map<String, Object>> getNacosConfigListeners() {
         List<Map<String, Object>> result = new ArrayList<>();
 

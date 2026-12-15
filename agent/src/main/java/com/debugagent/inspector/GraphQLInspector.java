@@ -50,7 +50,7 @@ public class GraphQLInspector implements ApplicationContextAware {
         }
     }
 
-    @DebugTool(description = "Show GraphQL schema overview: query, mutation, and subscription root types plus the entity/object types and their field names. Useful for auditing what the API exposes.")
+    @DebugTool(description = "GraphQL schema overview: query, mutation, and subscription root types plus the entity/object types and their field names.")
     public Map<String, Object> getGraphqlSchema() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -96,9 +96,9 @@ public class GraphQLInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Recent GraphQL queries captured in memory (ring buffer, max 200 entries): operation name, query string, variables, duration, and error count. Useful for understanding what the agent has been executing.")
+    @DebugTool(description = "Recent GraphQL queries captured in memory (ring buffer, max 200 entries): operation name, query string, variables, duration, and error count.")
     public List<Map<String, Object>> getGraphqlQueries(
-            @ToolParam(description = "Max number of queries to return (default 50)") Integer limit
+            @ToolParam(description = "Max number of queries to return (default 50).") Integer limit
     ) {
         int n = limit != null ? Math.min(limit, MAX_QUERIES) : 50;
         List<Map<String, Object>> snapshot;
@@ -114,7 +114,7 @@ public class GraphQLInspector implements ApplicationContextAware {
         return snapshot;
     }
 
-    @DebugTool(description = "All GraphQL errors from recent queries: message, path, locations, and extensions. Filters out error-free queries. Useful for diagnosing resolver or validation failures.")
+    @DebugTool(description = "All GraphQL errors from recent queries: message, path, locations, and extensions.")
     public List<Map<String, Object>> getGraphqlErrors() {
         List<Map<String, Object>> allErrors = new ArrayList<>();
         synchronized (lock) {

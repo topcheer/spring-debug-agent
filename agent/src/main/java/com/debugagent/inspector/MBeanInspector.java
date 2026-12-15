@@ -22,9 +22,9 @@ public class MBeanInspector {
         this.mbeanServer = ManagementFactory.getPlatformMBeanServer();
     }
 
-    @DebugTool(description = "List all registered JMX MBeans grouped by domain. Returns ObjectName, description, and attribute count. Useful for discovering what components (Tomcat, HikariCP, Hibernate, etc.) are registered.")
+    @DebugTool(description = "JMX MBeans grouped by domain.")
     public Map<String, Object> listMBeans(
-            @ToolParam(description = "Filter by domain name (e.g., 'com.zaxxer.hikari', 'org.apache.tomcat'). Leave empty for all.") String domainFilter
+            @ToolParam(description = "Filter by domain name (e.g., 'com.zaxxer.hikari', 'org.apache.tomcat').") String domainFilter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {
@@ -70,9 +70,9 @@ public class MBeanInspector {
         return result;
     }
 
-    @DebugTool(description = "Read all attributes of a specific JMX MBean. Use list_mbeans first to find the ObjectName. Returns attribute name, type, and current value.")
+    @DebugTool(description = "Attributes of a specific JMX MBean.")
     public Map<String, Object> getMBeanAttributes(
-            @ToolParam(description = "MBean ObjectName, e.g., 'com.zaxxer.hikari:type=Pool (HikariPool-1)'", required = true) String objectName
+            @ToolParam(description = "MBean ObjectName, e.g., 'com.zaxxer.hikari:type=Pool (HikariPool-1)'.", required = true) String objectName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {
@@ -113,10 +113,10 @@ public class MBeanInspector {
         return result;
     }
 
-    @DebugTool(description = "Read a single attribute value from a JMX MBean. Faster than get_mbean_attributes when you know exactly what you need.")
+    @DebugTool(description = "A single attribute value from a JMX MBean.")
     public Map<String, Object> getMBeanAttribute(
-            @ToolParam(description = "MBean ObjectName", required = true) String objectName,
-            @ToolParam(description = "Attribute name to read", required = true) String attributeName
+            @ToolParam(description = "MBean ObjectName.", required = true) String objectName,
+            @ToolParam(description = "Attribute name to read.", required = true) String attributeName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {
@@ -135,11 +135,11 @@ public class MBeanInspector {
         return result;
     }
 
-    @DebugTool(mutating = true, description = "Invoke an operation on a JMX MBean. Use list_mbeans to discover available operations. Parameters are passed as a JSON array of strings.")
+    @DebugTool(mutating = true, description = "Invoke an operation on a JMX MBean.")
     public Map<String, Object> invokeMBeanOperation(
-            @ToolParam(description = "MBean ObjectName", required = true) String objectName,
-            @ToolParam(description = "Operation name to invoke", required = true) String operationName,
-            @ToolParam(description = "JSON array of string parameters, e.g. [\"arg1\",\"arg2\"]. Leave empty for no-arg operations.") String paramsJson
+            @ToolParam(description = "MBean ObjectName.", required = true) String objectName,
+            @ToolParam(description = "Operation name to invoke.", required = true) String operationName,
+            @ToolParam(description = "JSON array of string parameters, e.g.") String paramsJson
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {

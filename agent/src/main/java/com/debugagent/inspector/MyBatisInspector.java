@@ -22,10 +22,7 @@ public class MyBatisInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Inspect MyBatis global configuration settings: cacheEnabled, lazyLoadingEnabled, "
-            + "aggressiveLazyLoading, multipleResultSetsEnabled, useColumnLabel, useGeneratedKeys, "
-            + "defaultExecutorType, defaultStatementTimeout, mapUnderscoreToCamelCase, vfsProvider. "
-            + "Useful for diagnosing configuration-related query issues.")
+    @DebugTool(description = "MyBatis global configuration settings.")
     public Map<String, Object> getMyBatisConfiguration() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -89,9 +86,7 @@ public class MyBatisInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all MyBatis mapped statements: statement ID, SQL command type (SELECT/INSERT/UPDATE/DELETE), "
-            + "and source resource (XML mapper file or annotation). "
-            + "Useful for verifying mapper registration and diagnosing 'Invalid bound statement' errors.")
+    @DebugTool(description = "MyBatis mapped statements: statement ID, SQL command type (SELECT/INSERT/UPDATE/DELETE), and source resource (XML mapper file or annotation).")
     public List<Map<String, Object>> getMyBatisMappers() {
         List<Map<String, Object>> mappers = new ArrayList<>();
 
@@ -133,10 +128,7 @@ public class MyBatisInspector implements ApplicationContextAware {
         return mappers;
     }
 
-    @DebugTool(description = "Inspect MyBatis interceptor (plugin) chain: each interceptor's class, "
-            + "signature (which methods it intercepts), and ordering. "
-            + "Useful for diagnosing SQL pagination, audit logging, or performance monitoring plugins "
-            + "that may interfere with query execution.")
+    @DebugTool(description = "MyBatis interceptor (plugin) chain: each interceptor's class, signature (which methods it intercepts), and ordering.")
     public List<Map<String, Object>> getMyBatisInterceptors() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -187,10 +179,7 @@ public class MyBatisInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect MyBatis SqlSessionFactory and SqlSessionTemplate configuration: "
-            + "data source, transaction factory, environment, database ID provider, "
-            + "and object factory. Useful for diagnosing transaction or connection pool issues "
-            + "in MyBatis applications.")
+    @DebugTool(description = "MyBatis SqlSessionFactory and SqlSessionTemplate: data source, transaction factory, environment.")
     public Map<String, Object> getMyBatisSqlSessionInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -247,10 +236,7 @@ public class MyBatisInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect MyBatis cache configuration: second-level cache settings for each namespace, "
-            + "cache implementation class, eviction strategy (LRU/FIFO/SOFT/WEAK), flush interval, "
-            + "size, read-write status. Useful for diagnosing cache hit rate issues or "
-            + "stale data problems in MyBatis applications.")
+    @DebugTool(description = "MyBatis second-level cache settings per namespace: implementation, eviction, flush interval and size.")
     public List<Map<String, Object>> getMyBatisCacheConfig() {
         List<Map<String, Object>> result = new ArrayList<>();
 

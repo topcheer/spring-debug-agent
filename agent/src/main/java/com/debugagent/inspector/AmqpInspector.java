@@ -37,9 +37,7 @@ public class AmqpInspector implements ApplicationContextAware {
         return cf;
     }
 
-    @DebugTool(description = "List all RabbitMQ queues: queue name, durable, exclusive, auto-delete, "
-            + "arguments, and consumer count. Reads from RabbitAdmin queue properties or Spring bean definitions. "
-            + "Useful for verifying queue declaration and diagnosing missing queue issues.")
+    @DebugTool(description = "RabbitMQ queues: queue name, durable, exclusive, auto-delete, arguments, and consumer count.")
     public List<Map<String, Object>> getAmqpQueues() {
         List<Map<String, Object>> result = new ArrayList<>();
         Object admin = getRabbitAdmin();
@@ -90,9 +88,7 @@ public class AmqpInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect RabbitMQ consumers: listener container info, queue names, "
-            + "concurrent consumers, prefetch count, acknowledge mode, and message listener class. "
-            + "Useful for diagnosing consumer not receiving messages or concurrency issues.")
+    @DebugTool(description = "RabbitMQ consumers: container, queue, concurrency, prefetch, acknowledge mode and message count.")
     public List<Map<String, Object>> getAmqpConsumers() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -147,9 +143,7 @@ public class AmqpInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect RabbitMQ connection factory details: host, port, virtual host, "
-            + "username, connection timeout, channel cache size, active connections/channels. "
-            + "Useful for diagnosing connection issues, channel exhaustion, or pool sizing problems.")
+    @DebugTool(description = "RabbitMQ connection factory details: host, port, virtual host, username, connection timeout, channel cache size, active connections/channels.")
     public Map<String, Object> getAmqpConnectionInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
         Object cf = getConnectionFactory();
@@ -212,9 +206,7 @@ public class AmqpInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all RabbitMQ exchanges: exchange name, type (direct/fanout/topic/headers), "
-            + "durable, auto-delete, and bindings. Useful for verifying exchange topology "
-            + "and diagnosing message routing failures.")
+    @DebugTool(description = "RabbitMQ exchanges: exchange name, type (direct/fanout/topic/headers), durable, auto-delete, and bindings.")
     public List<Map<String, Object>> getAmqpExchanges() {
         List<Map<String, Object>> result = new ArrayList<>();
         Object admin = getRabbitAdmin();
@@ -245,10 +237,7 @@ public class AmqpInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get RabbitTemplate configuration and send/receive statistics: "
-            + "exchange, routing key, reply timeout, confirm callback, returns callback, "
-            + "and message converter. Useful for diagnosing message publishing issues "
-            + "or publisher confirm/return configuration.")
+    @DebugTool(description = "RabbitTemplate configuration and send/receive statistics.")
     public Map<String, Object> getAmqpTemplateInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 

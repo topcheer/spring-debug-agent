@@ -21,7 +21,7 @@ public class DistributedCacheInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List distributed cache cluster members: address, UUID, and local member flag. Works with Hazelcast and Infinispan embedded caches. Useful for diagnosing cluster splits or membership issues.")
+    @DebugTool(description = "Distributed cache cluster members: address, UUID, and local member flag.")
     public List<Map<String, Object>> getDistributedCacheMembers() {
         List<Map<String, Object>> members = new ArrayList<>();
 
@@ -85,7 +85,7 @@ public class DistributedCacheInspector implements ApplicationContextAware {
         return members;
     }
 
-    @DebugTool(description = "Get distributed cache statistics: entry count, hit/miss ratio, backup entry count, locked entry count, plus the list of distributed maps (or caches) and their sizes. Works with Hazelcast and Infinispan.")
+    @DebugTool(description = "Distributed cache statistics: entries, hit/miss ratio, backups, and per-map sizes.")
     public Map<String, Object> getDistributedCacheStats() {
         Map<String, Object> result = new LinkedHashMap<>();
 

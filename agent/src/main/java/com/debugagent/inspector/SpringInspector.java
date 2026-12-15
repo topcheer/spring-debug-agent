@@ -27,9 +27,9 @@ public class SpringInspector implements ApplicationContextAware {
 
     // ==================== Bean Tools ====================
 
-    @DebugTool(description = "List all Spring beans. Returns bean name, type, and scope. Optional filter by type name.")
+    @DebugTool(description = "Spring beans.")
     public List<Map<String, Object>> getAllBeans(
-            @ToolParam(description = "Filter beans by type name (case-insensitive partial match). Leave empty for all.") String typeFilter
+            @ToolParam(description = "Filter beans by type name (case-insensitive partial match).") String typeFilter
     ) {
         List<Map<String, Object>> beans = new ArrayList<>();
         String[] names = ctx.getBeanDefinitionNames();
@@ -60,9 +60,9 @@ public class SpringInspector implements ApplicationContextAware {
         return beans;
     }
 
-    @DebugTool(description = "Get detailed information about a specific Spring bean, including its fields and current values.")
+    @DebugTool(description = "Information about a specific Spring bean, including its fields and current values.")
     public Map<String, Object> getBeanDetails(
-            @ToolParam(description = "The bean name or type name", required = true) String beanName
+            @ToolParam(description = "The bean name or type name.", required = true) String beanName
     ) {
         Object bean = resolveBean(beanName);
         if (bean == null) {
@@ -111,9 +111,9 @@ public class SpringInspector implements ApplicationContextAware {
         return info;
     }
 
-    @DebugTool(description = "Get all Spring beans that depend on the specified bean, and all beans it depends on.")
+    @DebugTool(description = "Spring beans that depend on the specified bean, and all beans it depends on.")
     public Map<String, Object> getBeanDependencies(
-            @ToolParam(description = "The bean name", required = true) String beanName
+            @ToolParam(description = "The bean name.", required = true) String beanName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -138,9 +138,9 @@ public class SpringInspector implements ApplicationContextAware {
 
     // ==================== Configuration Tools ====================
 
-    @DebugTool(description = "Get the value of a specific configuration property. Works with application.yml, environment variables, and command-line args.")
+    @DebugTool(description = "Value of a specific configuration property.")
     public Map<String, Object> getProperty(
-            @ToolParam(description = "Property key, e.g. 'spring.datasource.url'", required = true) String key
+            @ToolParam(description = "Property key, e.g.", required = true) String key
     ) {
         Environment env = ctx.getEnvironment();
         String value = env.getProperty(key);
@@ -165,9 +165,9 @@ public class SpringInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Search configuration properties by key pattern. Returns all matching property keys and values (sensitive values masked).")
+    @DebugTool(description = "Search configuration properties by key pattern.")
     public List<Map<String, Object>> searchProperties(
-            @ToolParam(description = "Search keyword or pattern (case-insensitive)", required = true) String keyword
+            @ToolParam(description = "Search keyword or pattern (case-insensitive).", required = true) String keyword
     ) {
         Environment env = ctx.getEnvironment();
         List<Map<String, Object>> results = new ArrayList<>();
@@ -200,7 +200,7 @@ public class SpringInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Get all active Spring profiles and all defined profiles.")
+    @DebugTool(description = "Active Spring profiles and all defined profiles.")
     public Map<String, Object> getActiveProfiles() {
         Environment env = ctx.getEnvironment();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -211,7 +211,7 @@ public class SpringInspector implements ApplicationContextAware {
 
     // ==================== Context Info ====================
 
-    @DebugTool(description = "Get basic info about the Spring ApplicationContext: startup date, bean count, parent context, etc.")
+    @DebugTool(description = "The Spring ApplicationContext: startup date, bean count, parent, and the running mode.")
     public Map<String, Object> getContextInfo() {
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("applicationName", ctx.getApplicationName());
@@ -300,9 +300,9 @@ public class SpringInspector implements ApplicationContextAware {
 
     // ==================== Bean Methods & Annotations ====================
 
-    @DebugTool(description = "List all public methods of a Spring bean, including parameter types and return type. Useful for understanding a bean's API without reading source code.")
+    @DebugTool(description = "Public methods of a Spring bean, including parameter types and return type.")
     public List<Map<String, Object>> getBeanMethods(
-            @ToolParam(description = "Bean name or type", required = true) String beanName
+            @ToolParam(description = "Bean name or type.", required = true) String beanName
     ) {
         Object bean = resolveBean(beanName);
         if (bean == null) {
@@ -366,9 +366,9 @@ public class SpringInspector implements ApplicationContextAware {
         return methods;
     }
 
-    @DebugTool(description = "Get all annotations on a Spring bean class and its fields. Shows @Transactional, @Cacheable, @Scheduled, @Service, etc. Useful for understanding a bean's behavior configuration.")
+    @DebugTool(description = "Annotations on a Spring bean class and its fields.")
     public Map<String, Object> getBeanAnnotations(
-            @ToolParam(description = "Bean name or type", required = true) String beanName
+            @ToolParam(description = "Bean name or type.", required = true) String beanName
     ) {
         Object bean = resolveBean(beanName);
         if (bean == null) {
@@ -425,9 +425,9 @@ public class SpringInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get all configuration properties from a specific property source (e.g., 'applicationConfig', 'systemEnvironment', 'commandLineArgs'). More detailed than get_property.")
+    @DebugTool(description = "Configuration properties of one property source, by source name such as 'systemEnvironment'.")
     public Map<String, Object> getEnvironmentProperties(
-            @ToolParam(description = "Filter by property source name (case-insensitive partial match). Leave empty to list all sources.") String sourceFilter
+            @ToolParam(description = "Property source name, e.g. 'systemEnvironment'; omitted: every source.") String sourceFilter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

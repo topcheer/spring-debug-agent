@@ -69,10 +69,10 @@ public class EventInspector implements ApplicationContextAware {
         }
     }
 
-    @DebugTool(description = "Get recently published Spring Application Events from memory. Shows event type, source, timestamp, and payload. Useful for debugging event-driven flows.")
+    @DebugTool(description = "Recently published Spring Application Events from memory.")
     public Map<String, Object> getRecentEvents(
-            @ToolParam(description = "Filter by event type name (case-insensitive partial match, e.g., 'Order', 'ContextRefreshed')") String typeFilter,
-            @ToolParam(description = "Maximum number of events to return (default 20)") Integer limit
+            @ToolParam(description = "Event type or package prefix; omitted: every event type.") String typeFilter,
+            @ToolParam(description = "Maximum number of events to return (default 20).") Integer limit
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         int max = limit != null && limit > 0 ? limit : 20;
@@ -95,9 +95,9 @@ public class EventInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all registered ApplicationEvent listeners with the event types they handle. Useful for understanding event-driven architecture and finding missing or duplicate handlers.")
+    @DebugTool(description = "ApplicationEvent listeners with the event types they handle.")
     public List<Map<String, Object>> getEventListeners(
-            @ToolParam(description = "Filter by event type name. Leave empty for all.") String typeFilter
+            @ToolParam(description = "Filter by event type name.") String typeFilter
     ) {
         List<Map<String, Object>> result = new ArrayList<>();
         if (ctx == null) {

@@ -22,7 +22,7 @@ public class BatchInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all registered Spring Batch jobs: job name, instance count, and latest execution status. Inspects Job beans plus JobRegistry / JobRepository when available.")
+    @DebugTool(description = "Spring Batch jobs: job name, instance count, and latest execution status.")
     public List<Map<String, Object>> getBatchJobs() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -87,10 +87,10 @@ public class BatchInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "List recent executions for a Spring Batch job: start/end time, status, exit code, and step count.")
+    @DebugTool(description = "Recent executions for a Spring Batch job: start/end time, status, exit code, and step count.")
     public List<Map<String, Object>> getBatchJobExecutions(
-            @ToolParam(description = "Job name") String jobName,
-            @ToolParam(description = "Maximum executions to return (default 10)", required = false) Integer limit
+            @ToolParam(description = "Job name.") String jobName,
+            @ToolParam(description = "Maximum executions to return (default 10).", required = false) Integer limit
     ) {
         List<Map<String, Object>> results = new ArrayList<>();
         int max = limit != null && limit > 0 ? limit : 10;
@@ -144,9 +144,9 @@ public class BatchInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Get step-level statistics for a Spring Batch job: reads, writes, commits, rollbacks, and duration per step.")
+    @DebugTool(description = "Step-level statistics for a Spring Batch job: reads, writes, commits, rollbacks, and duration per step.")
     public List<Map<String, Object>> getBatchStepStats(
-            @ToolParam(description = "Job name") String jobName
+            @ToolParam(description = "Job name.") String jobName
     ) {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -206,7 +206,7 @@ public class BatchInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "List all failed Spring Batch executions across every job with exception details. Useful for triaging batch outages.")
+    @DebugTool(description = "Failed Spring Batch executions across every job with exception details.")
     public List<Map<String, Object>> getBatchFailures() {
         List<Map<String, Object>> results = new ArrayList<>();
 

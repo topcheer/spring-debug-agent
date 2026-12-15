@@ -39,7 +39,7 @@ public class QuartzInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all Quartz jobs (JobDetail): name, group, job class, durability, requestsRecovery, and description.")
+    @DebugTool(description = "Quartz jobs (JobDetail): name, group, job class, durability, requestsRecovery, and description.")
     public List<Map<String, Object>> getQuartzJobs() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -96,7 +96,7 @@ public class QuartzInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "List all Quartz triggers: name, group, type (Simple/Cron), next/previous fire time, priority, and misfire instruction.")
+    @DebugTool(description = "Quartz triggers: name, group, type (Simple/Cron), next/previous fire time, priority, and misfire instruction.")
     public List<Map<String, Object>> getQuartzTriggers() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -155,10 +155,10 @@ public class QuartzInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Recently executed Quartz jobs: name, group, start/end time, duration, result, and any exception. Captured via an internal JobListener installed on first call.")
+    @DebugTool(description = "Recently executed Quartz jobs: name, group, start/end time, duration, result, and any exception.")
     public List<Map<String, Object>> getQuartzJobHistory(
-            @ToolParam(description = "Filter by job name (case-insensitive partial match)", required = false) String jobNameFilter,
-            @ToolParam(description = "Maximum entries to return (default 50)", required = false) Integer limit
+            @ToolParam(description = "Filter by job name (case-insensitive partial match).", required = false) String jobNameFilter,
+            @ToolParam(description = "Maximum entries to return (default 50).", required = false) Integer limit
     ) {
         installListener();
 

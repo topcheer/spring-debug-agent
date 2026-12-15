@@ -26,9 +26,9 @@ public class WebInspector implements ApplicationContextAware {
 
     // ==================== HTTP Endpoints ====================
 
-    @DebugTool(description = "List all HTTP endpoints (REST API routes) registered in the application. Returns HTTP method, URL path, controller class, and method name.")
+    @DebugTool(description = "HTTP endpoints (REST API routes) registered in the application.")
     public List<Map<String, Object>> getHttpEndpoints(
-            @ToolParam(description = "Optional filter by controller or path keyword (case-insensitive)") String filter
+            @ToolParam(description = "Optional filter by controller or path keyword (case-insensitive).") String filter
     ) {
         List<Map<String, Object>> endpoints = new ArrayList<>();
 
@@ -92,11 +92,11 @@ public class WebInspector implements ApplicationContextAware {
 
     // ==================== Invoke Bean Method ====================
 
-    @DebugTool(mutating = true, description = "Invoke a method on a Spring bean by name. Useful for testing business logic at runtime. Parameters are passed as a JSON array string matching method signature.")
+    @DebugTool(mutating = true, description = "Invoke a method on a Spring bean by name.")
     public Map<String, Object> invokeBeanMethod(
-            @ToolParam(description = "Spring bean name (use get_all_beans to find)") String beanName,
-            @ToolParam(description = "Method name to invoke") String methodName,
-            @ToolParam(description = "JSON array of arguments, e.g. [42, \"hello\"]. Use [] for no-arg methods.", required = false) String argsJson
+            @ToolParam(description = "Spring bean name (use get_all_beans to find).") String beanName,
+            @ToolParam(description = "Method name to invoke.") String methodName,
+            @ToolParam(description = "JSON array of arguments, e.g.", required = false) String argsJson
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -191,7 +191,7 @@ public class WebInspector implements ApplicationContextAware {
         return m;
     }
 
-    @DebugTool(description = "List all registered servlet filter chains. Shows which filters apply to which URL patterns. Useful for debugging Spring Security, CORS, or request lifecycle issues.")
+    @DebugTool(description = "Servlet filter chains.")
     public List<Map<String, Object>> getFilterChains() {
         List<Map<String, Object>> result = new ArrayList<>();
 

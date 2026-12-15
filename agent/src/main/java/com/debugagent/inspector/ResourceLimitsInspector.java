@@ -44,14 +44,14 @@ public class ResourceLimitsInspector {
 
     // ==================== Tools ====================
 
-    @DebugTool(description = "CPU/memory/pids limits of this process's cgroup (container quota), CPU throttling, OOM kills, pressure stall info and the open-files rlimit, with headroom warnings. The first thing to check for latency in Kubernetes.")
+    @DebugTool(description = "cgroup limits of this process (CPU, memory, pids), throttling, OOM kills and the open-files limit.")
     public Map<String, Object> getResourceLimits() {
         return collectResourceLimits();
     }
 
     @DebugTool(description = "TCP sockets of the host by state (ESTABLISHED, CLOSE_WAIT, TIME_WAIT, ...) and the busiest remote endpoints; CLOSE_WAIT growth signals a connection leak.")
     public Map<String, Object> getTcpConnectionStates(
-            @ToolParam(description = "Max remote endpoints to return (default 10)") Integer limit) {
+            @ToolParam(description = "Max remote endpoints to return (default 10).") Integer limit) {
         int max = limit != null && limit > 0 ? limit : 10;
         return collectTcpStates(max);
     }

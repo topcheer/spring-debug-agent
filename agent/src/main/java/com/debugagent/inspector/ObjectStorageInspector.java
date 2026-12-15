@@ -23,7 +23,7 @@ public class ObjectStorageInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all object storage buckets via AWS S3 SDK or MinIO client. Shows bucket name, creation date, region, and object count. Useful for verifying storage connectivity or taking inventory of buckets.")
+    @DebugTool(description = "Object storage buckets via AWS S3 SDK or MinIO client.")
     public List<Map<String, Object>> getS3Buckets() {
         List<Map<String, Object>> buckets = new ArrayList<>();
 
@@ -114,10 +114,10 @@ public class ObjectStorageInspector implements ApplicationContextAware {
         return buckets;
     }
 
-    @DebugTool(description = "Get metadata for a specific S3/MinIO object: size, content type, last modified, ETag, and storage class. Useful for verifying object existence or inspecting large objects.")
+    @DebugTool(description = "Metadata for a specific S3/MinIO object: size, content type, last modified, ETag, and storage class.")
     public Map<String, Object> getS3ObjectInfo(
-            @ToolParam(description = "Bucket name", required = true) String bucket,
-            @ToolParam(description = "Object key", required = true) String key
+            @ToolParam(description = "Bucket name.", required = true) String bucket,
+            @ToolParam(description = "Object key.", required = true) String key
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

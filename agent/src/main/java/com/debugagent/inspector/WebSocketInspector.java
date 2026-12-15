@@ -37,7 +37,7 @@ public class WebSocketInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Count and list active WebSocket sessions. Each entry shows session ID, URI, remote address, and creation time. Combines registry-maintained sessions with live sessions obtained from Spring handlers.")
+    @DebugTool(description = "Count and list active WebSocket sessions.")
     public List<Map<String, Object>> getWebsocketSessions() {
         List<Map<String, Object>> sessions = new ArrayList<>();
         try {
@@ -75,7 +75,7 @@ public class WebSocketInspector implements ApplicationContextAware {
         return sessions;
     }
 
-    @DebugTool(description = "Get WebSocket statistics: total sessions created, currently active sessions, and messages sent/received counters. Useful for monitoring throughput and detecting leaks.")
+    @DebugTool(description = "WebSocket statistics: total sessions created, currently active sessions, and messages sent/received counters.")
     public Map<String, Object> getWebsocketStats() {
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("activeSessions", sessionRegistry.size());
@@ -103,9 +103,9 @@ public class WebSocketInspector implements ApplicationContextAware {
         return stats;
     }
 
-    @DebugTool(description = "Return recent in-memory messages for a specific WebSocket session. If sessionId is empty, returns a per-session message count summary instead.")
+    @DebugTool(description = "Recent in-memory messages for a specific WebSocket session.")
     public Map<String, Object> getWebsocketMessages(
-            @ToolParam(description = "Session ID (leave empty for summary across all sessions)", required = false) String sessionId
+            @ToolParam(description = "Session ID (leave empty for summary across all sessions).", required = false) String sessionId
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

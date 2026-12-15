@@ -22,7 +22,7 @@ public class CacheInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get Spring Cache statistics: cache names, sizes, and hit/miss ratios. Supports Caffeine, ConcurrentMapCache, and other Spring CacheManager implementations.")
+    @DebugTool(description = "Spring Cache statistics: cache names, sizes, and hit/miss ratios.")
     public List<Map<String, Object>> getCacheStats() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -123,11 +123,10 @@ public class CacheInspector implements ApplicationContextAware {
         return size;
     }
 
-    @DebugTool(mutating = true, description = "Evict all entries from a cache, or clear a specific key. "
-            + "Useful for forcing cache refresh or troubleshooting stale data.")
+    @DebugTool(mutating = true, description = "Evict all entries from a cache, or clear a specific key.")
     public Map<String, Object> evictCache(
-            @ToolParam(description = "Cache name to evict") String cacheName,
-            @ToolParam(description = "Specific key to evict (null to clear entire cache)", required = false) String key
+            @ToolParam(description = "Cache name to evict.") String cacheName,
+            @ToolParam(description = "Specific key to evict (null to clear entire cache).", required = false) String key
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -162,8 +161,7 @@ public class CacheInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get detailed cache configuration: Caffeine spec, TTL, max size, "
-            + "weigher, expireAfterWrite, expireAfterAccess, recordStats settings.")
+    @DebugTool(description = "Cache configuration: Caffeine spec, TTL, max size, weigher, expireAfterWrite, expireAfterAccess, recordStats settings.")
     public List<Map<String, Object>> getCacheConfig() {
         List<Map<String, Object>> results = new ArrayList<>();
 

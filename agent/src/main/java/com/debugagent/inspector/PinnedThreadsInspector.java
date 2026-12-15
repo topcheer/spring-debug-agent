@@ -25,11 +25,11 @@ public class PinnedThreadsInspector {
     static final int MIN_JDK = 21;
     static final String EVENT = "jdk.VirtualThreadPinned";
 
-    @DebugTool(timeoutSeconds = 35, description = "Virtual threads that pinned their carrier in a window (JFR jdk.VirtualThreadPinned): thread, carrier, duration, reason, frame. Java 21+; empty when none pinned.")
+    @DebugTool(timeoutSeconds = 35, description = "Virtual threads that pinned their carrier in a window (JFR jdk.VirtualThreadPinned): thread, carrier, duration, reason, frame.")
     public Map<String, Object> getPinnedThreads(
-            @ToolParam(description = "Window in seconds, 1 to 30 (default 5)") Integer durationSeconds,
-            @ToolParam(description = "Count pins of at least this many ms (default 20; 0 = every pin)") Integer thresholdMs,
-            @ToolParam(description = "Events to return, longest first, 1 to 200 (default 50)") Integer limit
+            @ToolParam(description = "Window in seconds, 1 to 30 (default 5).") Integer durationSeconds,
+            @ToolParam(description = "Count pins of at least this many ms (default 20; 0 = every pin).") Integer thresholdMs,
+            @ToolParam(description = "Events to return, longest first, 1 to 200 (default 50).") Integer limit
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("error", null);

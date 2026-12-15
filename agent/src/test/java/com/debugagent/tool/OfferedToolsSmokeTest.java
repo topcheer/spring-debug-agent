@@ -237,7 +237,7 @@ class OfferedToolsSmokeTest {
 
     // ==================== Registry built like StandaloneInspectorFactory ====================
 
-    private static Object newInspector(Class<?> inspector, org.springframework.context.ApplicationContext ctx)
+    static Object newInspector(Class<?> inspector, org.springframework.context.ApplicationContext ctx)
             throws Exception {
         Object instance = inspector.getDeclaredConstructor().newInstance();
         if (ctx != null && instance instanceof ApplicationContextAware aware) {
@@ -247,7 +247,7 @@ class OfferedToolsSmokeTest {
     }
 
     /** Every concrete class of the inspector package that declares at least one {@code @DebugTool}. */
-    private static List<Class<?>> inspectorClasses() throws Exception {
+    static List<Class<?>> inspectorClasses() throws Exception {
         String pkg = "com.debugagent.inspector";
         String dir = pkg.replace('.', '/');
         ClassLoader cl = OfferedToolsSmokeTest.class.getClassLoader();

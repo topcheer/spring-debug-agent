@@ -75,10 +75,10 @@ public class WatchPointManager implements ApplicationContextAware {
 
     // ==================== Watch Point Tools ====================
 
-    @DebugTool(mutating = true, description = "Set a watch point (virtual breakpoint) on a method. When the method is called, its arguments, return value, and timing will be captured automatically. After setting this, ask the user to trigger the method, then use get_watch_results to see captured data.")
+    @DebugTool(mutating = true, description = "Set a watch point (virtual breakpoint) on a method.")
     public Map<String, Object> addWatchPoint(
-            @ToolParam(description = "Fully qualified class name, e.g. 'com.example.service.OrderService'", required = true) String className,
-            @ToolParam(description = "Method name to watch, e.g. 'createOrder'", required = true) String methodName
+            @ToolParam(description = "Fully qualified class name, e.g.", required = true) String className,
+            @ToolParam(description = "Method name to watch, e.g.", required = true) String methodName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -139,10 +139,10 @@ public class WatchPointManager implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get all captured invocations for a watch point. Returns the arguments, return value, and timing for each call that was made after the watch point was set.")
+    @DebugTool(description = "Captured invocations for a watch point.")
     public Map<String, Object> getWatchResults(
-            @ToolParam(description = "Fully qualified class name", required = true) String className,
-            @ToolParam(description = "Method name", required = true) String methodName
+            @ToolParam(description = "Fully qualified class name.", required = true) String className,
+            @ToolParam(description = "Method name.", required = true) String methodName
     ) {
         String wpId = className + "#" + methodName;
         Map<String, Object> result = new LinkedHashMap<>();
@@ -178,7 +178,7 @@ public class WatchPointManager implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all currently active watch points.")
+    @DebugTool(description = "Currently active watch points.")
     public List<Map<String, Object>> listWatchPoints() {
         List<Map<String, Object>> result = new ArrayList<>();
         for (String wpId : WatchPointHolder.getActiveWatchPointIds()) {
@@ -195,10 +195,10 @@ public class WatchPointManager implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(mutating = true, description = "Remove a watch point. The method will no longer be monitored.")
+    @DebugTool(mutating = true, description = "Remove a watch point.")
     public Map<String, Object> removeWatchPoint(
-            @ToolParam(description = "Fully qualified class name", required = true) String className,
-            @ToolParam(description = "Method name", required = true) String methodName
+            @ToolParam(description = "Fully qualified class name.", required = true) String className,
+            @ToolParam(description = "Method name.", required = true) String methodName
     ) {
         String wpId = className + "#" + methodName;
         WatchPointHolder.deactivate(wpId);
@@ -212,10 +212,10 @@ public class WatchPointManager implements ApplicationContextAware {
 
     // ==================== Variable / Field Tools ====================
 
-    @DebugTool(description = "Read the current value of a specific field on a Spring bean. Useful for inspecting runtime state of injected services.")
+    @DebugTool(description = "Current value of a specific field on a Spring bean.")
     public Map<String, Object> getBeanFieldValue(
-            @ToolParam(description = "Bean name or simple class name", required = true) String beanName,
-            @ToolParam(description = "Field name to read", required = true) String fieldName
+            @ToolParam(description = "Bean name or simple class name.", required = true) String beanName,
+            @ToolParam(description = "Field name to read.", required = true) String fieldName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         Object bean = resolveBean(beanName);
@@ -257,9 +257,9 @@ public class WatchPointManager implements ApplicationContextAware {
 
     // ==================== Class Discovery ====================
 
-    @DebugTool(description = "Search for loaded classes by name pattern. Use this to find the correct fully-qualified class name before setting a watch point.")
+    @DebugTool(description = "Search for loaded classes by name pattern.")
     public List<Map<String, Object>> searchLoadedClasses(
-            @ToolParam(description = "Search pattern (case-insensitive partial match)", required = true) String pattern
+            @ToolParam(description = "Search pattern (case-insensitive partial match).", required = true) String pattern
     ) {
         // A read-only tool never installs the ByteBuddy agent (M8, old defect 3): the Instrumentation is
         // the one the javaagent injected at premain, or the one a mutating watch point installed.
@@ -620,10 +620,10 @@ public class WatchPointManager implements ApplicationContextAware {
         return str;
     }
 
-    @DebugTool(mutating = true, description = "Monitor a specific field on a bean for value changes. Each time the field value changes, the old value, new value, thread, and timestamp are captured. Useful for finding unexpected mutations.")
+    @DebugTool(mutating = true, description = "A specific field on a bean for value changes.")
     public Map<String, Object> addFieldWatchPoint(
-            @ToolParam(description = "Bean name", required = true) String beanName,
-            @ToolParam(description = "Field name to monitor", required = true) String fieldName
+            @ToolParam(description = "Bean name.", required = true) String beanName,
+            @ToolParam(description = "Field name to monitor.", required = true) String fieldName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

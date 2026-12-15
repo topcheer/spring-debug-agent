@@ -100,7 +100,7 @@ public class TransactionInspector implements ApplicationContextAware {
 
     // ==================== Tools ====================
 
-    @DebugTool(description = "Get current thread's transaction status: whether a transaction is active, its name, isolation level, propagation behavior, and suspended resources. Useful for diagnosing transaction-not-active or unexpected propagation issues.")
+    @DebugTool(description = "Thread's transaction status: whether a transaction is active, its name, isolation level, propagation behavior, and suspended resources.")
     public Map<String, Object> getTransactionInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -162,7 +162,7 @@ public class TransactionInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get transaction statistics: total commits, rollbacks, average duration, rollback rate. Useful for detecting high rollback rates indicating business logic errors.")
+    @DebugTool(description = "Transaction statistics: total commits, rollbacks, average duration, rollback rate.")
     public Map<String, Object> getTransactionStats() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -195,9 +195,9 @@ public class TransactionInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get recent transaction execution records from memory. Each entry shows transaction name, result (COMMIT/ROLLBACK), duration, and optional error. Requires transactions to have been executed.")
+    @DebugTool(description = "Recent transaction execution records from memory.")
     public List<Map<String, Object>> getRecentTransactions(
-            @ToolParam(description = "Maximum entries to return (default 20, max 100)") Integer limit
+            @ToolParam(description = "Maximum entries to return (default 20, max 100).") Integer limit
     ) {
         int max = limit != null ? Math.min(limit, 100) : 20;
         List<Map<String, Object>> snapshot = new ArrayList<>(transactionHistory);
@@ -208,9 +208,9 @@ public class TransactionInspector implements ApplicationContextAware {
         return snapshot;
     }
 
-    @DebugTool(description = "Get all rollback records with error details. Shows which methods are rolling back and why. Essential for diagnosing business logic failures or constraint violations.")
+    @DebugTool(description = "Rollback records with error details.")
     public List<Map<String, Object>> getRollbackHistory(
-            @ToolParam(description = "Maximum entries (default 50)") Integer limit
+            @ToolParam(description = "Maximum entries (default 50).") Integer limit
     ) {
         int max = limit != null ? Math.min(limit, 100) : 50;
         List<Map<String, Object>> rollbacks = new ArrayList<>();
@@ -229,10 +229,10 @@ public class TransactionInspector implements ApplicationContextAware {
         return rollbacks;
     }
 
-    @DebugTool(description = "Get the slowest transactions sorted by duration. Useful for finding performance bottlenecks in transactional methods (e.g., long-running @Transactional methods holding DB connections).")
+    @DebugTool(description = "Slowest transactions sorted by duration.")
     public List<Map<String, Object>> getSlowTransactions(
-            @ToolParam(description = "Maximum entries (default 10)") Integer limit,
-            @ToolParam(description = "Minimum duration in ms (default 100)") Integer minDurationMs
+            @ToolParam(description = "Maximum entries (default 10).") Integer limit,
+            @ToolParam(description = "Minimum duration in ms (default 100).") Integer minDurationMs
     ) {
         int max = limit != null ? Math.min(limit, 50) : 10;
         long minMs = minDurationMs != null ? minDurationMs : 100;

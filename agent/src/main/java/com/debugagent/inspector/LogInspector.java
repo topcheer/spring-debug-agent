@@ -104,12 +104,12 @@ public class LogInspector {
 
     @DebugTool(description = "Recent log entries from memory, newest first, filtered by level, logger, text and age.")
     public Map<String, Object> getRecentLogs(
-            @ToolParam(description = "Entries to return, 1 to 200 (default 20)") Integer limit,
-            @ToolParam(description = "Lowest level: DEBUG, INFO, WARN, ERROR (default WARN)") String level,
-            @ToolParam(description = "Only this logger") String source,
-            @ToolParam(description = "Only messages holding this text") String contains,
-            @ToolParam(description = "Only entries newer than this many seconds") Integer sinceSeconds,
-            @ToolParam(description = "Same as limit") Integer maxEntries
+            @ToolParam(description = "Entries to return, 1 to 200 (default 20).") Integer limit,
+            @ToolParam(description = "Lowest level: DEBUG, INFO, WARN, ERROR (default WARN).") String level,
+            @ToolParam(description = "Only this logger.") String source,
+            @ToolParam(description = "Only messages holding this text.") String contains,
+            @ToolParam(description = "Only entries newer than this many seconds.") Integer sinceSeconds,
+            @ToolParam(description = "Same as limit.") Integer maxEntries
     ) {
         // Contract get_log_buffer (docs/design/m8-rules.md): the top-level array the tool returned before M8
         // becomes an object; the parameters of the contract are added and the old ones (max_entries, level) stay.
@@ -208,10 +208,10 @@ public class LogInspector {
         return entryPri >= minPri;
     }
 
-    @DebugTool(description = "Search log entries by keyword. Searches message and exception text. Returns matching entries with context.")
+    @DebugTool(description = "Search log entries by keyword.")
     public Map<String, Object> searchLogs(
-            @ToolParam(description = "Search keyword (case-insensitive)", required = true) String keyword,
-            @ToolParam(description = "Maximum results (default 50)") Integer maxEntries
+            @ToolParam(description = "Search keyword (case-insensitive).", required = true) String keyword,
+            @ToolParam(description = "Maximum results (default 50).") Integer maxEntries
     ) {
         if (!appenderRegistered) {
             return Map.of("error", "In-memory log appender not available. Logback is required on classpath.");
@@ -243,9 +243,9 @@ public class LogInspector {
         return result;
     }
 
-    @DebugTool(description = "Get log statistics: count per level, most active loggers, error rate trend. Useful for spotting anomalies in log patterns.")
+    @DebugTool(description = "Log statistics: count per level, most active loggers, error rate trend.")
     public Map<String, Object> getLogStats(
-            @ToolParam(description = "Number of recent entries to analyze (default 500, max 2000)") Integer sampleSize
+            @ToolParam(description = "Number of recent entries to analyze (default 500, max 2000).") Integer sampleSize
     ) {
         if (!appenderRegistered) {
             return Map.of("error", "In-memory log appender not available. Logback is required on classpath.");

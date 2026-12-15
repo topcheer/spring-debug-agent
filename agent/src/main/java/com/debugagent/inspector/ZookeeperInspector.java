@@ -38,12 +38,9 @@ public class ZookeeperInspector implements ApplicationContextAware {
         return client;
     }
 
-    @DebugTool(description = "List Zookeeper ZNode children at a given path: child names, "
-            + "ephemeral owner, data length, and child count. "
-            + "Useful for inspecting service registry, leader election, or lock nodes. "
-            + "Default path is '/' (root).")
+    @DebugTool(description = "Zookeeper ZNode children at a given path: child names, ephemeral owner, data length, and child count.")
     public List<Map<String, Object>> getZkChildren(
-            @ToolParam(description = "ZNode path (default: '/')", required = false) String path
+            @ToolParam(description = "ZNode path (default: '/').", required = false) String path
     ) {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -116,11 +113,9 @@ public class ZookeeperInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get detailed ZNode information: data (as string/hex), stat (version, "
-            + "creation time, modification time, ephemeral owner, data length, children count), "
-            + "and ACL. Useful for inspecting configuration data, service metadata, or lock state.")
+    @DebugTool(description = "ZNode data (as string or hex) and its stat: version, times, ephemeral owner and data length.")
     public Map<String, Object> getZkNode(
-            @ToolParam(description = "ZNode path (e.g., '/services/my-app')") String path
+            @ToolParam(description = "ZNode path (e.g., '/services/my-app').") String path
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -188,9 +183,7 @@ public class ZookeeperInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect Zookeeper watchers: registered data watchers, child watchers, "
-            + "and exists watchers. Shows watcher class and watched path. "
-            + "Useful for debugging watcher leaks, stale watchers, or events not firing.")
+    @DebugTool(description = "Zookeeper watchers: registered data watchers, child watchers, and exists watchers.")
     public Map<String, Object> getZkWatchers() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -269,10 +262,7 @@ public class ZookeeperInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get Zookeeper cluster status and connection info: connection string, "
-            + "server addresses, session state, negotiated session timeout, and "
-            + "whether the client is connected to the ensemble. "
-            + "Essential for diagnosing connection loss or session expiry issues.")
+    @DebugTool(description = "Zookeeper cluster status and connection info.")
     public Map<String, Object> getZkClusterStatus() {
         Map<String, Object> result = new LinkedHashMap<>();
 

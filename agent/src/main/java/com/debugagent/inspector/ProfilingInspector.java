@@ -17,9 +17,9 @@ public class ProfilingInspector {
     private Map<String, Long> cpuSamples = new LinkedHashMap<>();
     private Map<String, Long> allocationSamples = new LinkedHashMap<>();
 
-    @DebugTool(timeoutSeconds = 45, description = "Sample CPU hotspots: capture thread stack traces over a brief interval and identify methods consuming the most CPU time. Returns top hot methods by sample frequency.")
+    @DebugTool(timeoutSeconds = 45, description = "Sample CPU hotspots: capture thread stack traces over a brief interval and identify methods consuming the most CPU time.")
     public Map<String, Object> getCpuHotspots(
-            @ToolParam(description = "Sampling duration in seconds (default 5, max 30)") Integer durationSeconds
+            @ToolParam(description = "Sampling duration in seconds (default 5, max 30).") Integer durationSeconds
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         int duration = Math.min(Math.max(durationSeconds != null ? durationSeconds : 5, 1), 30);
@@ -93,9 +93,9 @@ public class ProfilingInspector {
         return result;
     }
 
-    @DebugTool(timeoutSeconds = 45, description = "Sample memory allocation hotspots: identify which methods allocate the most objects. Uses ThreadMXBean allocated bytes tracking. Useful for finding memory pressure sources.")
+    @DebugTool(timeoutSeconds = 45, description = "Sample memory allocation hotspots: identify which methods allocate the most objects.")
     public Map<String, Object> getAllocationHotspots(
-            @ToolParam(description = "Sampling duration in seconds (default 5, max 30)") Integer durationSeconds
+            @ToolParam(description = "Sampling duration in seconds (default 5, max 30).") Integer durationSeconds
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         int duration = Math.min(Math.max(durationSeconds != null ? durationSeconds : 5, 1), 30);

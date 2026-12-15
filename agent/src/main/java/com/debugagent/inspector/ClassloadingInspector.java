@@ -14,7 +14,7 @@ import java.util.*;
  */
 public class ClassloadingInspector {
 
-    @DebugTool(description = "Get classloader statistics: loaded class count, total loaded, unloaded, and classloader hierarchy.")
+    @DebugTool(description = "Classloader statistics: loaded class count, total loaded, unloaded, and classloader hierarchy.")
     public Map<String, Object> getClassloadingInfo() {
         Map<String, Object> info = new LinkedHashMap<>();
 
@@ -50,9 +50,9 @@ public class ClassloadingInspector {
         return info;
     }
 
-    @DebugTool(description = "Find where a class is loaded from (JAR file path). Useful for detecting class conflicts or duplicate libraries on classpath.")
+    @DebugTool(description = "Where a class is loaded from (JAR file path).")
     public Map<String, Object> findClassLocation(
-            @ToolParam(description = "Fully qualified class name, e.g. org.springframework.context.ApplicationContext",
+            @ToolParam(description = "Fully qualified class name, e.g.",
                     required = true) String className
     ) {
         Map<String, Object> result = new LinkedHashMap<>();

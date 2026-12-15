@@ -21,9 +21,7 @@ public class SentinelInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all Sentinel flow control rules: resource name, grade (QPS/thread), "
-            + "threshold, control behavior (direct/warm up/rate limiter), and relation strategy. "
-            + "Useful for verifying rate limiting configuration and diagnosing blocked requests.")
+    @DebugTool(description = "Sentinel flow control rules: resource name, grade (QPS/thread), threshold, control behavior (direct/warm up/rate limiter), and relation strategy.")
     public List<Map<String, Object>> getSentinelFlowRules() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -83,9 +81,7 @@ public class SentinelInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all Sentinel circuit breaker (degrade) rules: resource name, "
-            + "strategy (RT/exception ratio/exception count), threshold, time window, min request amount, "
-            + "and stat interval. Useful for diagnosing circuit breaker tripping or not tripping issues.")
+    @DebugTool(description = "Sentinel circuit breaker (degrade) rules.")
     public List<Map<String, Object>> getSentinelDegradeRules() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -131,11 +127,9 @@ public class SentinelInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get Sentinel real-time metrics for a resource: pass QPS, block QPS, "
-            + "success QPS, exception QPS, response time (RT), and thread count. "
-            + "Essential for understanding live traffic patterns and rate limiting behavior.")
+    @DebugTool(description = "Sentinel real-time metrics for a resource: pass QPS, block QPS, success QPS, exception QPS, response time (RT), and thread count.")
     public Map<String, Object> getSentinelMetrics(
-            @ToolParam(description = "Resource name (leave empty for all resources)") String resourceName
+            @ToolParam(description = "Resource name (leave empty for all resources).") String resourceName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -198,9 +192,7 @@ public class SentinelInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect Sentinel datasource configuration: which rules are loaded from "
-            + "Nacos, Apollo, Zookeeper, or file. Shows datasource type, rule type, and server address. "
-            + "Useful for diagnosing rules not loading from remote configuration center.")
+    @DebugTool(description = "Sentinel datasource configuration: which rules are loaded from Nacos, Apollo, Zookeeper, or file.")
     public List<Map<String, Object>> getSentinelDatasources() {
         List<Map<String, Object>> result = new ArrayList<>();
 

@@ -42,7 +42,7 @@ public class TracingInspector implements ApplicationContextAware {
         }
     }
 
-    @DebugTool(description = "Check whether OpenTelemetry or Micrometer Tracing is active. Reports tracer type, configured exporter, and sampling configuration. Useful to verify tracing is wired correctly.")
+    @DebugTool(description = "Whether OpenTelemetry or Micrometer Tracing is active.")
     public Map<String, Object> getTraceInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -113,9 +113,9 @@ public class TracingInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Return recent spans captured in the in-memory ring buffer (max 500 entries). Each span includes traceId, spanId, name, duration, and status. Pass a limit to truncate the result.")
+    @DebugTool(description = "Recent spans captured in the in-memory ring buffer (max 500 entries).")
     public List<Map<String, Object>> getRecentSpans(
-            @ToolParam(description = "Maximum number of spans to return (default 50)", required = false) Integer limit
+            @ToolParam(description = "Maximum number of spans to return (default 50).", required = false) Integer limit
     ) {
         int n = limit != null ? Math.min(Math.max(limit, 1), 500) : 50;
         List<Map<String, Object>> snapshot;
@@ -128,7 +128,7 @@ public class TracingInspector implements ApplicationContextAware {
         return snapshot;
     }
 
-    @DebugTool(description = "Build a service dependency graph from buffered trace data. Each entry shows a source service, target service, and the span count that flowed between them.")
+    @DebugTool(description = "Build a service dependency graph from buffered trace data.")
     public List<Map<String, Object>> getTraceDependencies() {
         Map<String, Long> edges = new LinkedHashMap<>();
         synchronized (recentSpans) {
@@ -161,9 +161,9 @@ public class TracingInspector implements ApplicationContextAware {
         return deps;
     }
 
-    @DebugTool(description = "Filter buffered spans whose duration is greater than or equal to the given threshold. Useful for finding slow operations within traces.")
+    @DebugTool(description = "Filter buffered spans whose duration is greater than or equal to the given threshold.")
     public List<Map<String, Object>> getSlowSpans(
-            @ToolParam(description = "Minimum span duration in milliseconds (default 500)", required = false) Integer minDurationMs
+            @ToolParam(description = "Minimum span duration in milliseconds (default 500).", required = false) Integer minDurationMs
     ) {
         long threshold = minDurationMs != null ? Math.max(0, minDurationMs) : 500L;
         List<Map<String, Object>> slow = new ArrayList<>();

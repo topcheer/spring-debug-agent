@@ -22,8 +22,7 @@ public class OpenFeignInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all @FeignClient beans: name, URL, contextId, fallback class, "
-            + "and target interface. Useful for understanding microservice client topology.")
+    @DebugTool(description = "@FeignClient beans: name, URL, contextId, fallback class, and target interface.")
     public List<Map<String, Object>> getFeignClients() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -88,8 +87,7 @@ public class OpenFeignInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Get Feign client configuration: connect timeout, read timeout, logger level, "
-            + "retryer, request options, and encoder/decoder settings.")
+    @DebugTool(description = "Feign client configuration: connect timeout, read timeout, logger level, retryer, request options, and encoder/decoder settings.")
     public Map<String, Object> getFeignClientConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -149,8 +147,7 @@ public class OpenFeignInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all Feign request interceptors: class name, order, and whether they're "
-            + "Spring Cloud LoadBalancer, OAuth2, or custom interceptors.")
+    @DebugTool(description = "Feign request interceptors: class name, order, and whether they're Spring Cloud LoadBalancer, OAuth2, or custom interceptors.")
     public List<Map<String, Object>> getFeignInterceptors() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -197,10 +194,9 @@ public class OpenFeignInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Get Feign target info for a specific client: resolved target URL, load-balanced vs direct, "
-            + "HTTP method mappings from the interface, and path prefixes.")
+    @DebugTool(description = "Feign target info for a specific client: resolved target URL, load-balanced vs direct, HTTP method mappings from the interface, and path prefixes.")
     public Map<String, Object> getFeignTargetInfo(
-            @ToolParam(description = "Feign client bean name or interface name") String clientName
+            @ToolParam(description = "Feign client bean name or interface name.") String clientName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

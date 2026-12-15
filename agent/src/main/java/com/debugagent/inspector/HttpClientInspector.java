@@ -19,7 +19,7 @@ public class HttpClientInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get HTTP client connection pool statistics for RestTemplate (Apache HttpClient) and WebClient (Reactor Netty). Shows leased, available, and pending connections.")
+    @DebugTool(description = "HTTP client connection pool statistics for RestTemplate (Apache HttpClient) and WebClient (Reactor Netty).")
     public List<Map<String, Object>> getHttpClientPoolStats() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -94,8 +94,7 @@ public class HttpClientInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Get per-route (per-host) HTTP connection pool breakdown for Apache HttpClient. "
-            + "Shows leased, available, and max connections grouped by target host.")
+    @DebugTool(description = "Per-route (per-host) HTTP connection pool breakdown for Apache HttpClient.")
     public List<Map<String, Object>> getHttpConnectionDetail() {
         List<Map<String, Object>> results = new ArrayList<>();
 

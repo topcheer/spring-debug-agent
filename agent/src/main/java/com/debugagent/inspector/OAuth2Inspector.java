@@ -24,7 +24,7 @@ public class OAuth2Inspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Show Spring Authorization Server configuration: issuer URL, token endpoints, supported grant types, and token formats. Returns presence info when the authorization server is not configured.")
+    @DebugTool(description = "Spring Authorization Server configuration: issuer URL, token endpoints, supported grant types, and token formats.")
     public Map<String, Object> getAuthorizationServerConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -74,7 +74,7 @@ public class OAuth2Inspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List registered OAuth2 clients: client ID, grant types, scopes, redirect URIs, and token settings. Inspects RegisteredClientRepository beans.")
+    @DebugTool(description = "OAuth2 clients: client ID, grant types, scopes, redirect URIs, and token settings.")
     public List<Map<String, Object>> getOAuth2Clients() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -136,7 +136,7 @@ public class OAuth2Inspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Report OAuth2 token information: active access tokens and refresh tokens count via the OAuth2AuthorizationService, plus token store class. In-memory stores may not support full enumeration.")
+    @DebugTool(description = "Report OAuth2 token information: active access tokens and refresh tokens count via the OAuth2AuthorizationService, plus token store class.")
     public Map<String, Object> getOAuth2Tokens() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -189,7 +189,7 @@ public class OAuth2Inspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List OAuth2 user consents: which users consented to which clients, with granted scopes. Inspects OAuth2AuthorizationConsentService when present.")
+    @DebugTool(description = "OAuth2 user consents: which users consented to which clients, with granted scopes.")
     public List<Map<String, Object>> getOAuth2Consents() {
         List<Map<String, Object>> results = new ArrayList<>();
 

@@ -24,7 +24,7 @@ public class HealthInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get application health status from Spring Boot Actuator (database, disk, ping, custom health indicators). Returns component health and overall status.")
+    @DebugTool(description = "Application health status from Spring Boot Actuator (database, disk, ping, custom health indicators).")
     public Map<String, Object> getHealthStatus() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -81,10 +81,9 @@ public class HealthInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Run one registered health check by name (e.g. 'db', 'redis', 'ping') and return "
-            + "its status, how long it took and what it produced; unknown names list the registered checks.")
+    @DebugTool(description = "Result of one registered health check by name: status, latency and details.")
     public Map<String, Object> getHealthComponentDetail(
-            @ToolParam(description = "Health check to run (e.g. 'db', 'ping')", required = true) String componentName
+            @ToolParam(description = "Health check to run (e.g. 'db', 'ping').", required = true) String componentName
     ) {
         // Contract get_health_detail (docs/design/m8-rules.md): the common keys name every answer, also
         // when nothing is registered; the camelCase keys of the tool stay.

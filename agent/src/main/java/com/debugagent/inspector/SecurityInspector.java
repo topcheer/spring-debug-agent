@@ -23,7 +23,7 @@ public class SecurityInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get Spring Security configuration overview: filter chain, security rules, user details service, password encoder. Useful for understanding the application's security setup.")
+    @DebugTool(description = "Spring Security configuration overview: filter chain, security rules, user details service, password encoder.")
     public Map<String, Object> getSecurityConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -115,7 +115,7 @@ public class SecurityInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get current authentication details: who is authenticated, their roles, authorities, and principal info. Useful for debugging authorization issues.")
+    @DebugTool(description = "Authentication details: who is authenticated, their roles, authorities, and principal info.")
     public Map<String, Object> getAuthenticationInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -172,7 +172,7 @@ public class SecurityInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get active HTTP sessions: count, hashed session IDs, principal, last request time, and session timeout hint. Useful for debugging session leaks or stale sessions.")
+    @DebugTool(description = "Active HTTP sessions: count, hashed session IDs, principal, last request time, and session timeout hint.")
     public Map<String, Object> getSessionInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -227,7 +227,7 @@ public class SecurityInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all URL-based security authorization rules: which paths require authentication, which are permitAll, which require specific roles. Useful for verifying security configuration.")
+    @DebugTool(description = "URL-based security authorization rules: which paths require authentication, which are permitAll, which require specific roles.")
     public List<Map<String, Object>> getSecurityEvents() {
         List<Map<String, Object>> events = new ArrayList<>();
 

@@ -56,7 +56,7 @@ public class RedisInspector implements ApplicationContextAware {
         return new ConnectionHandle(conn);
     }
 
-    @DebugTool(description = "Get Redis server info: version, memory usage, connected clients, keyspace stats, replication status. Useful for diagnosing Redis performance or connectivity issues.")
+    @DebugTool(description = "Redis server info: version, memory usage, connected clients, keyspace stats, replication status.")
     public Map<String, Object> getRedisInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -130,9 +130,9 @@ public class RedisInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get Redis slowlog: queries that took longer than the configured threshold. Shows timestamp, duration (microseconds), command, and client. Useful for finding slow Redis operations.")
+    @DebugTool(description = "Redis slowlog: queries that took longer than the configured threshold.")
     public List<Map<String, Object>> getRedisSlowlog(
-            @ToolParam(description = "Number of entries to retrieve (default 10)") Integer count
+            @ToolParam(description = "Number of entries to retrieve (default 10).") Integer count
     ) {
         List<Map<String, Object>> slowlog = new ArrayList<>();
         int n = count != null ? Math.min(Math.max(count, 1), 50) : 10;
@@ -185,9 +185,9 @@ public class RedisInspector implements ApplicationContextAware {
         return slowlog;
     }
 
-    @DebugTool(description = "Inspect a specific Redis key: type, TTL, size in bytes, and a preview of its value. Useful for debugging cache entries or verifying key expiration.")
+    @DebugTool(description = "A specific Redis key: type, TTL, size in bytes, and a preview of its value.")
     public Map<String, Object> getRedisKeyInfo(
-            @ToolParam(description = "Redis key name", required = true) String key
+            @ToolParam(description = "Redis key name.", required = true) String key
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

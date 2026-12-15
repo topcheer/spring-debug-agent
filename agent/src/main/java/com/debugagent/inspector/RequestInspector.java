@@ -20,9 +20,9 @@ public class RequestInspector {
 
     @DebugTool(description = "Recent HTTP requests from memory: method, path, status, duration, client IP, exception.")
     public Map<String, Object> getRecentRequests(
-            @ToolParam(description = "Filter by path prefix (e.g., '/api/'). Leave empty for all.") String pathFilter,
-            @ToolParam(description = "Filter by HTTP status code range (e.g., '5xx', '4xx', '2xx'). Leave empty for all.") String statusFilter,
-            @ToolParam(description = "Maximum number of requests to return (default 30)") Integer limit
+            @ToolParam(description = "Filter by path prefix (e.g., '/api/').") String pathFilter,
+            @ToolParam(description = "Filter by HTTP status code range (e.g., '5xx', '4xx', '2xx').") String statusFilter,
+            @ToolParam(description = "Maximum number of requests to return (default 30).") Integer limit
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         int max = limit != null && limit > 0 ? limit : 30;
@@ -60,10 +60,10 @@ public class RequestInspector {
         return result;
     }
 
-    @DebugTool(description = "Get the slowest HTTP requests. Sorted by duration descending. Useful for finding performance bottlenecks in API endpoints.")
+    @DebugTool(description = "Slowest HTTP requests.")
     public Map<String, Object> getSlowRequests(
-            @ToolParam(description = "Filter by path prefix. Leave empty for all.") String pathFilter,
-            @ToolParam(description = "Maximum number of requests to return (default 20)") Integer limit
+            @ToolParam(description = "Filter by path prefix.") String pathFilter,
+            @ToolParam(description = "Maximum number of requests to return (default 20).") Integer limit
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         int max = limit != null && limit > 0 ? limit : 20;
@@ -107,9 +107,9 @@ public class RequestInspector {
         return result;
     }
 
-    @DebugTool(description = "Get HTTP request statistics summary: total requests, status code distribution, average/p95/p99 latency, and error rate.")
+    @DebugTool(description = "HTTP request statistics summary: total requests, status code distribution, average/p95/p99 latency, and error rate.")
     public Map<String, Object> getRequestStats(
-            @ToolParam(description = "Filter by path prefix. Leave empty for all.") String pathFilter
+            @ToolParam(description = "Filter by path prefix.") String pathFilter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -190,10 +190,10 @@ public class RequestInspector {
         return sorted.get(Math.max(0, Math.min(index, sorted.size() - 1)));
     }
 
-    @DebugTool(description = "Search HTTP request history by exact or partial path match. Returns all matching requests with full details including headers and exception traces.")
+    @DebugTool(description = "Search HTTP request history by exact or partial path match.")
     public Map<String, Object> getRequestByPath(
-            @ToolParam(description = "Path to search for (partial match, case-insensitive)", required = true) String path,
-            @ToolParam(description = "Maximum results (default 20)") Integer limit
+            @ToolParam(description = "Path to search for (partial match, case-insensitive).", required = true) String path,
+            @ToolParam(description = "Maximum results (default 20).") Integer limit
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         int max = limit != null && limit > 0 ? limit : 20;
@@ -218,11 +218,11 @@ public class RequestInspector {
         return result;
     }
 
-    @DebugTool(description = "Get all error HTTP requests (4xx and 5xx status codes). Shows status code, path, exception, and duration. Useful for finding failing endpoints.")
+    @DebugTool(description = "Error HTTP requests (4xx and 5xx status codes).")
     public Map<String, Object> getErrorRequests(
-            @ToolParam(description = "Filter by path prefix. Leave empty for all.") String pathFilter,
-            @ToolParam(description = "Error type: '4xx', '5xx', or empty for all errors") String errorType,
-            @ToolParam(description = "Maximum results (default 50)") Integer limit
+            @ToolParam(description = "Filter by path prefix.") String pathFilter,
+            @ToolParam(description = "Error type: '4xx', '5xx', or empty for all errors.") String errorType,
+            @ToolParam(description = "Maximum results (default 50).") Integer limit
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         int max = limit != null && limit > 0 ? limit : 50;
@@ -269,10 +269,10 @@ public class RequestInspector {
 
     // ==================== In-flight requests ====================
 
-    @DebugTool(description = "HTTP requests in flight, oldest first, with age; tracked through RequestCaptureFilter (other handlers: RequestCaptureFilter.beginRequest). Long-lived entries point at stuck handlers or slow downstream calls.")
+    @DebugTool(description = "HTTP requests in flight, oldest first, with age; tracked through RequestCaptureFilter (other handlers: RequestCaptureFilter.beginRequest).")
     public Map<String, Object> getActiveRequests(
-            @ToolParam(description = "Max requests to return (default 20)") Integer limit,
-            @ToolParam(description = "Only requests in flight for at least this long, in milliseconds (default 0)") Long minDurationMs
+            @ToolParam(description = "Max requests to return (default 20).") Integer limit,
+            @ToolParam(description = "Only requests in flight for at least this long, in milliseconds (default 0).") Long minDurationMs
     ) {
         int max = limit != null && limit > 0 ? limit : 20;
         long minMs = minDurationMs != null && minDurationMs > 0 ? minDurationMs : 0;

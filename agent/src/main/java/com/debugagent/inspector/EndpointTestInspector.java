@@ -88,13 +88,13 @@ public class EndpointTestInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Call an API endpoint via internal HTTP loopback: status, body preview, response time.")
+    @DebugTool(description = "Result of calling an API endpoint over the internal HTTP loopback: status, body preview, time.")
     public Map<String, Object> testEndpoint(
-            @ToolParam(description = "HTTP method: GET, POST, PUT, DELETE, PATCH", required = true) String method,
-            @ToolParam(description = "API path (e.g., /api/orders/1)", required = true) String path,
-            @ToolParam(description = "Request body (POST/PUT)") String body,
-            @ToolParam(description = "Content-Type (default application/json)") String contentType,
-            @ToolParam(description = "Server port (default 8080)") Integer port
+            @ToolParam(description = "HTTP method: GET, POST, PUT, DELETE, PATCH.", required = true) String method,
+            @ToolParam(description = "API path (e.g., /api/orders/1).", required = true) String path,
+            @ToolParam(description = "Request body (POST/PUT).") String body,
+            @ToolParam(description = "Content-Type (default application/json).") String contentType,
+            @ToolParam(description = "Server port (default 8080).") Integer port
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         String pathError = pathError(path);
@@ -168,10 +168,10 @@ public class EndpointTestInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Batch-test all GET endpoints in the application. Calls each GET endpoint and reports status, duration, and whether it succeeded. Great for smoke testing after deployment.")
+    @DebugTool(description = "Status, duration and success of every GET endpoint, called once.")
     public List<Map<String, Object>> testEndpointBatch(
-            @ToolParam(description = "Filter endpoints by path prefix (e.g., /api). Leave empty for all.") String pathFilter,
-            @ToolParam(description = "Server port (default 8080)") Integer port
+            @ToolParam(description = "Filter endpoints by path prefix (e.g., /api).") String pathFilter,
+            @ToolParam(description = "Server port (default 8080).") Integer port
     ) {
         List<Map<String, Object>> results = new ArrayList<>();
         int targetPort = port != null ? port : 8080;
@@ -302,14 +302,14 @@ public class EndpointTestInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Test an endpoint with custom authentication headers (for example as a different user).")
+    @DebugTool(description = "Result of calling an API endpoint with custom authentication headers: status, body preview, time.")
     public Map<String, Object> testEndpointAuth(
-            @ToolParam(description = "HTTP method (GET, POST, etc.)", required = true) String method,
-            @ToolParam(description = "API path", required = true) String path,
-            @ToolParam(description = "Auth header name (e.g., Authorization, X-API-Key)", required = true) String authHeader,
-            @ToolParam(description = "Auth header value (e.g., 'Bearer eyJ...')", required = true) String authValue,
-            @ToolParam(description = "Request body (optional)") String body,
-            @ToolParam(description = "Server port (default 8080)") Integer port
+            @ToolParam(description = "HTTP method (GET, POST, etc.).", required = true) String method,
+            @ToolParam(description = "API path.", required = true) String path,
+            @ToolParam(description = "Auth header name (e.g., Authorization, X-API-Key).", required = true) String authHeader,
+            @ToolParam(description = "Auth header value (e.g., 'Bearer eyJ...').", required = true) String authValue,
+            @ToolParam(description = "Request body (optional).") String body,
+            @ToolParam(description = "Server port (default 8080).") Integer port
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         String pathError = pathError(path);
@@ -368,7 +368,7 @@ public class EndpointTestInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get endpoint coverage report: which API endpoints have been called vs. never called. Helps identify dead code or untested paths. Requires request tracking data.")
+    @DebugTool(description = "Endpoint coverage report: which API endpoints have been called and which never.")
     public Map<String, Object> getEndpointCoverage() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -444,10 +444,10 @@ public class EndpointTestInspector implements ApplicationContextAware {
 
     @DebugTool(description = "Compare one endpoint's responses on two hosts or ports (A/B, canary, staging vs production).")
     public Map<String, Object> compareEndpoints(
-            @ToolParam(description = "HTTP method (GET, POST, etc.)", required = true) String method,
-            @ToolParam(description = "API path (e.g., /api/orders)", required = true) String path,
-            @ToolParam(description = "Base URL for instance A (e.g., http://localhost:8080)", required = true) String baseUrlA,
-            @ToolParam(description = "Base URL for instance B (e.g., http://localhost:8090)", required = true) String baseUrlB
+            @ToolParam(description = "HTTP method (GET, POST, etc.).", required = true) String method,
+            @ToolParam(description = "API path (e.g., /api/orders).", required = true) String path,
+            @ToolParam(description = "Base URL for instance A (e.g., http://localhost:8080).", required = true) String baseUrlA,
+            @ToolParam(description = "Base URL for instance B (e.g., http://localhost:8090).", required = true) String baseUrlB
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

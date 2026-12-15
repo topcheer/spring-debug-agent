@@ -23,7 +23,7 @@ public class TaskInspector implements ApplicationContextAware {
 
     // ==================== Scheduled Tasks ====================
 
-    @DebugTool(description = "List all @Scheduled tasks in the application: method name, cron expression, fixed rate, initial delay, and next scheduled run time.")
+    @DebugTool(description = "@Scheduled tasks in the application: method name, cron expression, fixed rate, initial delay, and next scheduled run time.")
     public List<Map<String, Object>> getScheduledTasks() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -102,7 +102,7 @@ public class TaskInspector implements ApplicationContextAware {
 
     // ==================== Async Thread Pools ====================
 
-    @DebugTool(description = "Get async thread pool statistics: active threads, queue size, completed task count, max pool size. Monitors ThreadPoolTaskExecutor and Java ExecutorService beans.")
+    @DebugTool(description = "Async thread pool statistics: active threads, queue size, completed task count, max pool size.")
     public List<Map<String, Object>> getAsyncTaskInfo() {
         List<Map<String, Object>> results = new ArrayList<>();
 

@@ -17,7 +17,7 @@ public class JvmInspector {
 
     // ==================== Thread Tools ====================
 
-    @DebugTool(description = "Get a summary of all thread states. Returns counts of RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, etc. Use this first to get an overview of thread health.")
+    @DebugTool(description = "A summary of all thread states.")
     public Map<String, Object> getThreadSummary() {
         ThreadMXBean tb = ManagementFactory.getThreadMXBean();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -54,10 +54,10 @@ public class JvmInspector {
         return result;
     }
 
-    @DebugTool(description = "Get detailed thread dump with stack traces. Use this to investigate blocked threads, deadlocks, or high CPU usage.")
+    @DebugTool(description = "JVM thread dump, including stack traces and thread states.")
     public List<Map<String, Object>> getThreadDump(
-            @ToolParam(description = "Whether to include full stack traces (default true)") Boolean includeStack,
-            @ToolParam(description = "Filter to only show threads in this state (e.g. BLOCKED, WAITING). Leave empty for all.") String stateFilter
+            @ToolParam(description = "Whether to include full stack traces (default true).") Boolean includeStack,
+            @ToolParam(description = "Filter to only show threads in this state (e.g. BLOCKED, WAITING).") String stateFilter
     ) {
         ThreadMXBean tb = ManagementFactory.getThreadMXBean();
         boolean withStack = includeStack == null || includeStack;
@@ -228,9 +228,9 @@ public class JvmInspector {
         return "No thread waits for a lock: nothing to do.";
     }
 
-    @DebugTool(description = "Get CPU time consumed by each thread. Useful for finding CPU-intensive threads.")
+    @DebugTool(description = "CPU time consumed by each thread.")
     public List<Map<String, Object>> getCpuConsumingThreads(
-            @ToolParam(description = "Maximum number of threads to return (default 10)") Integer limit
+            @ToolParam(description = "Maximum number of threads to return (default 10).") Integer limit
     ) {
         ThreadMXBean tb = ManagementFactory.getThreadMXBean();
         if (!tb.isThreadCpuTimeSupported()) {
@@ -264,7 +264,7 @@ public class JvmInspector {
 
     // ==================== Memory Tools ====================
 
-    @DebugTool(description = "Get JVM heap and non-heap memory usage summary, including eden, survivor, old gen breakdown.")
+    @DebugTool(description = "JVM heap and non-heap memory usage summary, including eden, survivor, old gen breakdown.")
     public Map<String, Object> getMemorySummary() {
         MemoryMXBean mb = ManagementFactory.getMemoryMXBean();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -333,7 +333,7 @@ public class JvmInspector {
 
     // ==================== Runtime Info ====================
 
-    @DebugTool(description = "Get JVM runtime info: Java version, JVM name, uptime, loaded classes, available processors, etc.")
+    @DebugTool(description = "JVM runtime: Java version, JVM name, vendor, uptime, loaded classes and processors.")
     public Map<String, Object> getRuntimeInfo() {
         RuntimeMXBean rt = ManagementFactory.getRuntimeMXBean();
         Runtime runtime = Runtime.getRuntime();
@@ -391,9 +391,9 @@ public class JvmInspector {
     private volatile long lastHistogramAtMs;
     private volatile List<Map<String, Object>> cachedHistogram;
 
-    @DebugTool(description = "Get heap histogram: object count and estimated size per class. Useful for finding memory leaks by identifying classes with unusually high instance counts. Uses com.sun.management的热点 API or falls back to instrumentation estimate.")
+    @DebugTool(description = "Heap histogram: object count and estimated size per class.")
     public List<Map<String, Object>> getHeapHistogram(
-            @ToolParam(description = "Maximum number of classes to return (default 30, max 200, sorted by size)") Integer limit
+            @ToolParam(description = "Maximum number of classes to return (default 30, max 200, sorted by size).") Integer limit
     ) {
         List<Map<String, Object>> result = new ArrayList<>();
         try {
@@ -458,7 +458,7 @@ public class JvmInspector {
         return result;
     }
 
-    @DebugTool(description = "Get DirectByteBuffer and MappedByteBuffer pool statistics. Tracks direct memory usage which is not visible in normal heap stats and is a common source of memory leaks.")
+    @DebugTool(description = "DirectByteBuffer and MappedByteBuffer pool statistics.")
     public Map<String, Object> getBufferPoolStats() {
         Map<String, Object> result = new LinkedHashMap<>();
         try {
@@ -505,9 +505,9 @@ public class JvmInspector {
 
     // ==================== System Properties ====================
 
-    @DebugTool(description = "Get JVM system properties (java.version, os.name, file.encoding, etc.). Useful for diagnosing configuration issues or environment mismatches.")
+    @DebugTool(description = "JVM system properties (java.version, os.name, file.encoding, ...).")
     public Map<String, Object> getSystemProperties(
-            @ToolParam(description = "Filter by property name prefix (e.g., 'java.', 'spring.'). Leave empty for all.") String prefix
+            @ToolParam(description = "Filter by property name prefix (e.g., 'java.', 'spring.').") String prefix
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         java.util.Properties props = System.getProperties();
@@ -526,7 +526,7 @@ public class JvmInspector {
         return result;
     }
 
-    @DebugTool(description = "Get process-level info: PID, CPU usage, memory limits, container environment detection. Useful for diagnosing resource constraints in Docker/Kubernetes.")
+    @DebugTool(description = "Process-level info: PID, CPU usage, memory limits, container environment detection.")
     public Map<String, Object> getProcessInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -596,7 +596,7 @@ public class JvmInspector {
 
     // ==================== Thread Contention ====================
 
-    @DebugTool(description = "Get thread lock contention analysis: which threads are blocked, what locks they're waiting for, and who holds those locks. Essential for diagnosing performance bottlenecks from lock contention.")
+    @DebugTool(description = "Thread lock contention: which threads are blocked, on which locks, and who holds them.")
     public Map<String, Object> getThreadContention() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -662,7 +662,7 @@ public class JvmInspector {
         return result;
     }
 
-    @DebugTool(description = "Build a lock ownership map: which threads hold which locks, and which threads are waiting on those locks. Returns a graph of lock dependencies. Useful for understanding complex contention patterns.")
+    @DebugTool(description = "Lock ownership map: which threads hold which locks and who waits for them.")
     public List<Map<String, Object>> getLockOwners() {
         List<Map<String, Object>> owners = new ArrayList<>();
 
@@ -710,7 +710,7 @@ public class JvmInspector {
         return owners;
     }
 
-    @DebugTool(description = "Build a deadlock dependency graph. If deadlocks are detected, shows the exact cycle of threads blocking each other. Critical for diagnosing deadlocks in production.")
+    @DebugTool(description = "Deadlock dependency graph: threads, the locks they hold and the locks they wait for.")
     public Map<String, Object> getDeadlockGraph() {
         Map<String, Object> result = new LinkedHashMap<>();
 

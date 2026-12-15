@@ -27,9 +27,7 @@ public class CassandraInspector implements ApplicationContextAware {
                 "com.datastax.oss.driver.api.core.CqlSession");
     }
 
-    @DebugTool(description = "Inspect Cassandra cluster topology: connected nodes, datacenters, "
-            + "racks, contact points, local datacenter, and protocol version. "
-            + "Useful for diagnosing connection issues or topology awareness problems.")
+    @DebugTool(description = "Cassandra cluster topology: connected nodes, datacenters, racks, contact points, local datacenter, and protocol version.")
     public Map<String, Object> getCassandraClusterInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -110,10 +108,7 @@ public class CassandraInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all Cassandra keyspaces and their replication strategies: "
-            + "keyspace name, replication class (SimpleStrategy/NetworkTopologyStrategy), "
-            + "replication factor, and table count. "
-            + "Useful for verifying schema setup and replication configuration.")
+    @DebugTool(description = "Cassandra keyspaces and their replication strategies.")
     public List<Map<String, Object>> getCassandraKeyspaces() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -166,10 +161,7 @@ public class CassandraInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect Cassandra CQL session execution info: prepared statements cache, "
-            + "request consistency level, default timeout, page size, and session metrics "
-            + "(connected nodes, inflight requests, throughput). "
-            + "Useful for diagnosing query performance and connection pool issues.")
+    @DebugTool(description = "Cassandra CQL session: prepared-statement cache, consistency level, timeouts and fetch size.")
     public Map<String, Object> getCassandraSessionStats() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -252,11 +244,9 @@ public class CassandraInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(mutating = true, description = "Execute a CQL query and return results: table schema, row count, "
-            + "or diagnostic info. Supports SELECT, DESCRIBE, and COUNT queries. "
-            + "WARNING: executes against the live Cassandra cluster — use read-only queries only.")
+    @DebugTool(mutating = true, description = "Result of a CQL query against the live Cassandra cluster (SELECT, DESCRIBE or COUNT).")
     public Map<String, Object> testCassandraQuery(
-            @ToolParam(description = "CQL query to execute (e.g., 'SELECT * FROM my_keyspace.my_table LIMIT 10')") String query
+            @ToolParam(description = "CQL to run against the live cluster; read-only statements only.") String query
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

@@ -29,7 +29,7 @@ public class ThreadPoolInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all registered ThreadPoolTaskExecutor and ThreadPoolExecutor beans with their configuration: core/max pool size, queue capacity, keep-alive, and rejection policy.")
+    @DebugTool(description = "ThreadPoolTaskExecutor and ThreadPoolExecutor beans with their configuration.")
     public List<Map<String, Object>> getThreadPools() {
         List<Map<String, Object>> results = new ArrayList<>();
         if (ctx == null) {
@@ -85,9 +85,9 @@ public class ThreadPoolInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Get live statistics for a specific thread pool: active threads, current/largest pool size, queue size, completed task count, and tracked rejection count.")
+    @DebugTool(description = "Live statistics for a specific thread pool.")
     public Map<String, Object> getThreadPoolStats(
-            @ToolParam(description = "Thread pool bean name") String poolName
+            @ToolParam(description = "Thread pool bean name.") String poolName
     ) {
         Map<String, Object> info = new LinkedHashMap<>();
         if (poolName == null || poolName.isBlank()) {
@@ -136,7 +136,7 @@ public class ThreadPoolInspector implements ApplicationContextAware {
         return info;
     }
 
-    @DebugTool(description = "Return aggregated rejected task counts across all monitored thread pools. Wraps each pool's RejectedExecutionHandler on first call so counts accumulate from then on.")
+    @DebugTool(description = "Aggregated rejected task counts across all monitored thread pools.")
     public List<Map<String, Object>> getRejectedTasks() {
         List<Map<String, Object>> results = new ArrayList<>();
         if (ctx == null) {

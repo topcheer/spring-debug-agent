@@ -26,9 +26,7 @@ public class CamelInspector implements ApplicationContextAware {
         return ReflectionHelper.getFirstBeanOfType(ctx, "org.apache.camel.CamelContext");
     }
 
-    @DebugTool(description = "List all Apache Camel routes: route ID, status (Started/Stopped/Suspended), "
-            + "endpoint URI, uptime, and route description. "
-            + "Useful for verifying route deployment and diagnosing routes that failed to start.")
+    @DebugTool(description = "Apache Camel routes: route ID, status (Started/Stopped/Suspended), endpoint URI, uptime, and route description.")
     public List<Map<String, Object>> getCamelRoutes() {
         List<Map<String, Object>> routes = new ArrayList<>();
         Object camelCtx = getCamelContext();
@@ -76,9 +74,7 @@ public class CamelInspector implements ApplicationContextAware {
         return routes;
     }
 
-    @DebugTool(description = "Get Camel route performance statistics: total exchanges completed, failed, "
-            + "in-flight, min/mean/max processing time, last processing time, and failure rate. "
-            + "Essential for identifying slow routes, bottlenecks, and error-prone integrations.")
+    @DebugTool(description = "Camel route performance statistics: total exchanges completed, failed, in-flight, min/mean/max processing time, last processing time, and failure rate.")
     public List<Map<String, Object>> getCamelRouteStats() {
         List<Map<String, Object>> stats = new ArrayList<>();
         Object camelCtx = getCamelContext();
@@ -132,9 +128,7 @@ public class CamelInspector implements ApplicationContextAware {
         return stats;
     }
 
-    @DebugTool(description = "List all Camel endpoints registered in the context: endpoint URI, singleton status, "
-            + "and whether the endpoint is a consumer or producer. "
-            + "Useful for verifying endpoint configuration and diagnosing connectivity issues.")
+    @DebugTool(description = "Camel endpoints registered in the context: endpoint URI, singleton status, and whether the endpoint is a consumer or producer.")
     public List<Map<String, Object>> getCamelEndpoints() {
         List<Map<String, Object>> endpoints = new ArrayList<>();
         Object camelCtx = getCamelContext();
@@ -160,9 +154,7 @@ public class CamelInspector implements ApplicationContextAware {
         return endpoints;
     }
 
-    @DebugTool(description = "Inspect Camel consumers: consumer state, inflight exchanges, suspended status, "
-            + "and throughput. Useful for diagnosing message consumption issues, stuck consumers, "
-            + "or poll strategy problems in enterprise integration routes.")
+    @DebugTool(description = "Camel consumers: consumer state, inflight exchanges, suspended status, and throughput.")
     public List<Map<String, Object>> getCamelConsumers() {
         List<Map<String, Object>> consumers = new ArrayList<>();
         Object camelCtx = getCamelContext();
@@ -202,9 +194,7 @@ public class CamelInspector implements ApplicationContextAware {
         return consumers;
     }
 
-    @DebugTool(description = "Get Camel context summary: name, version, uptime, status, "
-            + "total routes, total endpoints, classpath packages scanned, and shutdown strategy. "
-            + "Provides a quick health overview of the entire Camel integration runtime.")
+    @DebugTool(description = "Camel context summary: name, version, uptime, status, total routes, total endpoints, classpath packages scanned, and shutdown strategy.")
     public Map<String, Object> getCamelContextInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
         Object camelCtx = getCamelContext();

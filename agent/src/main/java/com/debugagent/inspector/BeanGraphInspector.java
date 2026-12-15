@@ -25,9 +25,9 @@ public class BeanGraphInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get bean creation/initialization order. Beans are listed in the order they were defined in the BeanDefinition registry. Useful for understanding startup sequence and finding beans that fail to initialize early.")
+    @DebugTool(description = "Beans in the order they were defined in the BeanDefinition registry.")
     public Map<String, Object> getBeanCreationOrder(
-            @ToolParam(description = "Filter by bean name prefix or type. Leave empty for all.") String filter
+            @ToolParam(description = "Filter by bean name prefix or type.") String filter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         if (ctx == null) {
@@ -66,7 +66,7 @@ public class BeanGraphInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Detect potential circular dependencies in the Spring container. Traverses bean dependency graph and reports any cycles found.")
+    @DebugTool(description = "Circular dependencies found in the Spring container, with the bean chain.")
     public Map<String, Object> getCircularReferences() {
         Map<String, Object> result = new LinkedHashMap<>();
         if (ctx == null) {
@@ -108,7 +108,7 @@ public class BeanGraphInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all lazy-initialized beans (@Lazy) and beans that have not yet been instantiated (prototype beans or lazy beans not yet requested).")
+    @DebugTool(description = "Lazy-initialized beans (@Lazy) and beans that have not yet been instantiated (prototype beans or lazy beans not yet requested).")
     public Map<String, Object> getLazyBeans() {
         Map<String, Object> result = new LinkedHashMap<>();
         if (ctx == null) {

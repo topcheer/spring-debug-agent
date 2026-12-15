@@ -25,7 +25,7 @@ public class EnvironmentInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Show all active property sources and highlight overridden values. Compares configuration sources (application.yml, env vars, command-line args).")
+    @DebugTool(description = "Active property sources and highlight overridden values.")
     public Map<String, Object> getEnvironmentDiff() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -76,8 +76,7 @@ public class EnvironmentInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all @ConfigurationProperties beans with their prefix and resolved values. "
-            + "Useful for verifying how configuration classes are bound at runtime.")
+    @DebugTool(description = "@ConfigurationProperties beans with their prefix and resolved values.")
     public List<Map<String, Object>> getConfigurationPropertiesReport() {
         List<Map<String, Object>> results = new ArrayList<>();
 

@@ -66,7 +66,7 @@ public class ElasticsearchInspector implements ApplicationContextAware {
         return response.body() == null ? "" : response.body();
     }
 
-    @DebugTool(description = "Get Elasticsearch cluster health: cluster name, status (green/yellow/red), node count, shard info, and pending tasks. Useful for diagnosing cluster capacity or availability issues.")
+    @DebugTool(description = "Elasticsearch cluster health: cluster name, status (green/yellow/red), node count, shard info, and pending tasks.")
     public Map<String, Object> getEsClusterHealth() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -103,7 +103,7 @@ public class ElasticsearchInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all Elasticsearch indices with document count, store size, health, and shard/replica configuration. Useful for understanding data distribution and detecting oversized or missing indices.")
+    @DebugTool(description = "Elasticsearch indices with document count, store size, health, and shard/replica configuration.")
     public List<Map<String, Object>> getEsIndices() {
         List<Map<String, Object>> indices = new ArrayList<>();
 
@@ -137,7 +137,7 @@ public class ElasticsearchInspector implements ApplicationContextAware {
         return indices;
     }
 
-    @DebugTool(description = "Check Elasticsearch slow log settings: returns any configured thresholds for index search and indexing slow logs. Useful for diagnosing slow log visibility.")
+    @DebugTool(description = "Elasticsearch slow log settings: returns any configured thresholds for index search and indexing slow logs.")
     public Map<String, Object> getEsSlowQueries() {
         Map<String, Object> result = new LinkedHashMap<>();
 

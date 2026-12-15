@@ -51,9 +51,7 @@ public class FlowableInspector implements ApplicationContextAware {
                 "org.flowable.engine.HistoryService");
     }
 
-    @DebugTool(description = "List all deployed Flowable process definitions: key, name, version, "
-            + "deployment ID, category, suspension status, and BPMN resource name. "
-            + "Useful for verifying process deployment and diagnosing version conflicts.")
+    @DebugTool(description = "Deployed Flowable process definitions: key, name, version, deployment ID, category, suspension status, and BPMN resource name.")
     public List<Map<String, Object>> getFlowableProcessDefinitions() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -99,9 +97,7 @@ public class FlowableInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List active Flowable process instances: instance ID, process definition key, "
-            + "business key, start time, duration, current activity, and variables. "
-            + "Useful for diagnosing stuck processes or identifying long-running workflows.")
+    @DebugTool(description = "Active Flowable process instances: instance ID, process definition key, business key, start time, duration, current activity, and variables.")
     public List<Map<String, Object>> getFlowableActiveInstances() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -145,9 +141,7 @@ public class FlowableInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List active Flowable user tasks: task ID, name, assignee, creation time, "
-            + "process instance ID, and task variables. "
-            + "Useful for diagnosing task assignment issues or identifying stale tasks.")
+    @DebugTool(description = "Active Flowable user tasks: task ID, name, assignee, creation time, process instance ID, and task variables.")
     public List<Map<String, Object>> getFlowableTasks() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -193,9 +187,7 @@ public class FlowableInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get Flowable process engine configuration: engine name, database type, "
-            + "database schema update strategy, job executor settings, async executor, history level, "
-            + "and deployment resources. Useful for diagnleshooting BPM engine setup issues.")
+    @DebugTool(description = "Flowable process engine configuration: name, database, schema update strategy and job executor.")
     public Map<String, Object> getFlowableEngineConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
 

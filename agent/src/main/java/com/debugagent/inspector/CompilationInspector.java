@@ -15,7 +15,7 @@ import java.util.*;
 @Component
 public class CompilationInspector {
 
-    @DebugTool(description = "Get JIT compilation statistics: total compilation time, number of compilations, compiler name, and whether compilation is monitoring-supported.")
+    @DebugTool(description = "JIT compilation statistics: total compilation time, number of compilations, compiler name, and whether compilation is monitoring-supported.")
     public Map<String, Object> getCompilationStats() {
         Map<String, Object> result = new LinkedHashMap<>();
         try {
@@ -29,9 +29,9 @@ public class CompilationInspector {
         return result;
     }
 
-    @DebugTool(description = "Get detailed memory pool breakdown: each pool's used/committed/max memory, GC usage threshold, collection usage thresholds, and whether thresholds are supported/exceeded.")
+    @DebugTool(description = "Memory pools: used/committed/max, collection counts and usage thresholds per pool.")
     public Map<String, Object> getMemoryPoolDetails(
-            @ToolParam(description = "Filter to a specific pool name (e.g., 'G1 Old Gen', 'Metaspace'). Leave empty for all pools.") String poolFilter
+            @ToolParam(description = "Filter to a specific pool name (e.g., 'G1 Old Gen', 'Metaspace').") String poolFilter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {
@@ -92,9 +92,9 @@ public class CompilationInspector {
         return result;
     }
 
-    @DebugTool(description = "Get memory manager (GC algorithm) details: manager name, managed memory pools, and GC statistics for each manager.")
+    @DebugTool(description = "Memory managers (the GC algorithms): managed pools and collection counts per manager.")
     Map<String, Object> getMemoryManagerStats(
-            @ToolParam(description = "Filter to a specific manager name (e.g., 'G1 Young Generation'). Leave empty for all.") String managerFilter
+            @ToolParam(description = "Manager name, e.g. 'G1 Young Generation'; omitted: every manager.") String managerFilter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {

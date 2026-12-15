@@ -26,9 +26,9 @@ public class MetricsInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all registered Micrometer metrics (gauges, counters, timers, distribution summaries). Returns meter name, type, and tags.")
+    @DebugTool(description = "Micrometer metrics (gauges, counters, timers, distribution summaries).")
     public Map<String, Object> getMetricsList(
-            @ToolParam(description = "Filter by metric name prefix (e.g., 'jvm.', 'hikaricp.', 'http.server'). Leave empty for all.") String nameFilter
+            @ToolParam(description = "Metric name or prefix; omitted: every metric.") String nameFilter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {
@@ -81,9 +81,9 @@ public class MetricsInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Read the current value of a specific Micrometer metric. For gauges returns value, for counters returns count, for timers returns count/total/max.")
+    @DebugTool(description = "Current value of one Micrometer metric.")
     public Map<String, Object> getMetricValue(
-            @ToolParam(description = "Metric name (exact match)", required = true) String metricName
+            @ToolParam(description = "Metric name (exact match).", required = true) String metricName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {
@@ -121,7 +121,7 @@ public class MetricsInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all MeterRegistry instances and their types (Prometheus, JMX, Simple, etc.). Shows which backends are receiving metrics.")
+    @DebugTool(description = "MeterRegistry instances and their types (Prometheus, JMX, Simple, etc.).")
     public Map<String, Object> getMeterRegistries() {
         Map<String, Object> result = new LinkedHashMap<>();
         try {

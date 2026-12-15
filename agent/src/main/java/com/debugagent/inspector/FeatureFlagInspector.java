@@ -21,7 +21,7 @@ public class FeatureFlagInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Show Spring Boot auto-configuration outcomes: which @Conditional features passed or failed and why. Useful for understanding why a bean was or wasn't created.")
+    @DebugTool(description = "Spring Boot auto-configuration outcomes: which @Conditional features passed or failed and why.")
     public Map<String, Object> getFeatureFlags() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -143,10 +143,9 @@ public class FeatureFlagInspector implements ApplicationContextAware {
         return null;
     }
 
-    @DebugTool(description = "Search auto-configuration classes by keyword. Returns match status, reasons, "
-            + "and conditions. Useful for finding why a specific auto-configuration was enabled or disabled.")
+    @DebugTool(description = "Search auto-configuration classes by keyword.")
     public Map<String, Object> searchAutoConfigurations(
-            @ToolParam(description = "Keyword to search (e.g. 'Redis', 'Kafka', 'Security')", required = true) String keyword
+            @ToolParam(description = "Keyword to search (e.g. 'Redis', 'Kafka', 'Security').", required = true) String keyword
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

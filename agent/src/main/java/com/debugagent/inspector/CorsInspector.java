@@ -42,8 +42,7 @@ public class CorsInspector implements ApplicationContextAware {
         this.agentApiKeySet = agentApiKeySet;
     }
 
-    @DebugTool(description = "CORS policy in effect: allowed origins, methods, headers, credentials and max age, "
-            + "and where it was read from.")
+    @DebugTool(description = "CORS policy in effect: allowed origins, methods, headers, credentials and max age, and where it was read from.")
     public Map<String, Object> getCorsConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
         Map<String, Object> spring = new LinkedHashMap<>();

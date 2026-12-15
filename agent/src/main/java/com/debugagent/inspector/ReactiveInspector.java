@@ -22,7 +22,7 @@ public class ReactiveInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get reactive stream info: active subscriptions, pending requests, and backpressure status. Useful for debugging reactive pipeline issues.")
+    @DebugTool(description = "Reactive stream info: active subscriptions, pending requests, and backpressure status.")
     public Map<String, Object> getReactiveStreams() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -79,7 +79,7 @@ public class ReactiveInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get event loop status: Netty worker threads, task queue depth, and I/O statistics. Critical for diagnosing reactive performance issues like event loop blocking.")
+    @DebugTool(description = "Event loop status: Netty worker threads, task queue depth, and I/O statistics.")
     public Map<String, Object> getEventLoopStatus() {
         Map<String, Object> result = new LinkedHashMap<>();
 

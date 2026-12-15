@@ -21,9 +21,7 @@ public class RocketMqInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Inspect RocketMQ producer configuration: producer group, name server address, "
-            + "send message timeout, retry times, compress level, max message size, and message type. "
-            + "Useful for diagnosing message send failures or timeout configuration issues.")
+    @DebugTool(description = "RocketMQ producer configuration: producer group, name server address, send message timeout, retry times, compress level, max message size, and message type.")
     public Map<String, Object> getRocketMqProducerInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -85,10 +83,7 @@ public class RocketMqInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect RocketMQ consumer configuration: consumer group, name server, "
-            + "consume mode (CONCURRENTLY/ORDERLY), message model (CLUSTERING/BROADCASTING), "
-            + "consume thread pool size, consume timeout, and subscription table. "
-            + "Useful for diagnosing consumer not receiving messages or consumption lag.")
+    @DebugTool(description = "RocketMQ consumer configuration: group, name server, consume mode, message model and thread pool.")
     public List<Map<String, Object>> getRocketMqConsumers() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -147,9 +142,7 @@ public class RocketMqInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect RocketMQ consumer subscription details: topic, sub-expression (tag filter), "
-            + "and subscription class. Useful for verifying tag-based filtering or "
-            + "diagnosing messages being filtered incorrectly.")
+    @DebugTool(description = "RocketMQ consumer subscription details: topic, sub-expression (tag filter), and subscription class.")
     public Map<String, Object> getRocketMqSubscriptions() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -175,9 +168,7 @@ public class RocketMqInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Check RocketMQ name server connectivity and broker info. "
-            + "Reports whether the name server is reachable, and if brokers are discovered. "
-            + "Useful for diagnosing producer/consumer startup failures due to connectivity issues.")
+    @DebugTool(description = "RocketMQ name server connectivity and broker info.")
     public Map<String, Object> getRocketMqServerInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -225,9 +216,7 @@ public class RocketMqInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get RocketMQ transaction listener / checker configuration: "
-            + "transaction producer group, transaction listener implementation, and check thread pool. "
-            + "Useful for diagnosing transactional message issues in RocketMQ applications.")
+    @DebugTool(description = "RocketMQ transaction listener / checker configuration: transaction producer group, transaction listener implementation, and check thread pool.")
     public Map<String, Object> getRocketMqTransactionInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 

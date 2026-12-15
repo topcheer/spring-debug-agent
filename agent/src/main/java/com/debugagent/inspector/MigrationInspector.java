@@ -23,7 +23,7 @@ public class MigrationInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get database migration status: applied migrations, schema version, migration history. Shows Flyway or Liquibase info depending on what's on classpath.")
+    @DebugTool(description = "Database migration status: applied migrations, schema version, migration history.")
     public Map<String, Object> getDbMigrations() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -124,7 +124,7 @@ public class MigrationInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get pending database migrations: scripts that exist but haven't been applied yet. Shows version, description, and SQL file path. Useful for diagnosing migration failures or version mismatches.")
+    @DebugTool(description = "Pending database migrations: scripts that exist but haven't been applied yet.")
     public List<Map<String, Object>> getPendingMigrations() {
         List<Map<String, Object>> pending = new ArrayList<>();
 

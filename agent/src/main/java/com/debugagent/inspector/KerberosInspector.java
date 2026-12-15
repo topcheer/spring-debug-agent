@@ -37,11 +37,7 @@ public class KerberosInspector implements ApplicationContextAware {
     //  JAAS Configuration inspection
     // ================================================================
 
-    @DebugTool(description = "Inspect the JVM's JAAS (Java Authentication and Authorization Service) "
-            + "configuration: login module entries, control flags (required/requisite/sufficient/optional), "
-            + "and options for each entry. Reads from JAAS config file, system properties, "
-            + "and any dynamically registered Configuration. "
-            + "Critical for debugging Kerberos login failures and SPNEGO SSO issues.")
+    @DebugTool(description = "JVM's JAAS (Java Authentication and Authorization Service) configuration.")
     public Map<String, Object> getJaasConfiguration() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -131,12 +127,9 @@ public class KerberosInspector implements ApplicationContextAware {
     //  Keytab inspection
     // ================================================================
 
-    @DebugTool(description = "Inspect Kerberos keytab file: list all principals in the keytab, "
-            + "encryption types, and verify keytab file integrity. "
-            + "Also checks the JAAS config's keyTab option path. "
-            + "Essential for diagnosing 'KeyTab null' or keytab not found errors.")
+    @DebugTool(description = "Principals of a Kerberos keytab with their encryption types, and the file integrity check.")
     public Map<String, Object> inspectKeytab(
-            @ToolParam(description = "Path to keytab file. If omitted, reads from JAAS config keyTab option") String keytabPath
+            @ToolParam(description = "Path to keytab file.") String keytabPath
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -238,11 +231,11 @@ public class KerberosInspector implements ApplicationContextAware {
     //  Kerberos login / ticket test
     // ================================================================
 
-    @DebugTool(description = "Test a Kerberos login by obtaining a TGT with the principal and keytab: success or failure with the error's details.")
+    @DebugTool(description = "Result of a Kerberos login with the given principal and keytab: a TGT or the error.")
     public Map<String, Object> testKerberosLogin(
-            @ToolParam(description = "Kerberos principal (e.g., 'HTTP/service.example.com@EXAMPLE.COM')") String principal,
-            @ToolParam(description = "Keytab file path") String keytabPath,
-            @ToolParam(description = "JAAS config entry name (default: 'com.sun.security.jgss.krb5.initiate')") String jaasEntryName
+            @ToolParam(description = "Kerberos principal (e.g., 'HTTP/service.example.com@EXAMPLE.COM').") String principal,
+            @ToolParam(description = "Keytab file path.") String keytabPath,
+            @ToolParam(description = "JAAS config entry name (default: 'com.sun.security.jgss.krb5.initiate').") String jaasEntryName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -334,10 +327,7 @@ public class KerberosInspector implements ApplicationContextAware {
     //  Spring Security Kerberos / SPNEGO bean inspection
     // ================================================================
 
-    @DebugTool(description = "Inspect Spring Security Kerberos/SPNEGO configuration beans: "
-            + "KerberosServiceAuthenticationProvider, SpnegoAuthenticationProcessingFilter, "
-            + "SunJaasKerberosTicketValidator, and KerberosAuthenticationProvider. "
-            + "Useful for diagnosing SPNEGO SSO failures and Kerberos authentication chain issues.")
+    @DebugTool(description = "Spring Security Kerberos/SPNEGO configuration beans.")
     public Map<String, Object> getKerberosSecurityConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -454,10 +444,7 @@ public class KerberosInspector implements ApplicationContextAware {
     //  Kerberos system properties & krb5.conf
     // ================================================================
 
-    @DebugTool(description = "Check Kerberos system properties and krb5.conf configuration: "
-            + "realm settings, KDC addresses, DNS realm lookup, encryption types, "
-            + "ticket lifetime, and forwardable/renewable settings. "
-            + "Useful for diagnosing 'unable to obtain TGT' or realm resolution issues.")
+    @DebugTool(description = "Kerberos system properties and krb5.conf configuration.")
     public Map<String, Object> getKerberosEnvironment() {
         Map<String, Object> result = new LinkedHashMap<>();
 

@@ -43,14 +43,16 @@ public class MetricHistoryInspector {
         MetricCounters.install(requestTracking);
     }
 
-    @DebugTool(description = "Time series of one process metric sampled by the agent, by default every 10 s"
-            + " (DEBUG_AGENT_METRICS_INTERVAL_SECONDS; up to 2 h kept): points oldest first plus a trend (rising or"
-            + " falling when the last third differs from the first by 10% or more). Start with get_metric_trends to see"
-            + " which metric changed.")
+    @DebugTool(description = "Time series of one sampled process metric; sampled by default every 10 s (DEBUG_AGENT_METRICS_INTERVAL_SECONDS).")
     public Map<String, Object> getMetricHistory(
-            @ToolParam(description = "Metric name (required); one of: " + MetricDef.NAMES) String metric,
-            @ToolParam(description = "Window ending now, in minutes (default 10)") Double lastMinutes,
-            @ToolParam(description = "Points returned; older ones are averaged (default 60, max 300)") Integer maxPoints
+            @ToolParam(description = "Metric name; get_metrics_list(view=value) lists the names.",
+                    enumValues = {MetricDef.RSS_BYTES, MetricDef.HEAP_USED_BYTES, MetricDef.CPU_PERCENT,
+                            MetricDef.THREAD_COUNT, MetricDef.OPEN_FDS, MetricDef.ACTIVE_REQUESTS, MetricDef.REQUEST_RATE,
+                            MetricDef.REQUEST_LATENCY_MS, MetricDef.RESPONSE_5XX_RATE, MetricDef.RESPONSE_4XX_RATE,
+                            MetricDef.ERROR_RATE, MetricDef.GC_PAUSE_MS, MetricDef.GC_COUNT, MetricDef.LOADED_CLASSES})
+            String metric,
+            @ToolParam(description = "Window ending now, in minutes (default 10).") Double lastMinutes,
+            @ToolParam(description = "Points returned; older ones are averaged (default 60, max 300).") Integer maxPoints
     ) {
         MetricRecorder recorder = MetricRecorder.getInstance();
         recorder.ensureStarted();
@@ -130,12 +132,9 @@ public class MetricHistoryInspector {
         return out;
     }
 
-    @DebugTool(description = "Trends of every sampled process metric over a window: current, min, max, average, "
-            + "change percent and trend (rising/falling at 10%, flat), most changed first. One call shows what is "
-            + "abnormal before drilling in with get_metric_history. Trends need a few minutes of samples after the "
-            + "agent was mounted.")
+    @DebugTool(description = "Trends of every sampled process metric over a window.")
     public Map<String, Object> getMetricTrends(
-            @ToolParam(description = "Window ending now, in minutes (default 10, capped at the retention)") Double lastMinutes
+            @ToolParam(description = "Window ending now, in minutes (default 10, capped at the retention).") Double lastMinutes
     ) {
         MetricRecorder recorder = MetricRecorder.getInstance();
         recorder.ensureStarted();

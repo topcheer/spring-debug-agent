@@ -25,7 +25,7 @@ public class HttpSessionInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get HTTP session statistics and configuration: active sessions (with hashed session IDs), session timeout, session cookie config. Useful for understanding session behavior in the application.")
+    @DebugTool(description = "HTTP session statistics and configuration: active sessions (with hashed session IDs), session timeout, session cookie config.")
     public Map<String, Object> getHttpSessions() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -57,9 +57,9 @@ public class HttpSessionInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get attributes of a specific HTTP session by ID or hashed session ID. Sensitive values are redacted and session IDs are returned as SHA-256 prefixes.")
+    @DebugTool(description = "Attributes of a specific HTTP session by ID or hashed session ID.")
     public Map<String, Object> getSessionAttributes(
-            @ToolParam(description = "Session ID or hashed session ID (leave empty to list all tracked sessions)") String sessionId
+            @ToolParam(description = "Session ID or hashed session ID (leave empty to list all tracked sessions).") String sessionId
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -94,9 +94,9 @@ public class HttpSessionInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(mutating = true, description = "Invalidate (destroy) an HTTP session by ID or hashed session ID. All session attributes will be removed. Useful for forcing logout or clearing session-scoped state during debugging.")
+    @DebugTool(mutating = true, description = "Invalidate (destroy) an HTTP session by ID or hashed session ID.")
     public Map<String, Object> invalidateSession(
-            @ToolParam(description = "Session ID or hashed session ID to invalidate", required = true) String sessionId
+            @ToolParam(description = "Session ID or hashed session ID to invalidate.", required = true) String sessionId
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

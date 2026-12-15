@@ -23,7 +23,7 @@ public class VaultInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List enabled HashiCorp Vault secret engines (kv, transit, database, pki, aws, etc.) via the Vault sys/mounts endpoint. Useful for verifying which backends are configured for the application.")
+    @DebugTool(description = "Enabled HashiCorp Vault secret engines (kv, transit, database, pki, aws, etc.) via the Vault sys/mounts endpoint.")
     public List<Map<String, Object>> getSecretEngines() {
         List<Map<String, Object>> engines = new ArrayList<>();
 
@@ -73,9 +73,9 @@ public class VaultInspector implements ApplicationContextAware {
         return engines;
     }
 
-    @DebugTool(description = "Get metadata for a Vault secret at a specific path: current versions, created/updated timestamps, deletion status, and destroyed status. Works with versioned KV mounts.")
+    @DebugTool(description = "Metadata for a Vault secret at a specific path: current versions, created/updated timestamps, deletion status, and destroyed status.")
     public Map<String, Object> getSecretMetadata(
-            @ToolParam(description = "Secret path (e.g. secret/data/my-app or my-app)", required = true) String path
+            @ToolParam(description = "Secret path (e.g. secret/data/my-app or my-app).", required = true) String path
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

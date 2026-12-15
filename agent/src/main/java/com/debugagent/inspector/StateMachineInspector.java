@@ -21,7 +21,7 @@ public class StateMachineInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all registered Spring State Machines: machine ID, current state, list of states, and list of transitions. Useful for verifying state machine configuration or diagnosing transitions that won't fire.")
+    @DebugTool(description = "Spring State Machines: machine ID, current state, list of states, and list of transitions.")
     public List<Map<String, Object>> getStateMachines() {
         List<Map<String, Object>> machines = new ArrayList<>();
 
@@ -37,7 +37,7 @@ public class StateMachineInspector implements ApplicationContextAware {
         return machines;
     }
 
-    @DebugTool(description = "Snapshot of all active state machine instances and their current states. Lightweight alternative to getStateMachines for runtime monitoring — returns machine ID, current state ID, and whether the machine is complete.")
+    @DebugTool(description = "Snapshot of all active state machine instances and their current states.")
     public List<Map<String, Object>> getCurrentStates() {
         List<Map<String, Object>> snapshots = new ArrayList<>();
 
@@ -63,9 +63,9 @@ public class StateMachineInspector implements ApplicationContextAware {
         return snapshots;
     }
 
-    @DebugTool(description = "List all transitions for a state machine: source state, target state, trigger event, and any guard/action metadata. Useful for tracing why a particular transition did or did not happen.")
+    @DebugTool(description = "Transitions for a state machine: source state, target state, trigger event, and any guard/action metadata.")
     public List<Map<String, Object>> getStateTransitions(
-            @ToolParam(description = "Machine ID (leave empty for the only/first machine)", required = false) String machineId
+            @ToolParam(description = "Machine ID (leave empty for the only/first machine).", required = false) String machineId
     ) {
         List<Map<String, Object>> transitions = new ArrayList<>();
 

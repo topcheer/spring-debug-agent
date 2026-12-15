@@ -27,7 +27,7 @@ public class SqlInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get active SQL queries and database connection details. Shows connection URL, driver, active connections, and metadata. Useful for understanding database connectivity.")
+    @DebugTool(description = "Active SQL queries and database connection details.")
     public Map<String, Object> getActiveSqlQueries() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -93,9 +93,9 @@ public class SqlInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get slow SQL queries captured by Hibernate statistics. Shows query string, execution count, max/avg/min execution time, and row count. Requires Hibernate generate_statistics=true.")
+    @DebugTool(description = "Slow SQL queries captured by Hibernate statistics.")
     public List<Map<String, Object>> getSlowSql(
-            @ToolParam(description = "Minimum average execution time in ms (default 10)") Integer minAvgMs
+            @ToolParam(description = "Minimum average execution time in ms (default 10).") Integer minAvgMs
     ) {
         List<Map<String, Object>> slowQueries = new ArrayList<>();
         long threshold = minAvgMs != null ? minAvgMs : 10;
@@ -156,7 +156,7 @@ public class SqlInspector implements ApplicationContextAware {
         return slowQueries.size() > 50 ? slowQueries.subList(0, 50) : slowQueries;
     }
 
-    @DebugTool(description = "Detect potential connection leaks: connections checked out but not returned, connections held too long, pool exhaustion indicators. Critical for diagnosing pool exhaustion issues.")
+    @DebugTool(description = "Connection leaks found: checked out but not returned, held too long, or pool exhaustion.")
     public Map<String, Object> detectConnectionLeak() {
         Map<String, Object> result = new LinkedHashMap<>();
 

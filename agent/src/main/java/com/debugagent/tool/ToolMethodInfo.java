@@ -103,6 +103,9 @@ public class ToolMethodInfo {
             if (param.getType() == boolean.class || param.getType() == Boolean.class) {
                 propSchema.put("type", "boolean");
             }
+            if (paramAnnotation != null && paramAnnotation.enumValues().length > 0) {
+                propSchema.put("enum", new ArrayList<>(List.of(paramAnnotation.enumValues())));
+            }
             properties.put(paramName, propSchema);
 
             if (isRequired) {

@@ -38,7 +38,7 @@ public class OpenApiInspector implements ApplicationContextAware {
         return httpClient;
     }
 
-    @DebugTool(description = "Generate and return the OpenAPI specification overview: paths, components/schemas, and security schemes. Useful for auditing what the API exposes.")
+    @DebugTool(description = "OpenAPI specification overview: paths, components/schemas and security schemes.")
     public Map<String, Object> getOpenapiSpec() {
         Map<String, Object> result = new LinkedHashMap<>();
         if (ctx == null) {
@@ -145,7 +145,7 @@ public class OpenApiInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Validate the OpenAPI spec: check for missing responses, undocumented parameters, circular schema references, and deprecated operations. Returns a list of warnings/issues.")
+    @DebugTool(description = "Validate the OpenAPI spec: check for missing responses, undocumented parameters, circular schema references, and deprecated operations.")
     public List<Map<String, Object>> validateOpenapi() {
         List<Map<String, Object>> issues = new ArrayList<>();
         if (ctx == null) {
@@ -239,7 +239,7 @@ public class OpenApiInspector implements ApplicationContextAware {
         return issues;
     }
 
-    @DebugTool(description = "Detect drift between the live Spring MVC endpoints and the OpenAPI spec. Reports endpoints that exist in code but are not documented, and documented paths that don't have a matching endpoint.")
+    @DebugTool(description = "Drift between the live Spring MVC endpoints and the OpenAPI spec.")
     public Map<String, Object> getApiChangelog() {
         Map<String, Object> result = new LinkedHashMap<>();
         if (ctx == null) {

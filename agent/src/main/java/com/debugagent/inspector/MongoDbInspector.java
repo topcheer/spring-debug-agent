@@ -43,7 +43,7 @@ public class MongoDbInspector implements ApplicationContextAware {
         }
     }
 
-    @DebugTool(description = "Get MongoDB server status: version, connections, storage engine, uptime, and host info. Useful for diagnosing connectivity or capacity issues.")
+    @DebugTool(description = "MongoDB server status: version, connections, storage engine, uptime, and host info.")
     public Map<String, Object> getMongoInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -127,7 +127,7 @@ public class MongoDbInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all MongoDB collections in the default database with document count and average document size. Useful for understanding data distribution.")
+    @DebugTool(description = "MongoDB collections in the default database with document count and average document size.")
     public List<Map<String, Object>> getMongoCollections() {
         List<Map<String, Object>> collections = new ArrayList<>();
 
@@ -190,7 +190,7 @@ public class MongoDbInspector implements ApplicationContextAware {
         return collections;
     }
 
-    @DebugTool(description = "Return recent slow MongoDB operations from the in-memory tracker (max 200) or via the $currentOp command. Each entry includes namespace, operation, duration, and client.")
+    @DebugTool(description = "Recent slow MongoDB operations from the in-memory tracker (max 200) or via the $currentOp command.")
     public List<Map<String, Object>> getMongoSlowQueries() {
         MongoTemplate template = getMongoTemplate();
 
@@ -234,9 +234,9 @@ public class MongoDbInspector implements ApplicationContextAware {
         }
     }
 
-    @DebugTool(description = "List indexes for a MongoDB collection, showing index keys, size, and uniqueness. Useful for diagnosing missing indexes or identifying redundant indexes.")
+    @DebugTool(description = "Indexes for a MongoDB collection, showing index keys, size, and uniqueness.")
     public List<Map<String, Object>> getMongoIndexes(
-            @ToolParam(description = "Collection name (leave empty to list indexes across all collections)", required = false) String collectionName
+            @ToolParam(description = "Collection name (leave empty to list indexes across all collections).", required = false) String collectionName
     ) {
         List<Map<String, Object>> result = new ArrayList<>();
 

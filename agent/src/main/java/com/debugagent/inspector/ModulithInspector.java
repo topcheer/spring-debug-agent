@@ -30,7 +30,7 @@ public class ModulithInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all Spring Modulith application modules: name, base package, contained types, and whether the module is open. Returns a note when Modulith is not on the classpath.")
+    @DebugTool(description = "Spring Modulith application modules: name, base package, contained types, and whether the module is open.")
     public List<Map<String, Object>> getModules() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -84,7 +84,7 @@ public class ModulithInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Run Spring Modulith boundary verification and report any violations (e.g. modules referencing internal types of other modules).")
+    @DebugTool(description = "Spring Modulith boundary verification: every violation with the offending dependency.")
     public Map<String, Object> verifyModuleBoundaries() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -149,7 +149,7 @@ public class ModulithInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Return the Spring Modulith dependency graph: which module depends on which other modules, directly and transitively.")
+    @DebugTool(description = "Spring Modulith dependency graph: which module depends on which other modules, directly and transitively.")
     public Map<String, Object> getModuleDependencies() {
         Map<String, Object> result = new LinkedHashMap<>();
 

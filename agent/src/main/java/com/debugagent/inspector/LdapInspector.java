@@ -32,10 +32,7 @@ public class LdapInspector implements ApplicationContextAware {
     //  LDAP context source / connection info
     // ================================================================
 
-    @DebugTool(description = "Inspect LDAP ContextSource configuration: URLs, base DN, "
-            + "authentication strategy (simple/DIGEST-MD5/GSSAPI), bind DN, connection timeout, "
-            + "and connection pooling settings. Useful for diagnosing LDAP connectivity issues "
-            + "or misconfigured directory connections in enterprise environments.")
+    @DebugTool(description = "LDAP ContextSource configuration.")
     public Map<String, Object> getLdapContextSourceInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -154,11 +151,10 @@ public class LdapInspector implements ApplicationContextAware {
     //  LDAP bind / authentication test
     // ================================================================
 
-    @DebugTool(description = "Test an LDAP bind: connect and authenticate with the configured ContextSource; success or failure with response time and error details.")
+    @DebugTool(description = "Result of an LDAP bind with the configured ContextSource: success or the error.")
     public Map<String, Object> testLdapBind(
-            @ToolParam(description = "Test bind DN (e.g., 'cn=admin,dc=example,dc=com'). "
-                    + "If omitted, uses the configured bind user") String bindDn,
-            @ToolParam(description = "Test bind password. If omitted, uses the configured password") String password
+            @ToolParam(description = "DN to bind as; omitted: the ContextSource credentials.") String bindDn,
+            @ToolParam(description = "Test bind password.") String password
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -259,11 +255,7 @@ public class LdapInspector implements ApplicationContextAware {
     //  User/group search filter inspection
     // ================================================================
 
-    @DebugTool(description = "Inspect LDAP user and group search configuration: search bases, "
-            + "search filters, user DN patterns, group role attributes. "
-            + "Reads from Spring Security LdapAuthenticationProvider / BindAuthenticator / "
-            + "FilterBasedLdapUserSearch beans. Useful for debugging 'user not found' or "
-            + "'incorrect group mapping' issues.")
+    @DebugTool(description = "LDAP user and group search configuration: search bases, search filters, user DN patterns, group role attributes.")
     public Map<String, Object> getLdapSearchConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -377,11 +369,11 @@ public class LdapInspector implements ApplicationContextAware {
     //  LDAP search / directory query
     // ================================================================
 
-    @DebugTool(description = "Search the LDAP directory: up to max_results entries with DN, attributes and object classes, e.g. search_base='ou=users,dc=example,dc=com', filter='(uid=john*)'.")
+    @DebugTool(description = "Entries of the LDAP directory under a base DN matching a filter: DN, attributes, object classes.")
     public List<Map<String, Object>> searchLdapDirectory(
-            @ToolParam(description = "Search base DN (e.g., 'ou=users,dc=example,dc=com')") String searchBase,
-            @ToolParam(description = "LDAP search filter (e.g., '(objectClass=person)' or '(uid=john*)')") String filter,
-            @ToolParam(description = "Max results to return (default 20)") Integer maxResults
+            @ToolParam(description = "Search base DN (e.g., 'ou=users,dc=example,dc=com').") String searchBase,
+            @ToolParam(description = "LDAP search filter (e.g., '(objectClass=person)' or '(uid=john*)').") String filter,
+            @ToolParam(description = "Max results to return (default 20).") Integer maxResults
     ) {
         List<Map<String, Object>> entries = new ArrayList<>();
         int limit = maxResults != null ? Math.min(Math.max(maxResults, 1), 50) : 20;
@@ -471,10 +463,7 @@ public class LdapInspector implements ApplicationContextAware {
     //  LDAP connection pool stats
     // ================================================================
 
-    @DebugTool(description = "Check LDAP connection pool statistics: active connections, idle connections, "
-            + "total connections, and pool configuration (timeout, max size). "
-            + "Reads from com.sun.jndi.ldap.connect.pool system properties if enabled. "
-            + "Useful for diagnosing LDAP connection leaks or pool exhaustion.")
+    @DebugTool(description = "LDAP connection pool statistics: active connections, idle connections, total connections, and pool configuration (timeout, max size).")
     public Map<String, Object> getLdapConnectionPoolStats() {
         Map<String, Object> result = new LinkedHashMap<>();
 

@@ -23,8 +23,7 @@ public class AopInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all @Aspect beans with their advice types (@Before, @After, @Around, @AfterReturning, @AfterThrowing). "
-            + "Shows pointcut expressions and target packages.")
+    @DebugTool(description = "@Aspect beans with their advice types (@Before, @After, @Around, @AfterReturning, @AfterThrowing).")
     public List<Map<String, Object>> getAopAspects() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -75,8 +74,7 @@ public class AopInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "List all AOP pointcut expressions across all aspects. "
-            + "Shows execution patterns, target classes, and method signatures.")
+    @DebugTool(description = "AOP pointcut expressions across all aspects.")
     public List<Map<String, Object>> getPointcutExpressions() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -120,8 +118,7 @@ public class AopInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "List all beans that are AOP proxies (wrapped by Spring AOP). "
-            + "Shows target class, proxy type (JDK dynamic or CGLIB), and interfaces.")
+    @DebugTool(description = "Beans that are AOP proxies (wrapped by Spring AOP).")
     public List<Map<String, Object>> getProxyBeans() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -178,10 +175,9 @@ public class AopInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "Get detailed AOP advice info: advice type (@Before/@After/@Around), pointcut expression, "
-            + "and target method. Useful for understanding the aspect chain for a specific bean.")
+    @DebugTool(description = "AOP advice info: advice type (@Before/@After/@Around), pointcut expression, and target method.")
     public Map<String, Object> getAopAdviceInfo(
-            @ToolParam(description = "Aspect bean name or class name to inspect", required = false) String aspectName
+            @ToolParam(description = "Aspect bean name or class name to inspect.", required = false) String aspectName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

@@ -22,9 +22,9 @@ public class ResilienceInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get all circuit breaker instances and their states: CLOSED, OPEN, HALF_OPEN. Shows failure rate, success/failure counts, and circuit breaker config. Essential for diagnosing cascading failures.")
+    @DebugTool(description = "Circuit breaker instances and their states: CLOSED, OPEN, HALF_OPEN.")
     public List<Map<String, Object>> getCircuitBreakers(
-            @ToolParam(description = "Filter by circuit breaker name (leave empty for all)") String name
+            @ToolParam(description = "Filter by circuit breaker name (leave empty for all).") String name
     ) {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -102,7 +102,7 @@ public class ResilienceInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get retry configuration and statistics. Shows retry names, max attempts, wait duration, and success/failure rates. Useful for diagnosing excessive retries causing cascading delays.")
+    @DebugTool(description = "Retry configuration and statistics.")
     public List<Map<String, Object>> getRetryStats() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -160,7 +160,7 @@ public class ResilienceInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get all rate limiter instances and their states. Shows available permissions, current limit, and waiting threads. Useful for diagnosing throttling issues or rate limit misconfiguration.")
+    @DebugTool(description = "Rate limiter instances and their states.")
     public List<Map<String, Object>> getRateLimiters() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -220,7 +220,7 @@ public class ResilienceInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get rate limiter call statistics: successful calls, failed calls (rate-limited), and throttling rate. Useful for verifying rate limiting is working correctly.")
+    @DebugTool(description = "Rate limiter call statistics: successful calls, failed calls (rate-limited), and throttling rate.")
     public List<Map<String, Object>> getRateLimitStats() {
         // For Resilience4j, rate limit stats are combined with getRateLimiters
         // This tool provides a summary-focused view

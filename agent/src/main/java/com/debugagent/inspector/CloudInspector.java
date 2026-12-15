@@ -22,7 +22,7 @@ public class CloudInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get service discovery info: registered services, instances, and health status. Works with Eureka, Consul, and Zookeeper. Useful for diagnosing service registration or discovery issues.")
+    @DebugTool(description = "Service discovery info: registered services, instances, and health status.")
     public Map<String, Object> getServiceDiscovery() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -105,7 +105,7 @@ public class CloudInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get Spring Cloud Config server status: configuration sources, property refresh status, and environment info. Useful for debugging externalized configuration issues.")
+    @DebugTool(description = "Spring Cloud Config server status: configuration sources, property refresh status, and environment info.")
     public Map<String, Object> getConfigServerStatus() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -161,7 +161,7 @@ public class CloudInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get Spring Cloud circuit breaker info: instances, groups, and their status across all implementations (Resilience4j, Spring Cloud Circuit Breaker abstraction).")
+    @DebugTool(description = "Spring Cloud circuit breakers: instances, groups and status across implementations.")
     public List<Map<String, Object>> getCloudCircuitBreakers() {
         List<Map<String, Object>> result = new ArrayList<>();
 

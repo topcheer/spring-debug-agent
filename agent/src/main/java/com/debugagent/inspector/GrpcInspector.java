@@ -25,7 +25,7 @@ public class GrpcInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List registered gRPC channels/stubs via reflection on io.grpc.ManagedChannel beans. Reports target authority, state, and shutdown status. Useful for diagnosing connectivity issues.")
+    @DebugTool(description = "GRPC channels/stubs via reflection on io.grpc.ManagedChannel beans.")
     public List<Map<String, Object>> getGrpcChannels() {
         List<Map<String, Object>> channels = new ArrayList<>();
 
@@ -94,7 +94,7 @@ public class GrpcInspector implements ApplicationContextAware {
         return info;
     }
 
-    @DebugTool(description = "List registered gRPC service definitions via reflection on grpc.server beans and bindable services. Reports service name and method count. Useful for auditing which gRPC services are exposed.")
+    @DebugTool(description = "GRPC service definitions via reflection on grpc.server beans and bindable services.")
     public List<Map<String, Object>> getGrpcServices() {
         List<Map<String, Object>> services = new ArrayList<>();
 
@@ -178,9 +178,9 @@ public class GrpcInspector implements ApplicationContextAware {
         return services;
     }
 
-    @DebugTool(description = "Show gRPC call statistics collected from in-memory interceptors: per-method invocation count, success/failure counts, and latency. Pass a method name to filter.")
+    @DebugTool(description = "GRPC call statistics collected from in-memory interceptors: per-method invocation count, success/failure counts, and latency.")
     public List<Map<String, Object>> getGrpcCallStats(
-            @ToolParam(description = "Filter by full method name substring (optional)", required = false) String methodFilter
+            @ToolParam(description = "Filter by full method name substring (optional).", required = false) String methodFilter
     ) {
         List<Map<String, Object>> stats = new ArrayList<>();
         for (Map.Entry<String, Map<String, Object>> entry : callStats.entrySet()) {

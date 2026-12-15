@@ -21,9 +21,7 @@ public class DubboInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "List all Dubbo service providers: interface name, version, group, "
-            + "registry URLs, protocol, port, and activeness. "
-            + "Useful for verifying service export and diagnosing registration failures.")
+    @DebugTool(description = "Dubbo service providers: interface name, version, group, registry URLs, protocol, port, and activeness.")
     public List<Map<String, Object>> getDubboServices() {
         List<Map<String, Object>> services = new ArrayList<>();
 
@@ -85,9 +83,7 @@ public class DubboInspector implements ApplicationContextAware {
         return services;
     }
 
-    @DebugTool(description = "List all Dubbo service consumers (references): interface name, group, version, "
-            + "timeout, retries, load balance strategy, check status, and URL. "
-            + "Useful for diagnosing consumer injection failures or timeout configuration issues.")
+    @DebugTool(description = "Dubbo service consumers (references): interface name, group, version, timeout, retries, load balance strategy, check status, and URL.")
     public List<Map<String, Object>> getDubboReferences() {
         List<Map<String, Object>> refs = new ArrayList<>();
 
@@ -141,9 +137,7 @@ public class DubboInspector implements ApplicationContextAware {
         return refs;
     }
 
-    @DebugTool(description = "Inspect Dubbo application configuration: application name, registry addresses, "
-            + "protocol (dubbo/triple/rest), QoS port, serialization type, and metadata center. "
-            + "Provides overall Dubbo runtime configuration overview.")
+    @DebugTool(description = "Dubbo application configuration: application name, registry addresses, protocol (dubbo/triple/rest), QoS port, serialization type, and metadata center.")
     public Map<String, Object> getDubboApplicationConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -210,9 +204,7 @@ public class DubboInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect Dubbo thread pool configuration: core size, max size, queue capacity, "
-            + "keepalive time, active threads, and queue size. "
-            + "Useful for diagnosing 'Thread pool is EXHAUSTED' errors in high-throughput Dubbo services.")
+    @DebugTool(description = "Dubbo thread pool configuration: core size, max size, queue capacity, keepalive time, active threads, and queue size.")
     public Map<String, Object> getDubboThreadPool() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -264,10 +256,7 @@ public class DubboInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Check Dubbo registry connection health and registered service URLs. "
-            + "Lists all registry URLs, subscription status, and whether the application is "
-            + "registered with the registry center (Nacos, Zookeeper, etc.). "
-            + "Useful for diagnosing 'No provider available' or service discovery failures.")
+    @DebugTool(description = "Dubbo registry connection health and registered service URLs.")
     public List<Map<String, Object>> getDubboRegistryStatus() {
         List<Map<String, Object>> result = new ArrayList<>();
 

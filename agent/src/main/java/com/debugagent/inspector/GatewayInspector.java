@@ -31,9 +31,7 @@ public class GatewayInspector implements ApplicationContextAware {
                 "org.springframework.cloud.gateway.route.RouteDefinitionLocator");
     }
 
-    @DebugTool(description = "List all Spring Cloud Gateway route definitions: route ID, predicates (Path, Host, "
-            + "Method, Header, Query), filters (AddHeader, RewritePath, etc.), target URI, order, and metadata. "
-            + "Essential for verifying route configuration and debugging 404 errors.")
+    @DebugTool(description = "Spring Cloud Gateway route definitions.")
     public List<Map<String, Object>> getGatewayRoutes() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -104,9 +102,7 @@ public class GatewayInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all Spring Cloud Gateway global filters: filter name, order, "
-            + "and whether it's a forwarding, routing, or post filter. "
-            + "Useful for debugging filter chain ordering and custom filter registration.")
+    @DebugTool(description = "Spring Cloud Gateway global filters: filter name, order, and whether it's a forwarding, routing, or post filter.")
     public List<Map<String, Object>> getGatewayGlobalFilters() {
         List<Map<String, Object>> result = new ArrayList<>();
 
@@ -152,10 +148,7 @@ public class GatewayInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect Spring Cloud Gateway discovery client routes: whether routes are "
-            + "auto-generated from service discovery (lb://service-name), predicate predicates, and "
-            + "whether the discovery locator is enabled. "
-            + "Useful for diagnosing dynamic routing issues with Nacos/Eureka service discovery.")
+    @DebugTool(description = "Spring Cloud Gateway discovery client routes.")
     public Map<String, Object> getGatewayDiscoveryConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -200,9 +193,7 @@ public class GatewayInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Get Spring Cloud Gateway actuator-style route info: active routes from "
-            + "RouteLocator, route stats, and Gateway controller endpoint configuration. "
-            + "Useful for a runtime view of the gateway state beyond static definitions.")
+    @DebugTool(description = "Spring Cloud Gateway actuator-style route info: active routes from RouteLocator, route stats, and Gateway controller endpoint configuration.")
     public Map<String, Object> getGatewayActuatorInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 

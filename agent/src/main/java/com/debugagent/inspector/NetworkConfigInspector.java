@@ -59,10 +59,7 @@ public class NetworkConfigInspector {
     //  Default outbound HTTP client
     // ================================================================
 
-    @DebugTool(description = "Effective defaults of the JDK's default outbound HTTP client (HttpURLConnection, read from "
-            + "system properties): connect/read timeouts, keep-alive and idle connection limits, proxy, redirects and TLS "
-            + "minimum version. Warns when no timeout protects the caller from a hung downstream. "
-            + "RestTemplate/WebClient/RestClient pools are configured per bean and are not covered.")
+    @DebugTool(description = "Effective defaults of the JDK's default outbound HTTP client (HttpURLConnection), from system properties.")
     public Map<String, Object> getHttpClientConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
         List<String> notes = new ArrayList<>();
@@ -167,11 +164,9 @@ public class NetworkConfigInspector {
     //  DNS resolver configuration + lookup
     // ================================================================
 
-    @DebugTool(description = "DNS resolver information and a real lookup of a hostname (no connection is made): resolved IPs, "
-            + "resolution time, nameservers, search domains, resolver options and resolver config path from /etc/resolv.conf. "
-            + "Warns about slow resolution and Kubernetes-style ndots/search-domain configurations.")
+    @DebugTool(description = "DNS resolver information and a real lookup of a hostname (no connection is made).")
     public Map<String, Object> getDnsInfo(
-            @ToolParam(description = "Hostname to resolve (default: localhost). Lookup only - no connection is made.")
+            @ToolParam(description = "Hostname to resolve (default: localhost).")
             String hostname
     ) {
         String host = hostname == null || hostname.isBlank() ? "localhost" : hostname.trim();

@@ -21,7 +21,7 @@ public class JpaInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get JPA/Hibernate query statistics: executed queries, entity loads, collection fetches, slow queries, and potential N+1 issues. Requires Hibernate statistics enabled.")
+    @DebugTool(description = "JPA/Hibernate query statistics: executed queries, entity loads, collection fetches, slow queries, and potential N+1 issues.")
     public Map<String, Object> getJpaQueryStats() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -137,8 +137,7 @@ public class JpaInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "List all JPA entity classes with their table names, mapped class names, "
-            + "and whether they have associations. Uses Hibernate Metamodel to introspect entities.")
+    @DebugTool(description = "JPA entity classes with their table names, mapped class names, and whether they have associations.")
     public List<Map<String, Object>> getJpaEntities() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -195,8 +194,7 @@ public class JpaInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "List all Spring Data JPA repositories: bean name, domain type, ID type, "
-            + "and repository interface. Uses Spring Data's RepositoryInformation.")
+    @DebugTool(description = "Spring Data JPA repositories: bean name, domain type, ID type, and repository interface.")
     public List<Map<String, Object>> getJpaRepositories() {
         List<Map<String, Object>> results = new ArrayList<>();
 

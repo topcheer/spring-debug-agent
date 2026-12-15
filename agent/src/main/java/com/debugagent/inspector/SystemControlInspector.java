@@ -36,9 +36,9 @@ public class SystemControlInspector {
         lastHeapDumpMs.set(0);
     }
 
-    @DebugTool(mutating = true, description = "Trigger a garbage collection and show before/after memory comparison. Useful for detecting memory leaks or analyzing object retention.")
+    @DebugTool(mutating = true, description = "Trigger a garbage collection and show before/after memory comparison.")
     public Map<String, Object> triggerGc(
-            @ToolParam(description = "Wait for GC completion (milliseconds, default 1000, max 10000)", required = false) Integer waitMs
+            @ToolParam(description = "Wait for GC completion (milliseconds, default 1000, max 10000).", required = false) Integer waitMs
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         long now = System.currentTimeMillis();
@@ -89,10 +89,9 @@ public class SystemControlInspector {
         return result;
     }
 
-    @DebugTool(description = "Capture a full thread dump of all running threads with their stack traces. "
-            + "Returns a compact summary (thread name, state, top stack frames) and detect deadlocks.")
+    @DebugTool(description = "Capture a full thread dump of all running threads with their stack traces.")
     public Map<String, Object> dumpThreadStack(
-            @ToolParam(description = "Max stack frames per thread (default 15, max 100)", required = false) Integer maxFrames
+            @ToolParam(description = "Max stack frames per thread (default 15, max 100).", required = false) Integer maxFrames
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         int frames = maxFrames != null ? Math.min(Math.max(maxFrames, 1), MAX_STACK_FRAMES) : 15;
@@ -140,11 +139,9 @@ public class SystemControlInspector {
         return result;
     }
 
-    @DebugTool(mutating = true, timeoutSeconds = 120, description = "Trigger a heap dump (hprof format) to a temporary file. "
-            + "Returns the file path. The dump can be analyzed with MAT, VisualVM, or jhat. "
-            + "Warning: may be large and cause a brief JVM pause.")
+    @DebugTool(mutating = true, timeoutSeconds = 120, description = "Trigger a heap dump (hprof format) to a temporary file.")
     public Map<String, Object> dumpHeap(
-            @ToolParam(description = "Output file path inside the JVM temporary directory (null for auto-named temp file)", required = false) String outputPath
+            @ToolParam(description = "File name in the JVM temporary directory; omitted: an automatic one.", required = false) String outputPath
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

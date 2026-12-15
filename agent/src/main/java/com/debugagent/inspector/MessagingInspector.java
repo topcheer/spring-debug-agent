@@ -22,9 +22,9 @@ public class MessagingInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get Kafka consumer group info: topic assignments, lag, offsets, and partition assignment. Useful for diagnosing slow consumers or message processing issues.")
+    @DebugTool(description = "Kafka consumer groups: topic assignments, lag, offsets and partition assignment.")
     public List<Map<String, Object>> getKafkaConsumers(
-            @ToolParam(description = "Consumer group ID (leave empty for all)") String groupId
+            @ToolParam(description = "Consumer group ID (leave empty for all).") String groupId
     ) {
         List<Map<String, Object>> consumers = new ArrayList<>();
 
@@ -94,9 +94,9 @@ public class MessagingInspector implements ApplicationContextAware {
         return consumers;
     }
 
-    @DebugTool(description = "Get message queue info: topic partitions, message rates, and consumer assignment for Kafka. For RabbitMQ, shows queue depths and consumer counts.")
+    @DebugTool(description = "Message queue info: topic partitions, message rates, and consumer assignment for Kafka.")
     public Map<String, Object> getQueueInfo(
-            @ToolParam(description = "Topic/queue name (leave empty for all)") String queueName
+            @ToolParam(description = "Topic/queue name (leave empty for all).") String queueName
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -141,7 +141,7 @@ public class MessagingInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Detect dead letter queues (DLQ) or error topics. Shows messages that failed processing and were routed to error queues. Useful for diagnosing message processing failures.")
+    @DebugTool(description = "Dead-letter queues (DLQ) or error topics found.")
     public List<Map<String, Object>> getDeadLetterQueues() {
         List<Map<String, Object>> dlqs = new ArrayList<>();
 

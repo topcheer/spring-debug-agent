@@ -21,9 +21,7 @@ public class SeataInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Inspect Seata global transaction configuration: application ID, transaction service group, "
-            + "data source proxy mode (AT/TCC/SAGA/XA), RM and TM role, registry type, and service addresses (TC cluster). "
-            + "Useful for verifying distributed transaction setup and diagnosing TC connection failures.")
+    @DebugTool(description = "Seata global transaction configuration.")
     public Map<String, Object> getSeataGlobalConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -95,10 +93,7 @@ public class SeataInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect Seata client RM (Resource Manager) configuration: branch transaction "
-            + "report interval, async commit buffer limit, table meta checker interval, "
-            + "sql parser type (druid/antlr), and lock retry strategy. "
-            + "Useful for debugging branch transaction commit/rollback issues.")
+    @DebugTool(description = "Seata client RM (Resource Manager) configuration.")
     public Map<String, Object> getSeataRmConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -150,9 +145,7 @@ public class SeataInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Inspect Seata TM (Transaction Manager) configuration: commit retry count, "
-            + "rollback retry count, default global transaction timeout, and interceptor settings. "
-            + "Useful for debugging global transaction timeout or retry behavior.")
+    @DebugTool(description = "Seata TM (Transaction Manager) configuration.")
     public Map<String, Object> getSeataTmConfig() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -196,10 +189,7 @@ public class SeataInspector implements ApplicationContextAware {
         return result;
     }
 
-    @DebugTool(description = "Check Seata TC (Transaction Coordinator) server connectivity: "
-            + "registry type, TC server address, active connections, and whether the TM/RM clients "
-            + "are successfully registered with the TC. "
-            + "Essential for diagnosing 'can not connect to TC server' or transaction timeout issues.")
+    @DebugTool(description = "Seata TC (Transaction Coordinator) server connectivity.")
     public Map<String, Object> getSeataTcStatus() {
         Map<String, Object> result = new LinkedHashMap<>();
 

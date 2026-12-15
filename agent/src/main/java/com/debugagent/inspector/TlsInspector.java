@@ -36,9 +36,9 @@ public class TlsInspector implements ApplicationContextAware {
     //  Keystore / Truststore inspection
     // ================================================================
 
-    @DebugTool(description = "TLS keystore and truststore configuration from Spring Boot server.ssl.*: paths, types, providers, and the loaded certificates with alias, issuer, subject, serial and expiry.")
+    @DebugTool(description = "TLS keystore and truststore configuration from Spring Boot server.ssl.*.")
     public Map<String, Object> getTlsKeystoreInfo(
-            @ToolParam(description = "Keystore password if not in the properties (default: server.ssl.key-store-password)") String password
+            @ToolParam(description = "Keystore password when not in the properties (server.ssl.key-store-password).") String password
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         if (ctx == null) {
@@ -108,11 +108,9 @@ public class TlsInspector implements ApplicationContextAware {
     //  Certificate expiry check
     // ================================================================
 
-    @DebugTool(description = "Check all X.509 certificates in the keystore and truststore for expiration. "
-            + "Reports subject, issuer, expiry date, days remaining, and warns if any cert expires within "
-            + "30 days. Critical for preventing production outages from expired certs.")
+    @DebugTool(description = "X.509 certificates in the keystore and truststore for expiration.")
     public List<Map<String, Object>> checkCertificateExpiry(
-            @ToolParam(description = "Keystore password (optional, uses config default if omitted)") String password
+            @ToolParam(description = "Keystore password (optional, uses config default if omitted).") String password
     ) {
         List<Map<String, Object>> certs = new ArrayList<>();
         if (ctx == null) {
@@ -154,12 +152,9 @@ public class TlsInspector implements ApplicationContextAware {
     //  SSL handshake test
     // ================================================================
 
-    @DebugTool(description = "Test TLS handshake against a remote HTTPS endpoint. Reports negotiated protocol, "
-            + "cipher suite, peer principal, certificate chain, and handshake duration. "
-            + "Useful for diagnosing TLS version mismatches, certificate validation failures, "
-            + "or mTLS client auth issues.")
+    @DebugTool(description = "Test TLS handshake against a remote HTTPS endpoint.")
     public Map<String, Object> testTlsHandshake(
-            @ToolParam(description = "Target host:port (e.g., 'api.internal.com:443')") String hostPort
+            @ToolParam(description = "Target host:port (e.g., 'api.internal.com:443').") String hostPort
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -244,9 +239,7 @@ public class TlsInspector implements ApplicationContextAware {
     //  TLS protocols and cipher suites
     // ================================================================
 
-    @DebugTool(description = "List all supported and enabled TLS protocols and cipher suites on this JVM. "
-            + "Shows both default and supported lists from the JDK SSL engine. "
-            + "Useful for diagnosing TLS 1.0/1.1 deprecation issues or weak cipher vulnerabilities.")
+    @DebugTool(description = "Supported and enabled TLS protocols and cipher suites on this JVM.")
     public Map<String, Object> getTlsProtocolsAndCiphers() {
         Map<String, Object> result = new LinkedHashMap<>();
 
@@ -290,10 +283,7 @@ public class TlsInspector implements ApplicationContextAware {
     //  SSLContext / TrustManager inspection
     // ================================================================
 
-    @DebugTool(description = "Inspect the JVM's default SSLContext and TrustManager chain. "
-            + "Shows the default SSLContext provider, algorithm, trust managers, and whether "
-            + "custom X509TrustManager implementations are registered. "
-            + "Useful for detecting custom trust managers that might bypass certificate validation.")
+    @DebugTool(description = "JVM's default SSLContext and TrustManager chain.")
     public Map<String, Object> getSslContextInfo() {
         Map<String, Object> result = new LinkedHashMap<>();
 

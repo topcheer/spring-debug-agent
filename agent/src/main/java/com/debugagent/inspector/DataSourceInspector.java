@@ -23,7 +23,7 @@ public class DataSourceInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
-    @DebugTool(description = "Get database connection pool statistics (active, idle, total connections, max pool size). Supports HikariCP, Tomcat DBCP2, and generic pools.")
+    @DebugTool(description = "Database connection pool statistics (active, idle, total connections, max pool size).")
     public List<Map<String, Object>> getDataSourceInfo() {
         List<Map<String, Object>> results = new ArrayList<>();
 
@@ -128,8 +128,7 @@ public class DataSourceInspector implements ApplicationContextAware {
         }
     }
 
-    @DebugTool(description = "Test database connectivity by executing a simple query (SELECT 1). "
-            + "Returns latency in milliseconds and connection status for each DataSource bean.")
+    @DebugTool(description = "Result of a SELECT 1 on each DataSource bean: latency and status.")
     public List<Map<String, Object>> testDataSourceConnection() {
         List<Map<String, Object>> results = new ArrayList<>();
         try {
@@ -176,11 +175,10 @@ public class DataSourceInspector implements ApplicationContextAware {
         return results;
     }
 
-    @DebugTool(description = "List all database tables, views via JDBC DatabaseMetaData. "
-            + "Useful for understanding schema without direct database access.")
+    @DebugTool(description = "Database tables, views via JDBC DatabaseMetaData.")
     public List<Map<String, Object>> listDatabaseTables(
-            @ToolParam(description = "Table name pattern filter (e.g. 'ORD%', null for all)", required = false) String tablePattern,
-            @ToolParam(description = "Table types filter (e.g. TABLE or VIEW, null for all)", required = false) String[] types
+            @ToolParam(description = "Table name pattern filter (e.g. 'ORD%', null for all).", required = false) String tablePattern,
+            @ToolParam(description = "Table types filter (e.g. TABLE or VIEW, null for all).", required = false) String[] types
     ) {
         List<Map<String, Object>> results = new ArrayList<>();
         try {

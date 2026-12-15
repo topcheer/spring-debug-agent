@@ -376,94 +376,102 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 
 ## Diagnostic Tools (261 total)
 
+Each tool's description is one sentence that says what comes back (at most 160 bytes), each parameter
+description at most 80 bytes; limits, preconditions and the "nothing to report" answers live in the parameter
+descriptions or in the answer's `message`, not in the description. The **Details** column of each table keeps the
+finer points that used to be second sentences. What is sent to the model per turn - the 251 visible tools - is
+**61,062 bytes** (budget 85,000, measured with the formula of `docs/design/probes/m8/check.py`; pinned by
+`ToolDefinitionSizeTest` together with the two per-definition caps and `ReadmeToolTableTest`, which checks that
+these tables name exactly the registered tools).
+
 ### JVM Diagnostics (`JvmInspector` — 14 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_thread_summary` | Thread state overview (RUNNABLE, WAITING, BLOCKED, etc.) |
-| `get_thread_dump` | Full thread dump with optional stack traces |
-| `detect_deadlocks` | Deadlock cycles from the JVM's lock graph, plus the threads blocked on a lock now with the owner |
-| `get_cpu_consuming_threads` | Top CPU-consuming threads by time |
-| `get_memory_summary` | Heap / non-heap / memory pool usage |
-| `get_gc_stats` | GC collections and stop time summed and per collector, live heap size |
-| `get_runtime_info` | JVM version, uptime, class loading info |
-| `get_heap_histogram` | Object count and size per class (HotSpot DiagnosticCommand) |
-| `get_buffer_pool_stats` | DirectByteBuffer and MappedByteBuffer usage |
-| `get_system_properties` | JVM system properties (java.version, os.name, etc.) with prefix filtering |
-| `get_process_info` | Process-level info: PID, host name, CPU usage, memory limits, container detection |
-| `get_thread_contention` | Thread lock contention analysis: blocked threads, lock owners, wait times |
-| `get_lock_owners` | Lock ownership map: which threads hold locks, which threads are waiting |
-| `get_deadlock_graph` | Deadlock dependency graph with full cycle and stack traces |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_thread_summary` | A summary of all thread states. | Returns counts of RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, etc. |
+| `get_thread_dump` | JVM thread dump, including stack traces and thread states. | — |
+| `detect_deadlocks` | Deadlocked threads from the JVM's lock graph, and the threads blocked on a lock now with the owner. | — |
+| `get_cpu_consuming_threads` | CPU time consumed by each thread. | — |
+| `get_memory_summary` | JVM heap and non-heap memory usage summary, including eden, survivor, old gen breakdown. | — |
+| `get_gc_stats` | GC collections and stop time, summed and per collector, and the live heap size. | — |
+| `get_runtime_info` | JVM runtime: Java version, JVM name, vendor, uptime, loaded classes and processors. | — |
+| `get_heap_histogram` | Heap histogram: object count and estimated size per class. | Uses com.sun.management的热点 API or falls back to instrumentation estimate. |
+| `get_buffer_pool_stats` | DirectByteBuffer and MappedByteBuffer pool statistics. | Tracks direct memory usage which is not visible in normal heap stats and is a common source of memory leaks. |
+| `get_system_properties` | JVM system properties (java.version, os.name, file.encoding, ...). | — |
+| `get_process_info` | Process-level info: PID, CPU usage, memory limits, container environment detection. | — |
+| `get_thread_contention` | Thread lock contention: which threads are blocked, on which locks, and who holds them. | — |
+| `get_lock_owners` | Lock ownership map: which threads hold which locks and who waits for them. | Returns a graph of lock dependencies. |
+| `get_deadlock_graph` | Deadlock dependency graph: threads, the locks they hold and the locks they wait for. | If deadlocks are detected, shows the exact cycle of threads blocking each other. |
 
 ### Memory & Compilation (`CompilationInspector` — 3 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_compilation_stats` | JIT compilation statistics (compile count, total time) |
-| `get_memory_pool_details` | Per-pool usage, thresholds, peak, collection snapshots |
-| `get_memory_manager_stats` | GC algorithm names, managed pools, collection counts |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_compilation_stats` | JIT compilation statistics: total compilation time, number of compilations, compiler name, and whether compilation is monitoring-supported. | — |
+| `get_memory_pool_details` | Memory pools: used/committed/max, collection counts and usage thresholds per pool. | — |
+| `get_memory_manager_stats` | Memory managers (the GC algorithms): managed pools and collection counts per manager. | — |
 
 ### JMX MBean Browser (`MBeanInspector` — 4 tools)
 
-| Tool | Description |
-|------|-------------|
-| `list_mbeans` | List all registered MBeans grouped by domain |
-| `get_mbean_attributes` | Read all attributes of a specific MBean |
-| `get_mbean_attribute` | Read a single attribute value |
-| `invoke_mbean_operation` | Invoke an operation on an MBean *(mutating)* |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `list_mbeans` | JMX MBeans grouped by domain. | Returns ObjectName, description, and attribute count. |
+| `get_mbean_attributes` | Attributes of a specific JMX MBean. | Use list_mbeans first to find the ObjectName. Returns attribute name, type, and current value. |
+| `get_mbean_attribute` | A single attribute value from a JMX MBean. | Faster than get_mbean_attributes when you know exactly what you need. |
+| `invoke_mbean_operation` | Invoke an operation on a JMX MBean. | Use list_mbeans to discover available operations. Parameters are passed as a JSON array of strings. |
 
 > Covers Tomcat, HikariCP, Hibernate, Logback, JVM internals — anything registered in the platform MBean server.
 
 ### Spring Core (`SpringInspector` — 10 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_all_beans` | List all Spring beans (name, type, scope) |
-| `get_bean_details` | Inspect a bean's fields, methods, and live values |
-| `get_bean_dependencies` | Dependency graph for a specific bean |
-| `get_property` | Query a configuration property |
-| `search_properties` | Search properties by keyword |
-| `get_active_profiles` | Active Spring profiles |
-| `get_context_info` | ApplicationContext metadata (startup time, bean count) |
-| `get_bean_methods` | List all public methods of a bean (params, return type, annotations) |
-| `get_bean_annotations` | Get all class-level and field-level annotations on a bean |
-| `get_environment_properties` | Full environment properties grouped by property source |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_all_beans` | Spring beans. | Returns bean name, type, and scope. Optional filter by type name. |
+| `get_bean_details` | Information about a specific Spring bean, including its fields and current values. | — |
+| `get_bean_dependencies` | Spring beans that depend on the specified bean, and all beans it depends on. | — |
+| `get_property` | Value of a specific configuration property. | Works with application.yml, environment variables, and command-line args. |
+| `search_properties` | Search configuration properties by key pattern. | Returns all matching property keys and values (sensitive values masked). |
+| `get_active_profiles` | Active Spring profiles and all defined profiles. | — |
+| `get_context_info` | The Spring ApplicationContext: startup date, bean count, parent, and the running mode. | — |
+| `get_bean_methods` | Public methods of a Spring bean, including parameter types and return type. | — |
+| `get_bean_annotations` | Annotations on a Spring bean class and its fields. | — |
+| `get_environment_properties` | Configuration properties of one property source, by source name such as 'systemEnvironment'. | More detailed than get_property. |
 
 ### Bean Dependency Graph (`BeanGraphInspector` — 3 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_bean_creation_order` | Bean creation sequence (startup order) |
-| `get_circular_references` | Detect circular dependencies in the container |
-| `get_lazy_beans` | List @Lazy beans and uninitialized singletons |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_bean_creation_order` | Beans in the order they were defined in the BeanDefinition registry. | Beans are listed in the order they were defined in the BeanDefinition registry. |
+| `get_circular_references` | Circular dependencies found in the Spring container, with the bean chain. | Traverses bean dependency graph and reports any cycles found. |
+| `get_lazy_beans` | Lazy-initialized beans (@Lazy) and beans that have not yet been instantiated (prototype beans or lazy beans not yet requested). | — |
 
 ### Runtime Watch Points (`WatchPointManager` — 7 tools)
 
-| Tool | Description |
-|------|-------------|
-| `search_loaded_classes` | Find classes by name pattern: loaded classes with the javaagent, otherwise the class path (pre-filtered, 5 s budget); at most 30 matches - the last entry's `complete` says whether the scan covered everything, otherwise refine the pattern |
-| `add_watch_point` | Set a method-level watch point (virtual breakpoint); takes effect on already-loaded classes too. The bundled ByteBuddy 1.18.17 reads class files up to Java 28; on a newer JVM, classes loaded after the watch point is set need `-Dnet.bytebuddy.experimental=true` *(mutating)* |
-| `get_watch_results` | Retrieve captured method calls (args, return value, timing) |
-| `list_watch_points` | List all active watch points |
-| `remove_watch_point` | Remove a watch point *(mutating)* |
-| `add_field_watch_point` | Monitor a specific field on a bean for value changes *(mutating)* |
-| `get_bean_field_value` | Read a specific field value from a live bean |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `search_loaded_classes` | Search for loaded classes by name pattern. | — |
+| `add_watch_point` | Set a watch point (virtual breakpoint) on a method. | When the method is called, its arguments, return value, and timing will be captured automatically. After setting this, ask the user to trigger the method, then use get_watch_results to see captured data. |
+| `get_watch_results` | Captured invocations for a watch point. | Returns the arguments, return value, and timing for each call that was made after the watch point was set. |
+| `list_watch_points` | Currently active watch points. | — |
+| `remove_watch_point` | Remove a watch point. | The method will no longer be monitored. |
+| `add_field_watch_point` | A specific field on a bean for value changes. | Each time the field value changes, the old value, new value, thread, and timestamp are captured. |
+| `get_bean_field_value` | Current value of a specific field on a Spring bean. | — |
 
 Watch points use **ByteBuddy** runtime bytecode instrumentation — no restart needed. Set a watch point on any loaded method, trigger the code path, and inspect what arguments were passed and what was returned. Setting and removing watch points is gated behind `debug-agent.allow-mutating-tools` (see [Troubleshooting is read-only by default](#troubleshooting-is-read-only-by-default)); reading results and listing watch points is not.
 
 ### Web & HTTP (`WebInspector` + `RequestInspector` — 9 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_http_endpoints` | List all `@RequestMapping` endpoints with controllers |
-| `invoke_bean_method` | Invoke any bean method at runtime with arguments *(mutating)* |
-| `get_filter_chains` | List all registered servlet filter chains with URL patterns |
-| `get_recent_requests` | Recent HTTP requests from in-memory ring buffer |
-| `get_slow_requests` | Slowest requests sorted by duration |
-| `get_request_stats` | Request stats: P50/P95/P99 latency, status distribution, error rate |
-| `get_request_by_path` | Search HTTP request history by path (partial match) |
-| `get_error_requests` | Get all error requests (4xx/5xx) with exception traces |
-| `get_active_requests` | HTTP requests in flight right now, oldest first, with age; warns about requests stuck for more than 30 s |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_http_endpoints` | HTTP endpoints (REST API routes) registered in the application. | Returns HTTP method, URL path, controller class, and method name. |
+| `invoke_bean_method` | Invoke a method on a Spring bean by name. | Parameters are passed as a JSON array string matching method signature. |
+| `get_filter_chains` | Servlet filter chains. | — |
+| `get_recent_requests` | Recent HTTP requests from memory: method, path, status, duration, client IP, exception. | — |
+| `get_slow_requests` | Slowest HTTP requests. | Sorted by duration descending. |
+| `get_request_stats` | HTTP request statistics summary: total requests, status code distribution, average/p95/p99 latency, and error rate. | — |
+| `get_request_by_path` | Search HTTP request history by exact or partial path match. | Returns all matching requests with full details including headers and exception traces. |
+| `get_error_requests` | Error HTTP requests (4xx and 5xx status codes). | — |
+| `get_active_requests` | HTTP requests in flight, oldest first, with age; tracked through RequestCaptureFilter (other handlers: RequestCaptureFilter.beginRequest). | Long-lived entries point at stuck handlers or slow downstream calls. |
 
 Prerequisite: the in-flight table lives in `RequestCaptureFilter`. Embedded mode tracks requests automatically once that filter is a bean in the application context (register it with a `FilterRegistrationBean`, or component-scan `com.debugagent`); without it only handlers wrapped with the begin API below are tracked.
 
@@ -483,58 +491,58 @@ try {
 
 ### CORS (`CorsInspector` — 1 tool)
 
-| Tool | Description |
-|------|-------------|
-| `get_cors_config` | The CORS policy in effect: origins, methods, headers, credentials, preflight max age, read from a `CorsConfigurationSource` bean, `spring.webmvc.cors.*` or the agent's own policy |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_cors_config` | CORS policy in effect: allowed origins, methods, headers, credentials and max age, and where it was read from. | — |
 
 
 ### Metrics (`MetricsInspector` — 3 tools)
 *Requires Micrometer on classpath (included with Spring Boot Actuator)*
 
-| Tool | Description |
-|------|-------------|
-| `get_metrics_list` | List all Micrometer meters (gauges, counters, timers) |
-| `get_metric_value` | Read current value of a specific metric |
-| `get_meter_registries` | List all MeterRegistry backends (Prometheus, JMX, etc.) |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_metrics_list` | Micrometer metrics (gauges, counters, timers, distribution summaries). | Returns meter name, type, and tags. |
+| `get_metric_value` | Current value of one Micrometer metric. | For gauges returns value, for counters returns count, for timers returns count/total/max. |
+| `get_meter_registries` | MeterRegistry instances and their types (Prometheus, JMX, Simple, etc.). | — |
 
 ### Spring Events (`EventInspector` — 2 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_recent_events` | Recently published ApplicationEvents (in-memory ring buffer) |
-| `get_event_listeners` | List all registered event listeners and their event types |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_recent_events` | Recently published Spring Application Events from memory. | — |
+| `get_event_listeners` | ApplicationEvent listeners with the event types they handle. | — |
 
 ### Spring Transactions (`TransactionInspector` — 5 tools)
 *Requires spring-tx on classpath (included with Spring Boot Data JPA, etc.)*
 
-| Tool | Description |
-|------|-------------|
-| `get_transaction_info` | Current thread's transaction status (active, name, isolation, propagation) |
-| `get_transaction_stats` | Transaction statistics (commits, rollbacks, avg duration, rollback rate) |
-| `get_recent_transactions` | Recent transaction execution records (method, duration, result) |
-| `get_rollback_history` | All rollback records with error details |
-| `get_slow_transactions` | Slowest transactions sorted by duration |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_transaction_info` | Thread's transaction status: whether a transaction is active, its name, isolation level, propagation behavior, and suspended resources. | — |
+| `get_transaction_stats` | Transaction statistics: total commits, rollbacks, average duration, rollback rate. | — |
+| `get_recent_transactions` | Recent transaction execution records from memory. | Each entry shows transaction name, result (COMMIT/ROLLBACK), duration, and optional error. Requires transactions to have been executed. |
+| `get_rollback_history` | Rollback records with error details. | — |
+| `get_slow_transactions` | Slowest transactions sorted by duration. | — |
 
 ### Outbound HTTP Tracking (`RestClientInspector` — 4 tools)
 *Requires Spring RestTemplate on classpath*
 
-| Tool | Description |
-|------|-------------|
-| `get_outbound_requests` | Recent outbound HTTP calls (URL, method, status, duration, host) |
-| `get_slow_outbound_requests` | Slowest outbound calls sorted by duration |
-| `get_outbound_request_stats` | Outbound call statistics (success rate, P95/P99 latency, by host) |
-| `get_outbound_errors` | Outbound call errors (timeouts, 4xx/5xx, exceptions) |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_outbound_requests` | Recent outbound HTTP calls made by the application (via RestTemplate). | Requires RestTemplate to be in use. |
+| `get_slow_outbound_requests` | Slowest outbound HTTP calls sorted by duration. | — |
+| `get_outbound_request_stats` | Outbound HTTP call statistics: total calls, success rate, average/P95/P99 latency, grouped by target host. | — |
+| `get_outbound_errors` | Outbound HTTP call errors: exceptions, timeouts, and 4xx/5xx responses. | — |
 
 ### Active API Probing (`EndpointTestInspector` — 5 tools)
 *Requires Spring MVC on classpath*
 
-| Tool | Description |
-|------|-------------|
-| `test_endpoint` | Actively call any application API endpoint (internal loopback HTTP) — `GET`/`HEAD`/`OPTIONS` only unless mutating tools are enabled |
-| `test_endpoint_batch` | Batch-test all GET endpoints in one call |
-| `test_endpoint_auth` | Test an endpoint with custom authentication headers — same method gate as `test_endpoint` |
-| `compare_endpoints` | Compare responses from the same endpoint on two different hosts/ports — same method gate; base URLs must be loopback or listed in `debug-agent.endpoint-allowed-hosts` |
-| `get_endpoint_coverage` | API endpoint coverage report (called vs. never-called endpoints) |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `test_endpoint` | Result of calling an API endpoint over the internal HTTP loopback: status, body preview, time. | — |
+| `test_endpoint_batch` | Status, duration and success of every GET endpoint, called once. | Calls each GET endpoint and reports status, duration, and whether it succeeded. |
+| `test_endpoint_auth` | Result of calling an API endpoint with custom authentication headers: status, body preview, time. | — |
+| `compare_endpoints` | Compare one endpoint's responses on two hosts or ports (A/B, canary, staging vs production). | — |
+| `get_endpoint_coverage` | Endpoint coverage report: which API endpoints have been called and which never. | never called. Requires request tracking data. |
 
 > The port-probe tools only ever call the application's own `localhost` port and require `path` to
 > start with `/`, so a path cannot redirect the request to another host.
@@ -542,506 +550,506 @@ try {
 ### Log Analysis (`LogInspector` — 3 tools)
 *Requires Logback on classpath (included with Spring Boot)*
 
-| Tool | Description |
-|------|-------------|
-| `get_recent_logs` | Recent Logback entries, newest first (20 by default, 1 to 200), filtered by level, logger, text and age |
-| `search_logs` | Search log entries by keyword (message + exception text) |
-| `get_log_stats` | Log statistics: count per level, error rate, most active loggers |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_recent_logs` | Recent log entries from memory, newest first, filtered by level, logger, text and age. | — |
+| `search_logs` | Search log entries by keyword. | Searches message and exception text. Returns matching entries with context. |
+| `get_log_stats` | Log statistics: count per level, most active loggers, error rate trend. | — |
 
 ### Data Source (`DataSourceInspector` — 3 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_data_source_info` | HikariCP pool stats (active, idle, queued) |
-| `test_data_source_connection` | Test DB connectivity (SELECT 1), measure latency per DataSource |
-| `list_database_tables` | List tables/views via JDBC DatabaseMetaData |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_data_source_info` | Database connection pool statistics (active, idle, total connections, max pool size). | Supports HikariCP, Tomcat DBCP2, and generic pools. |
+| `test_data_source_connection` | Result of a SELECT 1 on each DataSource bean: latency and status. | Returns latency in milliseconds and connection status for each DataSource bean. |
+| `list_database_tables` | Database tables, views via JDBC DatabaseMetaData. | — |
 
 ### Health (`HealthInspector` — 2 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_health_status` | Spring Boot Actuator health endpoint |
-| `get_health_component_detail` | Run one registered health check by name: status, latency, details; unknown names list the registered checks |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_health_status` | Application health status from Spring Boot Actuator (database, disk, ping, custom health indicators). | Returns component health and overall status. |
+| `get_health_component_detail` | Result of one registered health check by name: status, latency and details. | — |
 
 ### Scheduled & Async Tasks (`TaskInspector` — 2 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_scheduled_tasks` | `@Scheduled` tasks with cron/fix-delay info |
-| `get_async_task_info` | `@Async` thread pool stats |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_scheduled_tasks` | @Scheduled tasks in the application: method name, cron expression, fixed rate, initial delay, and next scheduled run time. | — |
+| `get_async_task_info` | Async thread pool statistics: active threads, queue size, completed task count, max pool size. | Monitors ThreadPoolTaskExecutor and Java ExecutorService beans. |
 
 ### Caching (`CacheInspector` — 3 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_cache_stats` | Spring Cache hit/miss/eviction stats |
-| `evict_cache` | Evict a cache key or clear entire cache *(mutating)* |
-| `get_cache_config` | Detailed cache config: Caffeine spec, TTL, expire policies |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_cache_stats` | Spring Cache statistics: cache names, sizes, and hit/miss ratios. | Supports Caffeine, ConcurrentMapCache, and other Spring CacheManager implementations. |
+| `evict_cache` | Evict all entries from a cache, or clear a specific key. | — |
+| `get_cache_config` | Cache configuration: Caffeine spec, TTL, max size, weigher, expireAfterWrite, expireAfterAccess, recordStats settings. | — |
 
 ### JPA / Hibernate (`JpaInspector` — 3 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_jpa_query_stats` | Hibernate query stats (slow queries, N+1) |
-| `get_jpa_entities` | List JPA entity classes, attributes, persistence type from Metamodel |
-| `get_jpa_repositories` | List Spring Data JPA repositories and their interfaces |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_jpa_query_stats` | JPA/Hibernate query statistics: executed queries, entity loads, collection fetches, slow queries, and potential N+1 issues. | Requires Hibernate statistics enabled. |
+| `get_jpa_entities` | JPA entity classes with their table names, mapped class names, and whether they have associations. | Uses Hibernate Metamodel to introspect entities. |
+| `get_jpa_repositories` | Spring Data JPA repositories: bean name, domain type, ID type, and repository interface. | Uses Spring Data's RepositoryInformation. |
 
 ### HTTP Client Pool (`HttpClientInspector` — 2 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_http_client_pool_stats` | Apache HttpClient pool stats |
-| `get_http_connection_detail` | Per-route HTTP connection pool breakdown (leased, available, max) |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_http_client_pool_stats` | HTTP client connection pool statistics for RestTemplate (Apache HttpClient) and WebClient (Reactor Netty). | — |
+| `get_http_connection_detail` | Per-route (per-host) HTTP connection pool breakdown for Apache HttpClient. | — |
 
 ### Feature Flags & Auto-Configuration (`FeatureFlagInspector` — 2 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_feature_flags` | Auto-configuration condition evaluation report |
-| `search_auto_configurations` | Search auto-configuration classes by keyword with match reasons |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_feature_flags` | Spring Boot auto-configuration outcomes: which @Conditional features passed or failed and why. | — |
+| `search_auto_configurations` | Search auto-configuration classes by keyword. | Returns match status, reasons, and conditions. |
 
 ### Spring Environment (`EnvironmentInspector` — 2 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_environment_diff` | Active property sources and configuration |
-| `get_configuration_properties_report` | List all @ConfigurationProperties beans with prefix and resolved values |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_environment_diff` | Active property sources and highlight overridden values. | Compares configuration sources (application.yml, env vars, command-line args). |
+| `get_configuration_properties_report` | @ConfigurationProperties beans with their prefix and resolved values. | — |
 
 ### Spring Security (`SecurityInspector` — 4 tools)
 *Requires Spring Security on classpath*
 
-| Tool | Description |
-|------|-------------|
-| `get_security_config` | Security filter chains, user details services, password encoder, auth managers |
-| `get_authentication_info` | Current authentication: principal, roles, authorities, credentials |
-| `get_session_info` | Active HTTP sessions: count, hashed session IDs, principal, timeout hint |
-| `get_security_events` | Security event listeners and audit configuration |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_security_config` | Spring Security configuration overview: filter chain, security rules, user details service, password encoder. | — |
+| `get_authentication_info` | Authentication details: who is authenticated, their roles, authorities, and principal info. | — |
+| `get_session_info` | Active HTTP sessions: count, hashed session IDs, principal, last request time, and session timeout hint. | — |
+| `get_security_events` | URL-based security authorization rules: which paths require authentication, which are permitAll, which require specific roles. | — |
 
 ### Deep SQL Diagnostics (`SqlInspector` — 3 tools)
 *Requires javax.sql.DataSource*
 
-| Tool | Description |
-|------|-------------|
-| `get_active_sql_queries` | Database metadata, connection info, table list, pool stats |
-| `get_slow_sql` | Slow SQL queries from Hibernate statistics (execution time, row count) |
-| `detect_connection_leak` | Connection pool leak detection: exhaustion, utilization, warnings |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_active_sql_queries` | Active SQL queries and database connection details. | — |
+| `get_slow_sql` | Slow SQL queries captured by Hibernate statistics. | Requires Hibernate generate_statistics=true. |
+| `detect_connection_leak` | Connection leaks found: checked out but not returned, held too long, or pool exhaustion. | — |
 
 ### HTTP Session Management (`HttpSessionInspector` — 3 tools)
 *Requires Servlet API*
 
-| Tool | Description |
-|------|-------------|
-| `get_http_sessions` | Session statistics: active count, hashed session IDs, timeout, cookie config |
-| `get_session_attributes` | Inspect specific session attributes by ID or hashed ID (sensitive values `[REDACTED]`) |
-| `invalidate_session` | Destroy an HTTP session (force logout / clear state) *(mutating)* |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_http_sessions` | HTTP session statistics and configuration: active sessions (with hashed session IDs), session timeout, session cookie config. | — |
+| `get_session_attributes` | Attributes of a specific HTTP session by ID or hashed session ID. | Sensitive values are redacted and session IDs are returned as SHA-256 prefixes. |
+| `invalidate_session` | Invalidate (destroy) an HTTP session by ID or hashed session ID. | All session attributes will be removed. |
 
 ### Redis Diagnostics (`RedisInspector` — 3 tools)
 *Requires Spring Data Redis*
 
-| Tool | Description |
-|------|-------------|
-| `get_redis_info` | Server info: version, memory, clients, keyspace stats |
-| `get_redis_slowlog` | Redis slow query log with command and duration |
-| `get_redis_key_info` | Inspect a specific key: type, TTL, value preview |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_redis_info` | Redis server info: version, memory usage, connected clients, keyspace stats, replication status. | — |
+| `get_redis_slowlog` | Redis slowlog: queries that took longer than the configured threshold. | — |
+| `get_redis_key_info` | A specific Redis key: type, TTL, size in bytes, and a preview of its value. | — |
 
 ### Messaging (`MessagingInspector` — 3 tools)
 *Requires Spring Kafka or Spring AMQP*
 
-| Tool | Description |
-|------|-------------|
-| `get_kafka_consumers` | Kafka listener containers: topics, group IDs, pause status |
-| `get_queue_info` | Queue/topic info for Kafka and RabbitMQ |
-| `get_dead_letter_queues` | Dead letter queue handlers and error topic detection |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_kafka_consumers` | Kafka consumer groups: topic assignments, lag, offsets and partition assignment. | — |
+| `get_queue_info` | Message queue info: topic partitions, message rates, and consumer assignment for Kafka. | For RabbitMQ, shows queue depths and consumer counts. |
+| `get_dead_letter_queues` | Dead-letter queues (DLQ) or error topics found. | — |
 
 ### Resilience (`ResilienceInspector` — 4 tools)
 *Requires Resilience4j*
 
-| Tool | Description |
-|------|-------------|
-| `get_circuit_breakers` | Circuit breaker instances: state, failure rate, config |
-| `get_retry_stats` | Retry config and stats: attempts, success/failure counts |
-| `get_rate_limiters` | Rate limiter instances: available permissions, waiting threads |
-| `get_rate_limit_stats` | Rate limiter utilization: throttling rate, used vs. limit |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_circuit_breakers` | Circuit breaker instances and their states: CLOSED, OPEN, HALF_OPEN. | — |
+| `get_retry_stats` | Retry configuration and statistics. | — |
+| `get_rate_limiters` | Rate limiter instances and their states. | — |
+| `get_rate_limit_stats` | Rate limiter call statistics: successful calls, failed calls (rate-limited), and throttling rate. | — |
 
 ### CPU & Memory Profiling (`ProfilingInspector` — 2 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_cpu_hotspots` | Sample CPU hotspots: top methods by CPU time via thread sampling |
-| `get_allocation_hotspots` | Sample memory allocation: top allocating threads by bytes |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_cpu_hotspots` | Sample CPU hotspots: capture thread stack traces over a brief interval and identify methods consuming the most CPU time. | Returns top hot methods by sample frequency. |
+| `get_allocation_hotspots` | Sample memory allocation hotspots: identify which methods allocate the most objects. | Uses ThreadMXBean allocated bytes tracking. |
 
 ### Allocation profile, thread changes and virtual thread pinning (`AllocProfileInspector`, `ThreadDiffInspector`, `PinnedThreadsInspector` — 3 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_alloc_profile` | Where the process allocates: sites (function, line) with the most bytes over a window of 1-30 s (default 5), from the JDK's own allocation sampling (JFR `jdk.ObjectAllocationSample`; Java 14+). Sampled and scaled; sites grouped by the first frame outside the JDK; the agent's own allocation is counted under `agent_bytes` and listed only with `include_agent: true`. Leaves no recording and no file behind |
-| `diff_threads` | Threads that appeared or ended since the previous call, and how long each blocked thread was blocked in between (no stack traces; needs and switches on thread contention monitoring). The first call keeps the snapshot and says so; platform threads only |
-| `get_pinned_threads` | Virtual threads that pinned their carrier during a window of 1-30 s (default 5): thread, carrier, duration, reason and the frame, from JFR `jdk.VirtualThreadPinned` (Java 21+). Since Java 24 a `synchronized` block no longer pins; the events left come from native or VM frames while the thread blocks |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_alloc_profile` | Where the process allocates over a window. | The agent's own allocation stays out unless include_agent. |
+| `diff_threads` | Threads that appeared or ended since the previous call, and how long each blocked thread was blocked in between; no stack traces. | The first call takes the snapshot. |
+| `get_pinned_threads` | Virtual threads that pinned their carrier in a window (JFR jdk.VirtualThreadPinned): thread, carrier, duration, reason, frame. | Java 21+; empty when none pinned. |
 
 ### Reactive / WebFlux (`ReactiveInspector` — 2 tools)
 *Requires Project Reactor*
 
-| Tool | Description |
-|------|-------------|
-| `get_reactive_streams` | Reactive stream info: schedulers, WebClient, context API |
-| `get_event_loop_status` | Netty event loop threads: active/blocked, blocking I/O detection |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_reactive_streams` | Reactive stream info: active subscriptions, pending requests, and backpressure status. | — |
+| `get_event_loop_status` | Event loop status: Netty worker threads, task queue depth, and I/O statistics. | — |
 
 ### Database Migrations (`MigrationInspector` — 2 tools)
 *Requires Flyway or Liquibase*
 
-| Tool | Description |
-|------|-------------|
-| `get_db_migrations` | Applied migrations, schema version, migration history |
-| `get_pending_migrations` | Unapplied migration scripts: version, description, file path |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_db_migrations` | Database migration status: applied migrations, schema version, migration history. | — |
+| `get_pending_migrations` | Pending database migrations: scripts that exist but haven't been applied yet. | — |
 
 ### Spring Cloud (`CloudInspector` — 3 tools)
 *Requires Spring Cloud*
 
-| Tool | Description |
-|------|-------------|
-| `get_service_discovery` | Service discovery (Eureka/Consul/Nacos): registered services, instances |
-| `get_config_server_status` | Spring Cloud Config: config server URI, refresh scope, property sources |
-| `get_cloud_circuit_breakers` | Spring Cloud circuit breaker abstraction: instances and implementations |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_service_discovery` | Service discovery info: registered services, instances, and health status. | Works with Eureka, Consul, and Zookeeper. |
+| `get_config_server_status` | Spring Cloud Config server status: configuration sources, property refresh status, and environment info. | — |
+| `get_cloud_circuit_breakers` | Spring Cloud circuit breakers: instances, groups and status across implementations. | — |
 
 ### Spring Cloud Gateway (`GatewayInspector` — 4 tools)
 
 *Requires Spring Cloud Gateway*
 
-| Tool | Description |
-|------|-------------|
-| `get_gateway_routes` | List all Spring Cloud Gateway route definitions: route ID, predicates (Path, Host, Method, Header, Query), filters (AddHeader, RewritePath, etc.), target URI, order, and metadata. Essential for verifying route configuration and debugging 404 errors. |
-| `get_gateway_global_filters` | List all Spring Cloud Gateway global filters: filter name, order, and whether it's a forwarding, routing, or post filter. Useful for debugging filter chain ordering and custom filter registration. |
-| `get_gateway_discovery_config` | Inspect Spring Cloud Gateway discovery client routes: whether routes are auto-generated from service discovery (lb://service-name), predicate predicates, and whether the discovery locator is enabled. Useful for diagnosing dynamic routing issues with Nacos/Eureka service discovery. |
-| `get_gateway_actuator_info` | Get Spring Cloud Gateway actuator-style route info: active routes from RouteLocator, route stats, and Gateway controller endpoint configuration. Useful for a runtime view of the gateway state beyond static definitions. |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_gateway_routes` | Spring Cloud Gateway route definitions. | — |
+| `get_gateway_global_filters` | Spring Cloud Gateway global filters: filter name, order, and whether it's a forwarding, routing, or post filter. | — |
+| `get_gateway_discovery_config` | Spring Cloud Gateway discovery client routes. | — |
+| `get_gateway_actuator_info` | Spring Cloud Gateway actuator-style route info: active routes from RouteLocator, route stats, and Gateway controller endpoint configuration. | — |
 
 ### Distributed Tracing (`TracingInspector` — 4 tools)
 *Requires Micrometer Tracing or OpenTelemetry*
 
-| Tool | Description |
-|------|-------------|
-| `get_trace_info` | Tracer type, exporter config, sampling strategy |
-| `get_recent_spans` | Recent spans from in-memory ring buffer: traceId, spanId, name, duration |
-| `get_trace_dependencies` | Service dependency graph from trace data |
-| `get_slow_spans` | Filter spans by duration threshold for bottleneck analysis |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_trace_info` | Whether OpenTelemetry or Micrometer Tracing is active. | Reports tracer type, configured exporter, and sampling configuration. Useful to verify tracing is wired correctly. |
+| `get_recent_spans` | Recent spans captured in the in-memory ring buffer (max 500 entries). | Each span includes traceId, spanId, name, duration, and status. Pass a limit to truncate the result. |
+| `get_trace_dependencies` | Build a service dependency graph from buffered trace data. | Each entry shows a source service, target service, and the span count that flowed between them. |
+| `get_slow_spans` | Filter buffered spans whose duration is greater than or equal to the given threshold. | — |
 
 ### MongoDB (`MongoDbInspector` — 4 tools)
 *Requires Spring Data MongoDB*
 
-| Tool | Description |
-|------|-------------|
-| `get_mongo_info` | Server status: version, connections, storage engine, uptime |
-| `get_mongo_collections` | Collections with document count and average size |
-| `get_mongo_slow_queries` | Slow operations from `$currentOp` or in-memory tracker |
-| `get_mongo_indexes` | Index details per collection: keys, size, uniqueness |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_mongo_info` | MongoDB server status: version, connections, storage engine, uptime, and host info. | — |
+| `get_mongo_collections` | MongoDB collections in the default database with document count and average document size. | — |
+| `get_mongo_slow_queries` | Recent slow MongoDB operations from the in-memory tracker (max 200) or via the $currentOp command. | Each entry includes namespace, operation, duration, and client. |
+| `get_mongo_indexes` | Indexes for a MongoDB collection, showing index keys, size, and uniqueness. | — |
 
 ### Elasticsearch (`ElasticsearchInspector` — 3 tools)
 *Requires Spring Data Elasticsearch*
 
-| Tool | Description |
-|------|-------------|
-| `get_es_cluster_health` | Cluster name, status (green/yellow/red), nodes, shards, pending tasks |
-| `get_es_indices` | All indices: doc count, store size, health, shards/replicas |
-| `get_es_slow_queries` | Slow log threshold configuration |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_es_cluster_health` | Elasticsearch cluster health: cluster name, status (green/yellow/red), node count, shard info, and pending tasks. | — |
+| `get_es_indices` | Elasticsearch indices with document count, store size, health, and shard/replica configuration. | — |
+| `get_es_slow_queries` | Elasticsearch slow log settings: returns any configured thresholds for index search and indexing slow logs. | — |
 
 ### gRPC (`GrpcInspector` — 3 tools)
 *Requires gRPC*
 
-| Tool | Description |
-|------|-------------|
-| `get_grpc_channels` | Registered ManagedChannel beans: target, state, pending RPCs |
-| `get_grpc_services` | Registered gRPC service definitions and method list |
-| `get_grpc_call_stats` | Call statistics per method: count, latency, error rate |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_grpc_channels` | GRPC channels/stubs via reflection on io.grpc.ManagedChannel beans. | Reports target authority, state, and shutdown status. |
+| `get_grpc_services` | GRPC service definitions via reflection on grpc.server beans and bindable services. | Reports service name and method count. |
+| `get_grpc_call_stats` | GRPC call statistics collected from in-memory interceptors: per-method invocation count, success/failure counts, and latency. | Pass a method name to filter. |
 
 ### WebSocket (`WebSocketInspector` — 3 tools)
 *Requires Spring WebSocket*
 
-| Tool | Description |
-|------|-------------|
-| `get_websocket_sessions` | Active sessions: ID, URI, remote address, creation time |
-| `get_websocket_stats` | Stats: total created, active count, messages sent/received |
-| `get_websocket_messages` | Recent messages per session from in-memory buffer |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_websocket_sessions` | Count and list active WebSocket sessions. | Each entry shows session ID, URI, remote address, and creation time. Combines registry-maintained sessions with live sessions obtained from Spring handlers. |
+| `get_websocket_stats` | WebSocket statistics: total sessions created, currently active sessions, and messages sent/received counters. | — |
+| `get_websocket_messages` | Recent in-memory messages for a specific WebSocket session. | If sessionId is empty, returns a per-session message count summary instead. |
 
 ### Spring Batch (`BatchInspector` — 4 tools)
 *Requires Spring Batch*
 
-| Tool | Description |
-|------|-------------|
-| `get_batch_jobs` | Registered jobs: name, instance count, latest status |
-| `get_batch_job_executions` | Recent executions: start/end, status, exit code, step count |
-| `get_batch_step_stats` | Step-level stats: reads, writes, commits, rollbacks |
-| `get_batch_failures` | Failed executions with exception details |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_batch_jobs` | Spring Batch jobs: job name, instance count, and latest execution status. | Inspects Job beans plus JobRegistry / JobRepository when available. |
+| `get_batch_job_executions` | Recent executions for a Spring Batch job: start/end time, status, exit code, and step count. | — |
+| `get_batch_step_stats` | Step-level statistics for a Spring Batch job: reads, writes, commits, rollbacks, and duration per step. | — |
+| `get_batch_failures` | Failed Spring Batch executions across every job with exception details. | — |
 
 ### OAuth2 Authorization Server (`OAuth2Inspector` — 4 tools)
 *Requires Spring Authorization Server*
 
-| Tool | Description |
-|------|-------------|
-| `get_authorization_server_config` | Issuer URL, token formats, grant types, JWK set |
-| `get_oauth2clients` | Registered clients: ID, grant types, scopes, redirect URIs |
-| `get_oauth2tokens` | Active access/refresh token counts |
-| `get_oauth2consents` | User consents: which users consented to which clients |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_authorization_server_config` | Spring Authorization Server configuration: issuer URL, token endpoints, supported grant types, and token formats. | Returns presence info when the authorization server is not configured. |
+| `get_oauth2clients` | OAuth2 clients: client ID, grant types, scopes, redirect URIs, and token settings. | Inspects RegisteredClientRepository beans. |
+| `get_oauth2tokens` | Report OAuth2 token information: active access tokens and refresh tokens count via the OAuth2AuthorizationService, plus token store class. | In-memory stores may not support full enumeration. |
+| `get_oauth2consents` | OAuth2 user consents: which users consented to which clients, with granted scopes. | Inspects OAuth2AuthorizationConsentService when present. |
 
 ### Thread Pool Monitoring (`ThreadPoolInspector` — 3 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_thread_pools` | All ThreadPoolTaskExecutor beans: core/max size, queue, rejection policy |
-| `get_thread_pool_stats` | Live stats: active threads, pool size, queue depth, completed tasks |
-| `get_rejected_tasks` | Aggregated rejected task counts across all pools |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_thread_pools` | ThreadPoolTaskExecutor and ThreadPoolExecutor beans with their configuration. | — |
+| `get_thread_pool_stats` | Live statistics for a specific thread pool. | — |
+| `get_rejected_tasks` | Aggregated rejected task counts across all monitored thread pools. | Wraps each pool's RejectedExecutionHandler on first call so counts accumulate from then on. |
 
 ### Spring Modulith (`ModulithInspector` — 3 tools)
 *Requires Spring Modulith*
 
-| Tool | Description |
-|------|-------------|
-| `get_modules` | Application modules: name, base package, contained types, openness |
-| `verify_module_boundaries` | Module boundary verification with violation details |
-| `get_module_dependencies` | Module dependency graph: direct and transitive |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_modules` | Spring Modulith application modules: name, base package, contained types, and whether the module is open. | Returns a note when Modulith is not on the classpath. |
+| `verify_module_boundaries` | Spring Modulith boundary verification: every violation with the offending dependency. | — |
+| `get_module_dependencies` | Spring Modulith dependency graph: which module depends on which other modules, directly and transitively. | — |
 
 ### Quartz Scheduler (`QuartzInspector` — 3 tools)
 *Requires Quartz*
 
-| Tool | Description |
-|------|-------------|
-| `get_quartz_jobs` | All JobDetails: name, group, job class, durability |
-| `get_quartz_triggers` | All triggers: type (Simple/Cron), next/prev fire time, priority |
-| `get_quartz_job_history` | Recent job executions: start/end, duration, result, exceptions |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_quartz_jobs` | Quartz jobs (JobDetail): name, group, job class, durability, requestsRecovery, and description. | — |
+| `get_quartz_triggers` | Quartz triggers: name, group, type (Simple/Cron), next/previous fire time, priority, and misfire instruction. | — |
+| `get_quartz_job_history` | Recently executed Quartz jobs: name, group, start/end time, duration, result, and any exception. | Captured via an internal JobListener installed on first call. |
 
 ### Object Storage (`ObjectStorageInspector` — 2 tools)
 *Requires AWS S3 SDK or MinIO*
 
-| Tool | Description |
-|------|-------------|
-| `get_s3buckets` | List buckets: name, creation date, region, object count |
-| `get_s3object_info` | Object metadata: size, content type, ETag, storage class |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_s3buckets` | Object storage buckets via AWS S3 SDK or MinIO client. | — |
+| `get_s3object_info` | Metadata for a specific S3/MinIO object: size, content type, last modified, ETag, and storage class. | — |
 
 ### Vault Secrets (`VaultInspector` — 2 tools)
 *Requires Spring Vault*
 
-| Tool | Description |
-|------|-------------|
-| `get_secret_engines` | Enabled secret engines: kv, transit, database |
-| `get_secret_metadata` | Secret metadata: version count, timestamps, deletion status |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_secret_engines` | Enabled HashiCorp Vault secret engines (kv, transit, database, pki, aws, etc.) via the Vault sys/mounts endpoint. | — |
+| `get_secret_metadata` | Metadata for a Vault secret at a specific path: current versions, created/updated timestamps, deletion status, and destroyed status. | Works with versioned KV mounts. |
 
 ### Distributed Cache (`DistributedCacheInspector` — 2 tools)
 *Requires Hazelcast or Infinispan*
 
-| Tool | Description |
-|------|-------------|
-| `get_distributed_cache_members` | Cluster members: address, UUID, local flag |
-| `get_distributed_cache_stats` | Cache stats: entries, hit/miss ratio, backup entries |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_distributed_cache_members` | Distributed cache cluster members: address, UUID, and local member flag. | Works with Hazelcast and Infinispan embedded caches. |
+| `get_distributed_cache_stats` | Distributed cache statistics: entries, hit/miss ratio, backups, and per-map sizes. | Works with Hazelcast and Infinispan. |
 
 ### Spring State Machine (`StateMachineInspector` — 3 tools)
 *Requires Spring State Machine*
 
-| Tool | Description |
-|------|-------------|
-| `get_state_machines` | Registered machines: ID, states, transitions |
-| `get_current_states` | Active machine instances and their current state |
-| `get_state_transitions` | Transitions: source, target, event, guard, actions |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_state_machines` | Spring State Machines: machine ID, current state, list of states, and list of transitions. | — |
+| `get_current_states` | Snapshot of all active state machine instances and their current states. | Lightweight alternative to getStateMachines for runtime monitoring — returns machine ID, current state ID, and whether the machine is complete. |
+| `get_state_transitions` | Transitions for a state machine: source state, target state, trigger event, and any guard/action metadata. | — |
 
 ### GraphQL (`GraphQLInspector` — 3 tools)
 *Requires Spring for GraphQL*
 
-| Tool | Description |
-|------|-------------|
-| `get_graphql_schema` | Schema overview: query, mutation, subscription, entity types |
-| `get_graphql_queries` | Recent queries: operation, variables, duration, errors |
-| `get_graphql_errors` | Recent errors: message, path, locations, extensions |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_graphql_schema` | GraphQL schema overview: query, mutation, and subscription root types plus the entity/object types and their field names. | — |
+| `get_graphql_queries` | Recent GraphQL queries captured in memory (ring buffer, max 200 entries): operation name, query string, variables, duration, and error count. | — |
+| `get_graphql_errors` | All GraphQL errors from recent queries: message, path, locations, and extensions. | Filters out error-free queries. |
 
 ### OpenAPI / Swagger (`OpenApiInspector` — 3 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_openapi_spec` | OpenAPI spec overview: paths, schemas, security schemes |
-| `validate_openapi` | Validate spec: missing responses, circular refs, deprecated ops |
-| `get_api_changelog` | API drift: undocumented endpoints vs documented-but-missing |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_openapi_spec` | OpenAPI specification overview: paths, components/schemas and security schemes. | — |
+| `validate_openapi` | Validate the OpenAPI spec: check for missing responses, undocumented parameters, circular schema references, and deprecated operations. | Returns a list of warnings/issues. |
+| `get_api_changelog` | Drift between the live Spring MVC endpoints and the OpenAPI spec. | Reports endpoints that exist in code but are not documented, and documented paths that don't have a matching endpoint. |
 
 ### TLS / mTLS (`TlsInspector` — 5 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_tls_keystore_info` | Keystore/truststore config: paths, types, entries, certificates with subject/issuer/expiry |
-| `check_certificate_expiry` | Check all X.509 certificates for expiration — warns if expiring within 30 days |
-| `test_tls_handshake` | Test TLS handshake against a remote HTTPS endpoint — protocol, cipher, cert chain, duration |
-| `get_tls_protocols_and_ciphers` | List supported/enabled TLS protocols and cipher suites on this JVM |
-| `get_ssl_context_info` | Inspect default SSLContext, TrustManager chain, and javax.net.ssl system properties |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_tls_keystore_info` | TLS keystore and truststore configuration from Spring Boot server.ssl.*. | — |
+| `check_certificate_expiry` | X.509 certificates in the keystore and truststore for expiration. | Reports subject, issuer, expiry date, days remaining, and warns if any cert expires within 30 days. |
+| `test_tls_handshake` | Test TLS handshake against a remote HTTPS endpoint. | Reports negotiated protocol, cipher suite, peer principal, certificate chain, and handshake duration. |
+| `get_tls_protocols_and_ciphers` | Supported and enabled TLS protocols and cipher suites on this JVM. | — |
+| `get_ssl_context_info` | JVM's default SSLContext and TrustManager chain. | — |
 
 ### LDAP (`LdapInspector` — 5 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_ldap_context_source_info` | ContextSource config: URLs, base DN, bind DN, auth strategy, pooling |
-| `test_ldap_bind` | Test LDAP bind authentication — success/failure, response time, error diagnostics |
-| `get_ldap_search_config` | User/group search config: search bases, filters, DN patterns, group role attributes |
-| `search_ldap_directory` | Search LDAP directory for entries — returns DN, attributes, object classes |
-| `get_ldap_connection_pool_stats` | Connection pool statistics and configuration (active, idle, max size, timeout) |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_ldap_context_source_info` | LDAP ContextSource configuration. | — |
+| `test_ldap_bind` | Result of an LDAP bind with the configured ContextSource: success or the error. | — |
+| `get_ldap_search_config` | LDAP user and group search configuration: search bases, search filters, user DN patterns, group role attributes. | — |
+| `search_ldap_directory` | Entries of the LDAP directory under a base DN matching a filter: DN, attributes, object classes. | search_base='ou=users,dc=example,dc=com', filter='(uid=john*)'. |
+| `get_ldap_connection_pool_stats` | LDAP connection pool statistics: active connections, idle connections, total connections, and pool configuration (timeout, max size). | — |
 
 ### Kerberos / SPNEGO (`KerberosInspector` — 5 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_jaas_configuration` | JAAS config: login modules, control flags, options — detect misconfigured Kerberos entries |
-| `inspect_keytab` | Inspect keytab file: principals, encryption types, file integrity |
-| `test_kerberos_login` | Test Kerberos login — attempt TGT acquisition, report credentials and detailed errors |
-| `get_kerberos_security_config` | Spring Security Kerberos/SPNEGO beans: ticket validator, auth provider, SPNEGO filter |
-| `get_kerberos_environment` | Kerberos environment: krb5.conf, realm/KDC settings, system properties, ticket cache |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_jaas_configuration` | JVM's JAAS (Java Authentication and Authorization Service) configuration. | — |
+| `inspect_keytab` | Principals of a Kerberos keytab with their encryption types, and the file integrity check. | Also checks the JAAS config's keyTab option path. |
+| `test_kerberos_login` | Result of a Kerberos login with the given principal and keytab: a TGT or the error. | — |
+| `get_kerberos_security_config` | Spring Security Kerberos/SPNEGO configuration beans. | — |
+| `get_kerberos_environment` | Kerberos system properties and krb5.conf configuration. | — |
 
 ### MyBatis (`MyBatisInspector` — 5 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_my_batis_configuration` | MyBatis global config: cacheEnabled, lazyLoading, mapUnderscoreToCamelCase, executor type |
-| `get_my_batis_mappers` | All mapped statements: SQL ID, command type, XML resource, key generator |
-| `get_my_batis_interceptors` | Interceptor (plugin) chain: class, @Intercepts signatures, ordering |
-| `get_my_batis_sql_session_info` | SqlSessionFactory/Template config: data source, transaction factory, mapper count |
-| `get_my_batis_cache_config` | Second-level cache: namespace, cache impl, eviction strategy, size |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_my_batis_configuration` | MyBatis global configuration settings. | — |
+| `get_my_batis_mappers` | MyBatis mapped statements: statement ID, SQL command type (SELECT/INSERT/UPDATE/DELETE), and source resource (XML mapper file or annotation). | — |
+| `get_my_batis_interceptors` | MyBatis interceptor (plugin) chain: each interceptor's class, signature (which methods it intercepts), and ordering. | — |
+| `get_my_batis_sql_session_info` | MyBatis SqlSessionFactory and SqlSessionTemplate: data source, transaction factory, environment. | — |
+| `get_my_batis_cache_config` | MyBatis second-level cache settings per namespace: implementation, eviction, flush interval and size. | — |
 
 ### Apache Camel (`CamelInspector` — 5 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_camel_routes` | All Camel routes: ID, status, endpoint URI, uptime |
-| `get_camel_route_stats` | Route performance: exchanges completed/failed, min/mean/max RT, inflight |
-| `get_camel_endpoints` | All registered endpoints: URI, singleton status |
-| `get_camel_consumers` | Consumer status: inflight exchanges, suspended/stopped state |
-| `get_camel_context_info` | Camel context summary: name, version, uptime, components, shutdown strategy |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_camel_routes` | Apache Camel routes: route ID, status (Started/Stopped/Suspended), endpoint URI, uptime, and route description. | — |
+| `get_camel_route_stats` | Camel route performance statistics: total exchanges completed, failed, in-flight, min/mean/max processing time, last processing time, and failure rate. | — |
+| `get_camel_endpoints` | Camel endpoints registered in the context: endpoint URI, singleton status, and whether the endpoint is a consumer or producer. | — |
+| `get_camel_consumers` | Camel consumers: consumer state, inflight exchanges, suspended status, and throughput. | — |
+| `get_camel_context_info` | Camel context summary: name, version, uptime, status, total routes, total endpoints, classpath packages scanned, and shutdown strategy. | — |
 
 ### RabbitMQ / AMQP (`AmqpInspector` — 5 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_amqp_queues` | Queue names from RabbitAdmin |
-| `get_amqp_consumers` | Listener containers: queues, concurrent consumers, prefetch, acknowledge mode |
-| `get_amqp_connection_info` | CachingConnectionFactory: host, port, vhost, channel cache, cache properties |
-| `get_amqp_exchanges` | Exchange topology: name, type (direct/fanout/topic/headers), durable, auto-delete |
-| `get_amqp_template_info` | RabbitTemplate: default exchange, routing key, confirm/returns callback, converter |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_amqp_queues` | RabbitMQ queues: queue name, durable, exclusive, auto-delete, arguments, and consumer count. | — |
+| `get_amqp_consumers` | RabbitMQ consumers: container, queue, concurrency, prefetch, acknowledge mode and message count. | — |
+| `get_amqp_connection_info` | RabbitMQ connection factory details: host, port, virtual host, username, connection timeout, channel cache size, active connections/channels. | — |
+| `get_amqp_exchanges` | RabbitMQ exchanges: exchange name, type (direct/fanout/topic/headers), durable, auto-delete, and bindings. | — |
+| `get_amqp_template_info` | RabbitTemplate configuration and send/receive statistics. | — |
 
 ### Apache Dubbo (`DubboInspector` — 5 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_dubbo_services` | Service providers: interface, group, version, protocol, port, registries, timeout |
-| `get_dubbo_references` | Consumer references: interface, load balance, timeout, retries, cluster, URL |
-| `get_dubbo_application_config` | App config: name, registry addresses, protocol, QoS port, serialization |
-| `get_dubbo_thread_pool` | Thread pool: max/core/io threads, queue capacity, active count, completed tasks |
-| `get_dubbo_registry_status` | Registry: address, protocol, register/subscribe enabled, check, timeout |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_dubbo_services` | Dubbo service providers: interface name, version, group, registry URLs, protocol, port, and activeness. | — |
+| `get_dubbo_references` | Dubbo service consumers (references): interface name, group, version, timeout, retries, load balance strategy, check status, and URL. | — |
+| `get_dubbo_application_config` | Dubbo application configuration: application name, registry addresses, protocol (dubbo/triple/rest), QoS port, serialization type, and metadata center. | Provides overall Dubbo runtime configuration overview. |
+| `get_dubbo_thread_pool` | Dubbo thread pool configuration: core size, max size, queue capacity, keepalive time, active threads, and queue size. | — |
+| `get_dubbo_registry_status` | Dubbo registry connection health and registered service URLs. | — |
 
 ### RocketMQ (`RocketMqInspector` — 5 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_rocket_mq_producer_info` | Producer: group, name server, send timeout, retry, max message size |
-| `get_rocket_mq_consumers` | Consumers: group, topic, consume mode (concurrently/orderly), message model, threads |
-| `get_rocket_mq_subscriptions` | Subscription table: topic to tag/expression mapping |
-| `get_rocket_mq_server_info` | Name server connectivity, client ID, broker discovery |
-| `get_rocket_mq_transaction_info` | Transaction producer, transaction listeners, check config |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_rocket_mq_producer_info` | RocketMQ producer configuration: producer group, name server address, send message timeout, retry times, compress level, max message size, and message type. | — |
+| `get_rocket_mq_consumers` | RocketMQ consumer configuration: group, name server, consume mode, message model and thread pool. | — |
+| `get_rocket_mq_subscriptions` | RocketMQ consumer subscription details: topic, sub-expression (tag filter), and subscription class. | — |
+| `get_rocket_mq_server_info` | RocketMQ name server connectivity and broker info. | Reports whether the name server is reachable, and if brokers are discovered. |
+| `get_rocket_mq_transaction_info` | RocketMQ transaction listener / checker configuration: transaction producer group, transaction listener implementation, and check thread pool. | — |
 
 ### Alibaba Nacos (`NacosInspector` — 5 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_nacos_services` | Registered services with instances: IP, port, healthy, weight, cluster, metadata |
-| `get_nacos_config` | Configuration by dataId/group: raw content from Nacos config server |
-| `get_nacos_namespaces` | Namespace list: ID, name, config count |
-| `get_nacos_health` | Server connectivity: naming/config server status, Spring properties |
-| `get_nacos_config_listeners` | Config change listeners: watched dataIds, cached content, MD5 |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_nacos_services` | Nacos registered services and their instances: service name, instance IP:port, healthy status, weight, cluster name, and metadata. | — |
+| `get_nacos_config` | Nacos configuration by dataId, group, and namespace. | Returns the raw configuration content, type (yaml/properties/json), and last modified time. |
+| `get_nacos_namespaces` | Nacos namespaces: namespace ID, name, and config count. | The default namespace has empty ID. |
+| `get_nacos_health` | Nacos server connectivity and client health. | — |
+| `get_nacos_config_listeners` | Nacos configuration change listeners. | — |
 
 ### Alibaba Sentinel (`SentinelInspector` — 4 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_sentinel_flow_rules` | Flow control rules: resource, grade (QPS/thread), threshold, control behavior |
-| `get_sentinel_degrade_rules` | Circuit breaker rules: strategy (RT/exception), threshold, time window, min requests |
-| `get_sentinel_metrics` | Real-time metrics: pass/block/success/exception QPS, RT, thread count |
-| `get_sentinel_datasources` | Datasource config: rules loaded from Nacos/Apollo/ZK/file |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_sentinel_flow_rules` | Sentinel flow control rules: resource name, grade (QPS/thread), threshold, control behavior (direct/warm up/rate limiter), and relation strategy. | — |
+| `get_sentinel_degrade_rules` | Sentinel circuit breaker (degrade) rules. | — |
+| `get_sentinel_metrics` | Sentinel real-time metrics for a resource: pass QPS, block QPS, success QPS, exception QPS, response time (RT), and thread count. | — |
+| `get_sentinel_datasources` | Sentinel datasource configuration: which rules are loaded from Nacos, Apollo, Zookeeper, or file. | — |
 
 ### Seata (`SeataInspector` — 4 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_seata_global_config` | Global TX config: app ID, tx-service-group, data source proxy mode, XID |
-| `get_seata_rm_config` | RM config: async commit buffer, retry, undo log table, serialization |
-| `get_seata_tm_config` | TM config: commit/rollback retry, default timeout, interceptor |
-| `get_seata_tc_status` | TC connectivity: TM/RM clients, registry type, server address, transport |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_seata_global_config` | Seata global transaction configuration. | — |
+| `get_seata_rm_config` | Seata client RM (Resource Manager) configuration. | — |
+| `get_seata_tm_config` | Seata TM (Transaction Manager) configuration. | — |
+| `get_seata_tc_status` | Seata TC (Transaction Coordinator) server connectivity. | — |
 
 ### Flowable BPM (`FlowableInspector` — 4 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_flowable_process_definitions` | Deployed process definitions: key, name, version, suspended, resource name |
-| `get_flowable_active_instances` | Active process instances: ID, definition, business key, start time |
-| `get_flowable_tasks` | Active user tasks: name, assignee, creation time, priority, due date |
-| `get_flowable_engine_config` | Engine config: DB type, schema update, history level, async executor, counts |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_flowable_process_definitions` | Deployed Flowable process definitions: key, name, version, deployment ID, category, suspension status, and BPMN resource name. | — |
+| `get_flowable_active_instances` | Active Flowable process instances: instance ID, process definition key, business key, start time, duration, current activity, and variables. | — |
+| `get_flowable_tasks` | Active Flowable user tasks: task ID, name, assignee, creation time, process instance ID, and task variables. | — |
+| `get_flowable_engine_config` | Flowable process engine configuration: name, database, schema update strategy and job executor. | — |
 
 ### Cassandra (`CassandraInspector` — 4 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_cassandra_cluster_info` | Cluster topology: nodes, datacenter, rack, state, open connections |
-| `get_cassandra_keyspaces` | Keyspaces: replication strategy, durable writes, table/type count |
-| `get_cassandra_session_stats` | Session metrics: prepared statements, consistency, page size, pool config |
-| `test_cassandra_query` | Execute CQL query (SELECT/DESCRIBE) — returns columns and rows *(mutating: arbitrary CQL goes to the live cluster)* |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_cassandra_cluster_info` | Cassandra cluster topology: connected nodes, datacenters, racks, contact points, local datacenter, and protocol version. | — |
+| `get_cassandra_keyspaces` | Cassandra keyspaces and their replication strategies. | — |
+| `get_cassandra_session_stats` | Cassandra CQL session: prepared-statement cache, consistency level, timeouts and fetch size. | — |
+| `test_cassandra_query` | Result of a CQL query against the live Cassandra cluster (SELECT, DESCRIBE or COUNT). | Supports SELECT, DESCRIBE, and COUNT queries. WARNING: executes against the live Cassandra cluster — use read-only queries only. |
 
 ### Zookeeper (`ZookeeperInspector` — 4 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_zk_children` | List ZNode children at path: names, full paths |
-| `get_zk_node` | ZNode details: data (string/hex), stat (version, ctime, mtime, ephemeral owner) |
-| `get_zk_watchers` | Registered watchers: data/child/exist watcher paths, session info, Curator listeners |
-| `get_zk_cluster_status` | Cluster status: connection state, session ID/timeout, server address, ensemble info |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_zk_children` | Zookeeper ZNode children at a given path: child names, ephemeral owner, data length, and child count. | Default path is '/' (root). |
+| `get_zk_node` | ZNode data (as string or hex) and its stat: version, times, ephemeral owner and data length. | — |
+| `get_zk_watchers` | Zookeeper watchers: registered data watchers, child watchers, and exists watchers. | — |
+| `get_zk_cluster_status` | Zookeeper cluster status and connection info. | — |
 
 ### Classloading & System (`ClassloadingInspector` — 2 tools)
 
-| Tool | Description |
-|------|-------------|
-| `find_class_location` | Find JAR/file location of a loaded class |
-| `get_classloading_info` | Class loading/unloading statistics |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `find_class_location` | Where a class is loaded from (JAR file path). | — |
+| `get_classloading_info` | Classloader statistics: loaded class count, total loaded, unloaded, and classloader hierarchy. | — |
 
 ### System Control (`SystemControlInspector` — 3 tools)
 
-| Tool | Description |
-|------|-------------|
-| `trigger_gc` | Force a garbage collection and show before/after memory comparison *(mutating)* |
-| `dump_thread_stack` | Capture a full thread dump: all threads, states, stack traces, deadlock detection |
-| `dump_heap` | Trigger a heap dump (hprof format) to a file for offline analysis *(mutating)* |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `trigger_gc` | Trigger a garbage collection and show before/after memory comparison. | — |
+| `dump_thread_stack` | Capture a full thread dump of all running threads with their stack traces. | Returns a compact summary (thread name, state, top stack frames) and detect deadlocks. |
+| `dump_heap` | Trigger a heap dump (hprof format) to a temporary file. | Returns the file path. The dump can be analyzed with MAT, VisualVM, or jhat. Warning: may be large and cause a brief JVM pause. |
 
 ### Spring AOP (`AopInspector` — 4 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_aop_aspects` | List all @Aspect beans with their advice types and pointcut expressions |
-| `get_pointcut_expressions` | List all AOP pointcut expressions across aspects |
-| `get_proxy_beans` | List all beans that are AOP proxies (CGLIB or JDK dynamic) |
-| `get_aop_advice_info` | Detailed AOP advice info: @Before/@After/@Around, grouped by type |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_aop_aspects` | @Aspect beans with their advice types (@Before, @After, @Around, @AfterReturning, @AfterThrowing). | — |
+| `get_pointcut_expressions` | AOP pointcut expressions across all aspects. | — |
+| `get_proxy_beans` | Beans that are AOP proxies (wrapped by Spring AOP). | — |
+| `get_aop_advice_info` | AOP advice info: advice type (@Before/@After/@Around), pointcut expression, and target method. | — |
 
 ### Spring Cloud OpenFeign (`OpenFeignInspector` — 4 tools)
 
-| Tool | Description |
-|------|-------------|
-| `get_feign_clients` | List all @FeignClient beans: name, URL, fallback, target interface |
-| `get_feign_client_config` | Feign configuration: timeouts, logger level, circuit breaker, compression |
-| `get_feign_interceptors` | List all Feign RequestInterceptor beans (OAuth2, LoadBalancer, custom) |
-| `get_feign_target_info` | Target info for a specific Feign client: URL, HTTP method mappings, paths |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_feign_clients` | @FeignClient beans: name, URL, contextId, fallback class, and target interface. | — |
+| `get_feign_client_config` | Feign client configuration: connect timeout, read timeout, logger level, retryer, request options, and encoder/decoder settings. | — |
+| `get_feign_interceptors` | Feign request interceptors: class name, order, and whether they're Spring Cloud LoadBalancer, OAuth2, or custom interceptors. | — |
+| `get_feign_target_info` | Feign target info for a specific client: resolved target URL, load-balanced vs direct, HTTP method mappings from the interface, and path prefixes. | — |
 
 ### Resource Limits (`ResourceLimitsInspector` — 2 tools)
 *Always available — no classpath requirements. The first tools to check for latency in Kubernetes.*
 
-| Tool | Description |
-|------|-------------|
-| `get_resource_limits` | CPU/memory/pids limits of this process's cgroup (v2 and v1): CPU quota and throttling, memory usage against the limit, OOM kills, pressure stall info and the open-files rlimit, with headroom warnings |
-| `get_tcp_connection_states` | TCP sockets of the host by state (ESTABLISHED, CLOSE_WAIT, TIME_WAIT, ...) and the busiest remote endpoints; CLOSE_WAIT growth signals a connection leak |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_resource_limits` | cgroup limits of this process (CPU, memory, pids), throttling, OOM kills and the open-files limit. | The first thing to check for latency in Kubernetes. |
+| `get_tcp_connection_states` | TCP sockets of the host by state (ESTABLISHED, CLOSE_WAIT, TIME_WAIT, ...) and the busiest remote endpoints; CLOSE_WAIT growth signals a connection leak. | — |
 
 `get_resource_limits` reads `/proc/self/cgroup` and the cgroup files directly (no shell), so it works inside containers without `exec` access. Off Linux, or outside a cgroup, it reports `available: false` with a reason instead of guessing. `get_tcp_connection_states` reads `/proc/net/tcp{,6}` on Linux and runs a fixed `netstat -an -p tcp` (2 s timeout) on macOS/Windows; if netstat returns no sockets at all it reports `available: false` rather than "0 connections".
 
 ### Network Config (`NetworkConfigInspector` — 2 tools)
 *Always available — no classpath requirements, no Spring context needed: registered in the embedded and the javaagent mode.*
 
-| Tool | Description |
-|------|-------------|
-| `get_http_client_config` | Effective defaults of the JDK's default outbound HTTP client (HttpURLConnection): connect/read timeouts, keep-alive and idle-connection limits, proxy, redirects, TLS minimum version — with warnings when a hung downstream can block the caller forever |
-| `get_dns_info` | DNS resolver info and a real lookup of a hostname (no connection is made): resolved IPs, resolution time, nameservers, search domains, ndots/timeout/attempts from `/etc/resolv.conf`; warns about slow resolution and Kubernetes-style ndots settings |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_http_client_config` | Effective defaults of the JDK's default outbound HTTP client (HttpURLConnection), from system properties. | Warns when no timeout protects the caller from a hung downstream. RestTemplate/WebClient/RestClient pools are configured per bean and are not covered. |
+| `get_dns_info` | DNS resolver information and a real lookup of a hostname (no connection is made). | Warns about slow resolution and Kubernetes-style ndots/search-domain configurations. |
 
 Both answer the two network questions behind most "why is everything slow?" incidents. `get_http_client_config` reads the JDK system-property defaults (`sun.net.client.defaultConnectTimeout`/`defaultReadTimeout`, `http.keepAlive`, `http.maxConnections`, `http.proxyHost`/`https.proxyHost`/`http.nonProxyHosts`, `jdk.tls.client.protocols`/`https.protocols`) and performs no network I/O; `0`/unset timeouts are reported as `null` (infinite) and trigger the warnings. The per-bean pools of `RestTemplate`/`WebClient`/`RestClient` are not the default client and are not covered. `get_dns_info` (parameter `hostname`, default `localhost`) bounds the lookup to 5 s and reports a failure as `error`, never as a crash.
 
@@ -1056,10 +1064,10 @@ and serves them through two tools, so the model can answer "is it growing", "whe
 getting worse" instead of only "how is it right now". It only observes: one daemon thread, a fixed-size
 buffer, no process spawn, a collector that throws has its sample dropped, and it stops when the context closes.
 
-| Tool | Description |
-|------|-------------|
-| `get_metric_trends` | Trends of every sampled metric over a window (`last_minutes`, default 10, capped at the retention): `current`, `first`, `last`, `min`, `max`, `avg`, `change_percent` and `trend` (`rising` / `falling` at 10%, `flat`), most changed first, plus `unavailable_metrics`. Start here |
-| `get_metric_history` | Time series of one metric (`metric`, required): `points` as `[ts_unix_ms, value]` oldest first (averaged into `max_points` buckets, default 60, max 300) and a `summary` with the same trend rule; `available: false` names a metric this runtime cannot measure |
+| Tool | Description | Details |
+|----------|-------------|-----------------|
+| `get_metric_trends` | Trends of every sampled process metric over a window. | One call shows what is abnormal before drilling in with get_metric_history. Trends need a few minutes of samples after the agent was mounted. |
+| `get_metric_history` | Time series of one sampled process metric; sampled by default every 10 s (DEBUG_AGENT_METRICS_INTERVAL_SECONDS). | — |
 
 | Metric | Kind | Unit | Source on the JVM |
 |---|---|---|---|

@@ -19,4 +19,10 @@ public @interface ToolParam {
      * Whether this parameter is required.
      */
     boolean required() default false;
+
+    /**
+     * The values the parameter accepts, emitted as the schema's {@code enum} so that the list of values is not
+     * repeated in the description (M10: descriptions are capped at 80 bytes).
+     */
+    String[] enumValues() default {};
 }

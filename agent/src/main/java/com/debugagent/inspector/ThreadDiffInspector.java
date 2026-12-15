@@ -45,7 +45,7 @@ public class ThreadDiffInspector {
 
     private volatile Snapshot previous;
 
-    @DebugTool(description = "Threads that appeared or ended since the previous call, and how long each blocked thread was blocked in between; no stack traces. The first call takes the snapshot.")
+    @DebugTool(description = "Threads that appeared or ended since the previous call, and how long each blocked thread was blocked in between; no stack traces.")
     public Map<String, Object> diffThreads() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("error", null);
