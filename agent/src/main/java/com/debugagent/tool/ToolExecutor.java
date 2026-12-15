@@ -164,7 +164,7 @@ public class ToolExecutor {
                 ToolParam meta = param.getAnnotation(ToolParam.class);
                 boolean blank = valueNode != null && valueNode.isTextual() && valueNode.asText().isBlank();
                 if (meta != null && meta.required() && (valueNode == null || valueNode.isNull() || blank)) {
-                    return errorJson(paramName + " is required");
+                    return errorJson(toolInfo, mergedName, paramName + " is required");
                 }
 
                 if (valueNode != null && !valueNode.isNull()) {
@@ -176,7 +176,7 @@ public class ToolExecutor {
         } catch (Throwable t) {
             log.error("Error executing tool: " + toolName, t);
             String message = t.getMessage() != null ? t.getMessage() : t.toString();
-            return errorJson("Error executing tool " + toolName + ": " + SecretRedactor.redactString(message));
+            return errorJson(toolInfo, mergedName, "Error executing tool " + toolName + ": " + SecretRedactor.redactString(message));
         }
 
         long timeoutMillis = effectiveTimeoutMillis(toolInfo);
@@ -187,7 +187,7 @@ public class ToolExecutor {
             future = executor.submit(() -> method.invoke(toolInfo.getBean(), args));
         } catch (RejectedExecutionException e) {
             log.warn("Tool executor saturated; rejecting tool {}", toolName);
-            return errorJson("tool '" + toolName + "' rejected: tool executor is busy");
+            return errorJson(toolInfo, mergedName, "tool '" + toolName + "' rejected: tool executor is busy");
         }
 
         try {
@@ -228,11 +228,11 @@ public class ToolExecutor {
             future.cancel(true);
             long displaySeconds = Math.max(1L, (timeoutMillis + 999L) / 1000L);
             log.warn("Tool {} timed out after {} seconds", toolName, displaySeconds);
-            return errorJson("tool '" + toolName + "' timed out after " + displaySeconds + " seconds");
+            return errorJson(toolInfo, mergedName, "tool '" + toolName + "' timed out after " + displaySeconds + " seconds");
         } catch (InterruptedException e) {
             future.cancel(true);
             Thread.currentThread().interrupt();
-            return errorJson("tool '" + toolName + "' was interrupted");
+            return errorJson(toolInfo, mergedName, "tool '" + toolName + "' was interrupted");
         } catch (Throwable t) {
             // Deliberately Throwable, not Exception: a diagnostic tool runs arbitrary code
             // against a live application (reflection, JDBC, JMX, ...). An Error such as
@@ -245,7 +245,7 @@ public class ToolExecutor {
                     ? ite.getCause() : unwrapped;
             log.error("Error executing tool: " + toolName, cause);
             String message = cause.getMessage() != null ? cause.getMessage() : cause.toString();
-            return errorJson("Error executing tool " + toolName + ": " + SecretRedactor.redactString(message));
+            return errorJson(toolInfo, mergedName, "Error executing tool " + toolName + ": " + SecretRedactor.redactString(message));
         }
     }
 
@@ -267,11 +267,11 @@ public class ToolExecutor {
             }
             args.remove("view");
         } catch (Exception e) {
-            return errorJson("Error executing tool " + merged.getName() + ": arguments are not a JSON object");
+            return errorJson(merged, merged.getName(), "Error executing tool " + merged.getName() + ": arguments are not a JSON object");
         }
         ToolMethodInfo member = merged.memberFor(view);
         if (member == null) {
-            return errorJson("unknown view '" + view + "' for " + merged.getName()
+            return errorJson(merged, merged.getName(), "unknown view '" + view + "' for " + merged.getName()
                     + "; views: " + String.join(", ", merged.getViewTargets().keySet()));
         }
         String result = execute(member, args.toString(), merged.getName());
@@ -332,6 +332,28 @@ public class ToolExecutor {
         if (type == double.class) return 0.0;
         if (type == float.class) return 0.0f;
         return null;
+    }
+
+    /**
+     * An error answer of a tool outside the limit carries the same note as its results (M10): the model
+     * reads "bean_name is required" and "this tool was not offered to you" together.
+     */
+    private String errorJson(ToolMethodInfo toolInfo, String mergedName, String message) {
+        String json = errorJson(message);
+        if (toolInfo == null) {
+            return json;
+        }
+        boolean offered = mergedName != null ? registry.isOffered(mergedName) : registry.isOffered(toolInfo.getName());
+        if (offered) {
+            return json;
+        }
+        try {
+            com.fasterxml.jackson.databind.node.ObjectNode node = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(json);
+            node.put("note", ToolRegistry.notOfferedNote());
+            return objectMapper.writeValueAsString(node);
+        } catch (Exception e) {
+            return json;
+        }
     }
 
     private String errorJson(String message) {

@@ -166,6 +166,60 @@ class MaxToolsPerRequestTest {
         assertEquals("\"plain string, not a map\"", executor.execute("delta", "{}"));
     }
 
+    /**
+     * The leader's reproduction on a real application: a tool whose slice answers with a list (99 tools
+     * answer with a list, one with a string) carried no note when it was outside the limit, because the
+     * note was only put on objects. Real slices from the real inspectors, nothing constructed.
+     */
+    @Test
+    void realListAndStringSlicesBeyondTheLimitCarryTheNoteAndInsideTheLimitKeepTheirShape() throws Exception {
+        try (org.springframework.context.support.GenericApplicationContext ctx = new org.springframework.context.support.GenericApplicationContext()) {
+            ctx.refresh();
+            ToolRegistry real = new ToolRegistry();
+            for (Class<?> c : OfferedToolsSmokeTest.inspectorClasses()) {
+                real.register(OfferedToolsSmokeTest.newInspector(c, ctx));
+            }
+            real.applyMerges(List.of());   // the slices stay callable under their own names; merges are not the point here
+            ToolExecutor executor = new ToolExecutor(real, 30, 4000);
+            int lists = 0;
+            int strings = 0;
+            for (String name : real.getAllToolNames()) {
+                ToolMethodInfo info = real.getTool(name);
+                Class<?> type = info.getMethod().getReturnType();
+                boolean isList = java.util.List.class.isAssignableFrom(type);
+                boolean isString = type == String.class;
+                if (!(isList || isString) || info.isMutating()) {
+                    continue;
+                }
+                // offered: the answer is what the slice answers, no note
+                ToolRegistry.setMaxToolsPerRequest(0);
+                real.getAllToolDefinitions();
+                String offered = executor.execute(name, "{}");
+                assertFalse(offered.contains("not offered to the model"), name + " inside the limit carries no note: " + offered);
+                // beyond the limit: the note is there, trimmed or not
+                ToolRegistry.setMaxToolsPerRequest(1);
+                real.getAllToolDefinitions();
+                if (real.isOffered(name)) {
+                    continue;   // the one alphabetically first tool is inside the limit of 1
+                }
+                JsonNode beyond = JSON.readTree(executor.execute(name, "{}"));
+                assertTrue(beyond.has("note"), name + " has no note: " + beyond);
+                assertEquals(ToolRegistry.notOfferedNote(), beyond.get("note").asText(), name + ": " + beyond);
+                assertTrue(beyond.has("result") || beyond.has("error"),
+                        name + ": the list is under result, or the answer is an error that carries the note: " + beyond);
+                assertTrue(executor.execute(name, "{}").length() <= 4000, name + " within the budget");
+                if (isList) {
+                    lists++;
+                } else {
+                    strings++;
+                }
+            }
+            ToolRegistry.setMaxToolsPerRequest(0);
+            System.out.println("REAL_SLICES lists=" + lists + " strings=" + strings);
+            assertTrue(lists >= 20, "list slices checked: " + lists);
+        }
+    }
+
     @Test
     void zeroOffersEveryVisibleToolAndMoreThanRegisteredChangesNothing() {
         ToolRegistry.setMaxToolsPerRequest(0);
