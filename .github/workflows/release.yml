@@ -2,7 +2,9 @@ name: Release to Maven Central
 
 # Trigger: push a tag like v0.2.0
 # The tag name IS the source of truth — the workflow overrides all POM versions to match.
-# After a successful release, the agent POM version on main is bumped to the next SNAPSHOT.
+# After a successful release, the agent POM version on main is bumped to the next SNAPSHOT, and the
+# dependencies of javaagent and demo on the agent are pointed at that same SNAPSHOT (their own versions
+# stay the released ones), so the next reactor build on main resolves without waiting for Maven Central.
 #
 # Usage:
 #   git tag v0.2.0
@@ -123,17 +125,78 @@ jobs:
           ls -lh javaagent/target/spring-debug-agent-javaagent.jar
           unzip -p javaagent/target/spring-debug-agent-javaagent.jar META-INF/MANIFEST.MF | head -5
 
-      # ── Step 7: Bump to next SNAPSHOT ────────────────────────────
-      - name: Bump to next SNAPSHOT
+      # ── Step 7: Bump to the next SNAPSHOT ────────────────────────────
+      # The agent module moves to the next SNAPSHOT. javaagent and demo keep their released versions but
+      # their dependency on the agent must follow, otherwise the next reactor build on main cannot resolve
+      # the agent until Maven Central has published the release (after 0.12.2 and after 0.18.0 this needed
+      # a manual follow-up commit). This is the state the fat JAR guard in AgentClassLoaderRelocationM8Test
+      # accepts: the javaagent module at the released version, the agent at its next SNAPSHOT. The dependency
+      # versions are set with the versions plugin, restricted to dev.ggcode:spring-debug-agent, so nothing
+      # else in those POMs changes; the self-check in the next step fails the run if the three disagree.
+      - name: Bump agent to next SNAPSHOT, point javaagent and demo at it
         run: |
           SNAPSHOT="${{ steps.version.outputs.snapshot_version }}"
-          mvn versions:set -DnewVersion=$SNAPSHOT -DgenerateBackupPoms=false \
-            -f agent/pom.xml -q
+          mvn versions:set -DnewVersion="$SNAPSHOT" -DgenerateBackupPoms=false              -f agent/pom.xml -q
+          # use-dep-version only accepts a version that exists in some repository, and the SNAPSHOT is not
+          # deployed anywhere: install it into the runner's local repository first (tests skipped, unsigned).
+          mvn install -f agent/pom.xml -DskipTests -Dgpg.skip=true -q
+          for module in javaagent demo; do
+            mvn versions:use-dep-version -DdepVersion="$SNAPSHOT"                -Dincludes=dev.ggcode:spring-debug-agent -DallowSnapshots=true                -DgenerateBackupPoms=false -f "$module/pom.xml" -q
+          done
 
+      # Self-check before anything is committed to main: the three POMs must agree.
+      - name: Check the three POMs agree on the agent version
+        run: |
+          python3 - <<'CHECK'
+          import sys, xml.etree.ElementTree as ET
+          snapshot = "${{ steps.version.outputs.snapshot_version }}"
+          release = "${{ steps.version.outputs.release_version }}"
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+          def text(el, path):
+              node = el.find(path, ns)
+              return node.text.strip() if node is not None and node.text else None
+          def own_version(el):
+              return text(el, "m:version") or text(el, "m:parent/m:version")
+          def agent_dependency_version(el):
+              for dep in el.findall("m:dependencies/m:dependency", ns):
+                  if text(dep, "m:groupId") == "dev.ggcode" and text(dep, "m:artifactId") == "spring-debug-agent":
+                      return text(dep, "m:version")
+              return None
+          agent = ET.parse("agent/pom.xml").getroot()
+          javaagent = ET.parse("javaagent/pom.xml").getroot()
+          demo = ET.parse("demo/pom.xml").getroot()
+          agent_version = own_version(agent)
+          rows = [
+              ("agent/pom.xml", "own version", agent_version),
+              ("javaagent/pom.xml", "own version (stays the release)", own_version(javaagent)),
+              ("javaagent/pom.xml", "dependency on the agent", agent_dependency_version(javaagent)),
+              ("demo/pom.xml", "own version (stays the release)", own_version(demo)),
+              ("demo/pom.xml", "dependency on the agent", agent_dependency_version(demo)),
+          ]
+          for pom, what, version in rows:
+              print(f"{pom:20s} {what:36s} {version}")
+          problems = []
+          if agent_version != snapshot:
+              problems.append(f"agent/pom.xml is {agent_version}, expected {snapshot}")
+          for pom, el in (("javaagent/pom.xml", javaagent), ("demo/pom.xml", demo)):
+              dep = agent_dependency_version(el)
+              if dep != snapshot:
+                  problems.append(f"{pom} depends on the agent {dep}, expected {snapshot}")
+              own = own_version(el)
+              if own != release:
+                  problems.append(f"{pom} has version {own}, expected the released {release}")
+          for problem in problems:
+              print(f"::error::{problem}")
+          sys.exit(1 if problems else 0)
+          CHECK
+
+      - name: Commit the bumped POMs
+        run: |
+          SNAPSHOT="${{ steps.version.outputs.snapshot_version }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add agent/pom.xml
-          git commit -m "chore: bump version to $SNAPSHOT [skip ci]"
+          git add agent/pom.xml javaagent/pom.xml demo/pom.xml
+          git commit -m "chore: bump version to $SNAPSHOT and point javaagent and demo at it [skip ci]"
           git push origin HEAD:main
 
       # ── Step 8: Create GitHub Release ────────────────────────────
