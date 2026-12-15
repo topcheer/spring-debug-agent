@@ -104,8 +104,8 @@ class DebugAgentAutoConfigurationContextTest {
             }
             // 3 watch points + GC + heap dump + cache eviction + bean invoke + MBean invoke + session invalidate
             // (test_cassandra_query needs the Cassandra driver, which is not on this classpath).
-            assertEquals(9, registry.toolCount() - registry.visibleToolCount(),
-                    "exactly the nine mutating tools of this classpath are hidden");
+            assertEquals(10, registry.toolCount() - registry.visibleToolCount(),
+                    "exactly the ten mutating tools of this classpath are hidden (set_log_level since M10)");
 
             // Asked for by name anyway: refused, and the refusal names the tool.
             String refusal = context.getBean(ToolExecutor.class)

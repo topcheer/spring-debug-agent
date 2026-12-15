@@ -198,7 +198,8 @@ class MergedToolsTest {
             }
         }
         int groups = (int) MergedTools.ALL.stream().filter(g -> registry.getTool(g.name()) != null).count();
-        assertEquals(261 - members + groups, registry.toolCount(), "registered: merged tools count once");
+        // 261 tools before the merges + the 22 M10 tools; the slices count once, as their merged tool
+        assertEquals(261 + 22 - members + groups, registry.toolCount(), "registered: merged tools count once");
         assertEquals(registry.toolCount(), registry.visibleToolCount(), "with the gate open every registered tool is offered");
         ToolRegistry.setAllowMutatingTools(false);
         assertEquals(registry.toolCount() - 10, registry.visibleToolCount(), "the ten mutating tools stay behind their gate");
