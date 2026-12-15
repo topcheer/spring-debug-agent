@@ -162,31 +162,95 @@ public class JavaAgentBootstrap {
         }
     }
 
-    /** The ByteBuddy system properties the shade plugin relocated with the package (checked against the JAR). */
+    /**
+     * The system properties the bundled ByteBuddy reads, by their documented names without the
+     * {@code net.bytebuddy.} prefix - every {@code System.getProperty}/{@code getBoolean} on such a name in
+     * the shaded JAR, found by disassembling it (M10; {@code AgentClassLoaderRelocationM8Test} checks that
+     * the relocated constant of each is in the JAR). {@code experimental} accepts class files newer than
+     * ByteBuddy knows; {@code naming} is the naming strategy for auxiliary types; {@code agent.attacher.dump}
+     * dumps the self-attach output; the rest are ByteBuddy's own switches (ASM implementation, type pool
+     * depth, injection safety, dumping of created classes, a Security Manager, and so on).
+     */
     static final String[] BYTE_BUDDY_PROPERTIES = {
-            "experimental",              // accept class files newer than ByteBuddy knows
-            "naming",                    // naming strategy for auxiliary types
-            "agent.attacher.dump"        // dump the output of the self-attach process
+            "agent.attacher.dump",
+            "agent.latent",
+            "agent.toolsjar",
+            "createJavaDispatcher",
+            "depth",
+            "dump",
+            "experimental",
+            "generate",
+            "library.name",
+            "naming",
+            "processor",
+            "raw",
+            "reproducible",
+            "safe",
+            "securitymanager",
+            "unadjusted",
+            "validation"
     };
 
     /**
+     * The documented name of a ByteBuddy system property, {@code net.bytebuddy.<name>}, put together at run
+     * time from parts. Written as one literal - or as {@code "net." + "bytebuddy."}, which javac folds into
+     * one literal - it would be a constant the shade plugin relocates: in 0.18.0 and 0.18.1 exactly that
+     * happened to the mapping below, which then read the relocated name and copied it onto itself, so
+     * {@code -Dnet.bytebuddy.experimental=true} never reached the agent's ByteBuddy (M10).
+     */
+    static String documentedProperty(String name) {
+        return String.join("", "net.", "bytebuddy.", name);
+    }
+
+    /** The name the same property carries in the agent's relocated copy of ByteBuddy. */
+    static String relocatedProperty(String name) {
+        return String.join("", "com.debugagent.internal.", "bytebuddy.", name);
+    }
+
+    /**
      * The shade plugin relocates ByteBuddy with its package, and with it the string constants of the
-     * system properties ByteBuddy reads ({@link #BYTE_BUDDY_PROPERTIES}): the relocated copy looks for
-     * {@code com.debugagent.internal.bytebuddy.<name>}. A host that sets a documented name must keep
-     * working, so premain copies each value onto the relocated name before the first ByteBuddy use; a
-     * value set directly under a relocated name is not overridden. Never affects the host application.
+     * system properties ByteBuddy reads: the relocated copy looks for
+     * {@code com.debugagent.internal.bytebuddy.<name>}. A host that sets a documented name must keep working,
+     * so premain copies every {@code net.bytebuddy.*} value onto the relocated name before the first ByteBuddy
+     * use (ByteBuddy caches {@code experimental} when {@code OpenedClassReader} initializes, so this must run
+     * first); a value set directly under a relocated name is not overridden. Never affects the host application.
      * Package-visible for tests.
      */
     static void mapByteBuddySystemProperties() {
-        for (String property : BYTE_BUDDY_PROPERTIES) {
+        String documentedPrefix = documentedProperty("");
+        for (String name : System.getProperties().stringPropertyNames()) {
+            if (!name.startsWith(documentedPrefix) || name.length() == documentedPrefix.length()) {
+                continue;
+            }
             try {
-                String relocated = "com.debugagent.internal.bytebuddy." + property;
-                String documented = System.getProperty("net.bytebuddy." + property);
-                if (documented != null && System.getProperty(relocated) == null) {
-                    System.setProperty(relocated, documented);
+                String relocated = relocatedProperty(name.substring(documentedPrefix.length()));
+                if (System.getProperty(relocated) == null) {
+                    System.setProperty(relocated, System.getProperty(name));
                 }
             } catch (Throwable t) {
-                System.err.println("[spring-debug-agent] ByteBuddy property " + property + " not mapped (suppressed): " + t);
+                System.err.println("[spring-debug-agent] ByteBuddy property " + name + " not mapped (suppressed): " + t);
+            }
+        }
+    }
+
+    /**
+     * Reports a failed transformation of {@code SpringApplication} on stderr - the one transformation whose
+     * failure costs the Spring context, and until M10 the failure was silent (the agent waited 120 s and
+     * fell back to JVM-only mode with no word why). ByteBuddy's default listener is replaced, so no other
+     * type is reported: a ByteBuddy that rejects a JVM reports every class it sees. Never affects the host.
+     */
+    static final class SpringContextTransformListener extends net.bytebuddy.agent.builder.AgentBuilder.Listener.Adapter {
+        @Override
+        public void onError(String typeName, ClassLoader classLoader,
+                            net.bytebuddy.utility.JavaModule module, boolean loaded, Throwable throwable) {
+            if (!"org.springframework.boot.SpringApplication".equals(typeName)) {
+                return;
+            }
+            try {
+                System.err.println("[spring-debug-agent] Spring context interceptor could not transform "
+                        + typeName + ": " + throwable.getClass().getName() + ": " + throwable.getMessage());
+            } catch (Throwable ignored) {
+                // reporting must never affect the host application
             }
         }
     }
@@ -198,6 +262,7 @@ public class JavaAgentBootstrap {
         new net.bytebuddy.agent.builder.AgentBuilder.Default()
                 .with(net.bytebuddy.agent.builder.AgentBuilder.RedefinitionStrategy.RETRANSFORMATION)
                 .with(net.bytebuddy.agent.builder.AgentBuilder.TypeStrategy.Default.REDEFINE)
+                .with(new SpringContextTransformListener())
                 // Match SpringApplication class
                 .type(net.bytebuddy.matcher.ElementMatchers.named(
                         "org.springframework.boot.SpringApplication"))

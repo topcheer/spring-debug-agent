@@ -330,14 +330,51 @@ class AgentClassLoaderRelocationM8Test {
             JarEntry holder = jar.getJarEntry("com/debugagent/ByteBuddyMode.class");
             assertNotNull(holder, "com.debugagent.ByteBuddyMode is outside the relocated packages and keeps its name");
             String constants = new String(read(jar, holder), StandardCharsets.ISO_8859_1);
-            assertTrue(constants.contains("net.bytebuddy.experimental"),
-                    "the documented flag name lives here, on the launcher side, not in a relocated class");
+            // The documented flag name is put together from parts at run time. In 0.18.0 and 0.18.1 the name
+            // was one string literal, the shade plugin relocated that literal into the agent's private package
+            // name, and the documented flag was never read in javaagent mode (M10). So: the parts are there,
+            // and neither the folded documented name nor its relocated form is a constant of the class.
+            assertTrue(constants.contains("net.") && constants.contains("bytebuddy.") && constants.contains("experimental"),
+                    "the documented flag name is assembled from the parts net. / bytebuddy. / experimental");
+            for (String forbidden : List.of("net.bytebuddy.experimental", "com.debugagent.internal.bytebuddy.experimental")) {
+                assertFalse(hasUtf8Constant(holder, jar, forbidden),
+                        "a literal " + forbidden + " in ByteBuddyMode would be relocated by the shade plugin (M10 defect)");
+            }
+            // The property mapping on the launcher side must not carry the folded documented prefix either.
+            JarEntry bootstrap = jar.getJarEntry("com/debugagent/javaagent/JavaAgentBootstrap.class");
+            assertNotNull(bootstrap);
+            for (String forbidden : List.of("net.bytebuddy.", "net.bytebuddy.experimental",
+                    "com.debugagent.internal.bytebuddy.", "com.debugagent.internal.bytebuddy.experimental")) {
+                assertFalse(hasUtf8Constant(bootstrap, jar, forbidden),
+                        "a literal " + forbidden + " in JavaAgentBootstrap is relocated or already relocated: the"
+                                + " mapping would copy the relocated name onto itself (M10 defect)");
+            }
             // ... and nowhere else: no relocated copy, and the watch point manager does not name the package.
             assertNull(jar.getJarEntry("com/debugagent/internal/ByteBuddyMode.class"));
             String manager = new String(read(jar, jar.getJarEntry(
                     "com/debugagent/internal/inspector/WatchPointManager.class")), StandardCharsets.ISO_8859_1);
             assertFalse(manager.contains("net.bytebuddy"), "the manager asks ByteBuddyMode instead of naming the package");
         }
+    }
+
+    /**
+     * Whether the class file's constant pool holds {@code text} as a complete UTF8 constant: a CONSTANT_Utf8
+     * entry is the tag 1, the two-byte length, the bytes. A scan can only err towards "present", which is fine
+     * for asserting absence.
+     */
+    private static boolean hasUtf8Constant(JarEntry entry, JarFile jar, String text) throws IOException {
+        byte[] bytes = read(jar, entry);
+        byte[] needle = text.getBytes(StandardCharsets.UTF_8);
+        int length = needle.length;
+        for (int i = 0; i + 3 + length <= bytes.length; i++) {
+            if (bytes[i] != 1 || ((bytes[i + 1] & 0xff) << 8 | (bytes[i + 2] & 0xff)) != length) {
+                continue;
+            }
+            if (new String(bytes, i + 3, length, StandardCharsets.UTF_8).equals(text)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Test

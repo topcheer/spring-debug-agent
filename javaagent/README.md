@@ -207,6 +207,11 @@ JVM Startup
 | Tools | All via auto-config | Same, manual init |
 | Use case | Development / debugging | Production debug / zero-code |
 
+Tested on JDK 17 and JDK 27: the javaagent captures the Spring context on both without any flag. It bundles
+ByteBuddy 1.18.17 (class files up to Java 28); on a newer JVM add `-Dnet.bytebuddy.experimental=true` so that
+classes loaded after a watch point is set can still be instrumented. If the `SpringApplication` transformation
+ever fails, the agent says so on stderr (`[spring-debug-agent] Spring context interceptor could not transform ...`).
+
 ## Building from Source
 
 ```bash

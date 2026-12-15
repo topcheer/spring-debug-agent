@@ -1,7 +1,9 @@
 name: CI
 
-# Runs the unit tests of every module on pushes to main and on pull requests.
-# (Releases are handled separately by release.yml.)
+# Runs the unit tests of every module on pushes to main and on pull requests, on JDK 17 and on the newest
+# JDK available to actions/setup-java (27 today): the javaagent module's integration tests start real hosts
+# with the java's on PATH and assert that the Spring context is captured, so a ByteBuddy that cannot read the
+# newest JDK's class files fails here and not in production (M10). The release workflow stays on JDK 17.
 
 on:
   push:
@@ -12,15 +14,21 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      # both JDKs report; one failing JDK does not cancel the other
+      fail-fast: false
+      matrix:
+        java: ['17', '27']
 
+    name: test (JDK ${{ matrix.java }})
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup JDK 17
+      - name: Setup JDK ${{ matrix.java }}
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: ${{ matrix.java }}
           distribution: 'temurin'
           cache: maven
 

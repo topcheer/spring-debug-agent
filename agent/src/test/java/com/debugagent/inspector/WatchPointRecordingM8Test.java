@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * apply; the loaded class is now retransformed through ByteBuddy's redefinition API.
  *
  * <p>Runs in-process: the manager self-attaches ByteBuddy, which needs {@code -DargLine=-Djdk.attach.allowAttachSelf=true}
- * in the test JVM and a JDK whose class files ByteBuddy 1.15.4 reads (up to Java 24, or its experimental flag);
+ * in the test JVM and a JDK whose class files the bundled ByteBuddy 1.18.17 reads (up to Java 28, or its experimental flag);
  * otherwise skipped (on JDK 25+ without the flag, e.g. Maven's JVM here). The javaagent-mode proof is
  * {@code JavaAgentWatchPointM8Test} in the javaagent module.
  */
@@ -68,6 +69,26 @@ class WatchPointRecordingM8Test {
         assertEquals("done:x", String.valueOf(captures.get(0).get("returnValue")), captures.get(0).toString());
         assertEquals("done:y", String.valueOf(captures.get(1).get("returnValue")), captures.get(1).toString());
         assertNull(captures.get(1).get("thrown"), captures.get(1).toString());
+    }
+
+    @Test
+    void theDocumentedFlagIsWhatByteBuddyModeReads() {
+        String relocated = "com.debugagent.internal.bytebuddy.experimental";
+        String savedDocumented = System.getProperty(com.debugagent.ByteBuddyMode.EXPERIMENTAL_FLAG);
+        String savedRelocated = System.getProperty(relocated);
+        try {
+            System.clearProperty(com.debugagent.ByteBuddyMode.EXPERIMENTAL_FLAG);
+            System.clearProperty(relocated);
+            assertFalse(com.debugagent.ByteBuddyMode.requested());
+            System.setProperty(relocated, "true");
+            assertFalse(com.debugagent.ByteBuddyMode.requested(), "the relocated name is not the documented flag");
+            System.setProperty(com.debugagent.ByteBuddyMode.EXPERIMENTAL_FLAG, "true");
+            assertTrue(com.debugagent.ByteBuddyMode.requested());
+            assertEquals("net.bytebuddy.experimental", com.debugagent.ByteBuddyMode.EXPERIMENTAL_FLAG);
+        } finally {
+            if (savedDocumented == null) System.clearProperty(com.debugagent.ByteBuddyMode.EXPERIMENTAL_FLAG); else System.setProperty(com.debugagent.ByteBuddyMode.EXPERIMENTAL_FLAG, savedDocumented);
+            if (savedRelocated == null) System.clearProperty(relocated); else System.setProperty(relocated, savedRelocated);
+        }
     }
 
     @Test

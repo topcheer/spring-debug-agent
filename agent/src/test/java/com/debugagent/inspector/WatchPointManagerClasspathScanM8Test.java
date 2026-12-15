@@ -101,6 +101,92 @@ class WatchPointManagerClasspathScanM8Test {
                 "every file seen is either skipped by the pre-filter or read: " + result);
     }
 
+    /** A class whose name exists nowhere else on the test class path, compiled into {@code dir} at test time. */
+    private Path uniqueClass() throws IOException {
+        Path src = dir.resolve("src/m10scan/UniqueScanned.java");
+        Files.createDirectories(src.getParent());
+        Files.writeString(src, "package m10scan; public class UniqueScanned { }");
+        // --release 17: the test JVM's own compiler would write a class file of the running JDK's version, and
+        // on JDK 24+ Spring 6.1's metadata reader cannot read it (ASM knows class files up to Java 23).
+        assertEquals(0, javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "--release", "17", "-d", dir.toString(), src.toString()));
+        return dir.resolve("m10scan/UniqueScanned.class");
+    }
+
+    /** Copies of the class under {@code com/gen/<n>/}, each named like the class so the pre-filter lets it through. */
+    private int scatterUnique(Path unique, int count) throws IOException {
+        for (int i = 0; i < count; i++) {
+            Path target = dir.resolve(String.format("com/gen/%03d", i));
+            Files.createDirectories(target);
+            Files.copy(unique, target.resolve("UniqueScanned.class"), StandardCopyOption.REPLACE_EXISTING);
+        }
+        return count;
+    }
+
+    @Test
+    void anUnreadableClassFileIsCountedAndTheScanGoesOn() throws Exception {
+        Path unique = uniqueClass();
+        int files = 6;
+        scatterUnique(unique, files);
+        WatchPointManager manager = over(dir);
+        org.springframework.core.type.classreading.CachingMetadataReaderFactory readers =
+                new org.springframework.core.type.classreading.CachingMetadataReaderFactory();
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        manager.setClassHeaderReader(resource -> {
+            String url = resource.getURL().toString();
+            if (!url.contains("/com/gen/")) {
+                return readers.getMetadataReader(resource).getClassMetadata();
+            }
+            reads.incrementAndGet();
+            if (url.contains("/com/gen/002/")) {
+                throw new IllegalStateException("ASM ClassReader failed to parse class file (simulated)");
+            }
+            return readers.getMetadataReader(resource).getClassMetadata();
+        });
+
+        List<Map<String, Object>> result = manager.searchLoadedClasses("UniqueScanned");
+
+        long hits = result.stream().filter(r -> r.containsKey("className")).count();
+        assertEquals(files - 1 + 1, hits, "the original plus the copies behind the unreadable file: " + result);
+        assertEquals(files, reads.get(), "every copy was offered to the reader: " + result);
+        Map<String, Object> info = infoOf(result);
+        assertEquals(false, info.get("complete"), "an unreadable file makes the scan incomplete: " + result);
+        assertTrue(String.valueOf(info.get("stopped")).contains("1 unreadable class file"), info.toString());
+        assertTrue(result.stream().anyMatch(r -> String.valueOf(r.get("note")).contains("could not be read")
+                        && String.valueOf(r.get("note")).contains("simulated")),
+                "the answer says what it could not read: " + result);
+    }
+
+    @Test
+    void multiReleaseCopiesAreNotScanned() throws Exception {
+        Path unique = uniqueClass();
+        int files = 3;
+        scatterUnique(unique, files);
+        Path shadow = dir.resolve("META-INF/versions/24/com/gen");
+        Files.createDirectories(shadow);
+        Files.copy(unique, shadow.resolve("UniqueScanned.class"), StandardCopyOption.REPLACE_EXISTING);
+        WatchPointManager manager = over(dir);
+        org.springframework.core.type.classreading.CachingMetadataReaderFactory readers =
+                new org.springframework.core.type.classreading.CachingMetadataReaderFactory();
+        java.util.concurrent.atomic.AtomicInteger shadowReads = new java.util.concurrent.atomic.AtomicInteger();
+        manager.setClassHeaderReader(resource -> {
+            if (resource.getURL().toString().contains("META-INF/versions/")) {
+                shadowReads.incrementAndGet();
+            }
+            return readers.getMetadataReader(resource).getClassMetadata();
+        });
+
+        List<Map<String, Object>> result = manager.searchLoadedClasses("UniqueScanned");
+
+        assertEquals(0, shadowReads.get(), "the multi-release copy is never read: " + result);
+        assertEquals(files + 1, result.stream().filter(r -> r.containsKey("className")).count(),
+                "the original and the copies, not the shadow: " + result);
+        Map<String, Object> info = infoOf(result);
+        // The test class path's own jars carry multi-release copies too (80 of them), plus the one planted here.
+        assertTrue(((Number) info.get("skippedMultiRelease")).intValue() >= 1, info.toString());
+        assertEquals(true, info.get("complete"), result.toString());
+    }
+
     @Test
     void thePartialScanIsSaidToBePartial() throws Exception {
         int files = scatter(3_000, "Class%05d.class");

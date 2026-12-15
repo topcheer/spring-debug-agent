@@ -69,7 +69,7 @@ class JavaAgentWatchPointM8Test {
         // The shaded JAR and the fixture: a failure, not a skip (M8 step 3, item 0). The fixture is built here
         // by whichever test needs it first, so the order of the test classes no longer matters.
         ConflictHostFixture.ensureBuilt();
-        // The JVM on PATH must be one ByteBuddy 1.15.4 can transform (class files up to Java 24); Maven's own
+        // The JVM on PATH must be one the bundled ByteBuddy can transform (1.18.17: class files up to Java 28); Maven's own
         // JVM does not matter, the host is launched with "java" from PATH.
         try (ScriptedModelServer model = new ScriptedModelServer()) {
             int agentPort = TestPorts.freePort();
@@ -108,7 +108,7 @@ class JavaAgentWatchPointM8Test {
                         "the agent never reported Ready; host output:\n" + lines);
                 Line javaLine = first(lines, "using Java ");
                 Assumptions.assumeTrue(javaLine != null && ByteBuddyCanTransform(javaLine.text()),
-                        "the JVM on PATH is newer than ByteBuddy 1.15.4 supports (see the step-1 report, 6.6): "
+                        "the JVM on PATH is newer than ByteBuddy 1.18.17 supports (class files up to Java 28): "
                                 + (javaLine == null ? "no start-up line" : javaLine.text()));
 
                 HttpClient http = HttpClient.newHttpClient();
@@ -137,14 +137,14 @@ class JavaAgentWatchPointM8Test {
         }
     }
 
-    /** ByteBuddy 1.15.4 transforms class files up to Java 24 (unless its experimental flag is set). */
+    /** ByteBuddy 1.18.17 transforms class files up to Java 28 (unless its experimental flag is set). */
     private static boolean ByteBuddyCanTransform(String javaLine) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("using Java (\\d+)").matcher(javaLine);
         if (!m.find()) {
             return false;
         }
         try {
-            return Integer.parseInt(m.group(1)) <= 24;
+            return Integer.parseInt(m.group(1)) <= 28;
         } catch (NumberFormatException e) {
             return false;
         }

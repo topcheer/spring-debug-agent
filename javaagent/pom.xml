@@ -120,10 +120,12 @@
         </dependency>
 
         <!-- ByteBuddy: needed at premain time for instrumentation -->
+        <!-- The version comes from the root pom's byte-buddy.version property: the fat JAR packages this
+             copy, and JavaAgentBootstrap's property mapping and the pin test are tied to it. -->
         <dependency>
             <groupId>net.bytebuddy</groupId>
             <artifactId>byte-buddy</artifactId>
-            <version>1.15.4</version>
+            <version>${byte-buddy.version}</version>
         </dependency>
 
         <!-- Spring Framework: provided scope — comes from host app at runtime -->

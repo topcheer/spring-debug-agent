@@ -324,7 +324,10 @@ public class WatchPointManager implements ApplicationContextAware {
         String probePath = probe == null ? null : probe.replace('.', '/');
         int scanned = 0;
         int skipped = 0;
+        int skippedMultiRelease = 0;
         int matched = 0;
+        int unreadable = 0;
+        String firstUnreadable = null;
         boolean complete = true;
         String stopped = null;
         long budgetNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0, classpathScanBudgetMillis));
@@ -340,12 +343,30 @@ public class WatchPointManager implements ApplicationContextAware {
                     stopped = "before the time limit";
                     break;
                 }
+                // Multi-release shadow copies (META-INF/versions/N/...) are the same classes as the base path,
+                // compiled for other Java versions; the class loader would never load them for this JVM, and
+                // the metadata reader may not be able to read them (M10: ByteBuddy 1.18.17 ships Java 24 ones).
+                if (isMultiReleaseCopy(resource)) {
+                    skippedMultiRelease++;
+                    continue;
+                }
                 scanned++;
                 if (probe != null && !mayMatch(resource, probe, probePath)) {
                     skipped++;
                     continue;
                 }
-                ClassMetadata metadata = headerReader.read(resource);
+                ClassMetadata metadata;
+                try {
+                    metadata = headerReader.read(resource);
+                } catch (Exception e) {
+                    // One unreadable class file must neither hide the classes behind it nor pass for a complete
+                    // scan: count it, keep going, and say so at the end.
+                    unreadable++;
+                    if (firstUnreadable == null) {
+                        firstUnreadable = ReflectionHelper.describe(e);
+                    }
+                    continue;
+                }
                 String className = metadata.getClassName();
                 if (!className.toLowerCase().contains(lowerPattern)) {
                     continue;
@@ -361,9 +382,31 @@ public class WatchPointManager implements ApplicationContextAware {
             }
         } catch (Exception e) {
             result.add(Map.of("error", ReflectionHelper.describe(e)));
+            complete = false;
+            stopped = "at an error";
         }
-        result.add(searchInfo("classpath", scanned, skipped, matched, complete, elapsedMs(start), stopped));
+        if (unreadable > 0) {
+            complete = false;
+            stopped = "at " + unreadable + " unreadable class file(s)";
+            result.add(Map.of("note", unreadable + " class file(s) on the class path could not be read and are not"
+                    + " in this list; the first: " + firstUnreadable));
+        }
+        Map<String, Object> info = searchInfo("classpath", scanned, skipped, matched, complete, elapsedMs(start), stopped);
+        if (skippedMultiRelease > 0) {
+            info.put("skippedMultiRelease", skippedMultiRelease);
+        }
+        result.add(info);
         return result;
+    }
+
+    /** Whether the resource is a multi-release copy under {@code META-INF/versions/<n>/}. */
+    private static boolean isMultiReleaseCopy(Resource resource) {
+        try {
+            String path = resource.getURL().getPath();
+            return path.contains("META-INF/versions/") || path.contains("META-INF\\versions\\");
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     /** The pattern as a path fragment to look for in a resource location, or null when it is not a plain class-name fragment. */

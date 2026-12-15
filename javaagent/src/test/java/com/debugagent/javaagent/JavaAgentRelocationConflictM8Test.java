@@ -113,6 +113,13 @@ class JavaAgentRelocationConflictM8Test {
 
                 waitFor(lines, "[spring-debug-agent] Ready!", READY_TIMEOUT.toMillis(),
                         "the agent never reported Ready; host output:\n" + text(lines));
+                // The reason this agent exists in javaagent mode: the Spring context is captured - asserted
+                // explicitly since M10 (before, only a Spring-dependent tool's answer implied it). The capture is
+                // ByteBuddy's transformation of SpringApplication; on a JDK the bundled ByteBuddy does not read,
+                // the agent falls back to JVM-only mode after 120 s and this line never appears.
+                Line contextCaptured = first(lines, "[spring-debug-agent] Spring context captured");
+                assertNotNull(contextCaptured, "the agent must capture the Spring context on the PATH JVM ("
+                        + javaVersionLine(lines) + "), not fall back to JVM-only mode; host output:\n" + text(lines));
                 Line ready = first(lines, "[spring-debug-agent] Ready!");
                 Line agentFirst = first(lines, "[spring-debug-agent] Javaagent starting...");
                 Line premainDone = first(lines, "[spring-debug-agent] Javaagent loaded.");
@@ -232,6 +239,11 @@ class JavaAgentRelocationConflictM8Test {
             Thread.sleep(25);
         }
         fail(message);
+    }
+
+    private static String javaVersionLine(List<Line> lines) {
+        Line line = first(lines, "using Java ");
+        return line == null ? "Java version unknown" : line.text().replaceAll(".*using Java (\\S+).*", "$1");
     }
 
     private static Line first(List<Line> lines, String needle) {

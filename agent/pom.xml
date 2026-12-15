@@ -71,16 +71,19 @@
 
         <!-- ============ Hard dependencies (shipped with the agent) ============ -->
 
-        <!-- ByteBuddy: runtime bytecode instrumentation for watch points -->
+        <!-- ByteBuddy: runtime bytecode instrumentation for watch points. This POM is self-contained (it is
+             what Maven Central publishes), so the version is written out here; keep it equal to the root
+             pom's byte-buddy.version, which the javaagent module inherits - ByteBuddyVersionPinTest
+             (javaagent module) fails when they differ. -->
         <dependency>
             <groupId>net.bytebuddy</groupId>
             <artifactId>byte-buddy</artifactId>
-            <version>1.15.4</version>
+            <version>1.18.17</version>
         </dependency>
         <dependency>
             <groupId>net.bytebuddy</groupId>
             <artifactId>byte-buddy-agent</artifactId>
-            <version>1.15.4</version>
+            <version>1.18.17</version>
         </dependency>
 
         <!-- SLF4J: logging API (impl provided by user's app) -->
@@ -317,7 +320,7 @@
             <!--
               The embedded watch point test (WatchPointRecordingM8Test) self-attaches ByteBuddy; the JVM must
               allow self-attach at start-up, so the flag is part of the build's test JVM. It is the only effect
-              of this argLine. On a JDK newer than the bundled ByteBuddy reads (class files up to Java 24) that
+              of this argLine. On a JDK newer than the bundled ByteBuddy reads (class files up to Java 28) that
               test may skip with the reason in the report: add -Dnet.bytebuddy.experimental=true then (AGENTS.md).
             -->
             <plugin>

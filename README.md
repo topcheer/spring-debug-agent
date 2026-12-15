@@ -131,6 +131,12 @@ java -javaagent:spring-debug-agent-javaagent.jar \
   -jar your-spring-boot-app.jar
 ```
 
+Tested on **JDK 17 and JDK 27**: the agent captures the Spring context on both and no flag is needed. It
+bundles ByteBuddy 1.18.17, which reads class files up to Java 28; on a JVM newer than that add
+`-Dnet.bytebuddy.experimental=true` so that classes loaded after a watch point is set can still be instrumented
+(a transformation failure of `SpringApplication` is reported on stderr as
+`[spring-debug-agent] Spring context interceptor could not transform ...`; other types are not reported).
+
 The agent starts on a **separate port** (default 9900) and never interferes with the host application:
 
 - **Chat UI**: http://localhost:9900
@@ -436,7 +442,7 @@ Any endpoint that implements the OpenAI `/v1/chat/completions` API:
 | Tool | Description |
 |------|-------------|
 | `search_loaded_classes` | Find classes by name pattern: loaded classes with the javaagent, otherwise the class path (pre-filtered, 5 s budget); at most 30 matches - the last entry's `complete` says whether the scan covered everything, otherwise refine the pattern |
-| `add_watch_point` | Set a method-level watch point (virtual breakpoint); takes effect on already-loaded classes too. On Java 25+ classes loaded later need `-Dnet.bytebuddy.experimental=true` (bundled ByteBuddy supports class files up to Java 24) *(mutating)* |
+| `add_watch_point` | Set a method-level watch point (virtual breakpoint); takes effect on already-loaded classes too. The bundled ByteBuddy 1.18.17 reads class files up to Java 28; on a newer JVM, classes loaded after the watch point is set need `-Dnet.bytebuddy.experimental=true` *(mutating)* |
 | `get_watch_results` | Retrieve captured method calls (args, return value, timing) |
 | `list_watch_points` | List all active watch points |
 | `remove_watch_point` | Remove a watch point *(mutating)* |

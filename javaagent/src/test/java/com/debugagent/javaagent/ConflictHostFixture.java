@@ -74,8 +74,8 @@ final class ConflictHostFixture {
     private static final Pattern JAVA_VERSION = Pattern.compile("using Java (\\d+)");
 
     /**
-     * Whether the {@code java} on PATH is one the bundled ByteBuddy 1.15.4 transforms without its
-     * experimental flag (class files up to Java 24). The hosts of these tests are launched with that
+     * Whether the {@code java} on PATH is one the bundled ByteBuddy 1.18.17 transforms without its
+     * experimental flag (class files up to Java 28). The hosts of these tests are launched with that
      * {@code java}; Maven's own JVM does not matter. Null when the line was not found.
      */
     static Boolean javaOnPathCanTransform(String startUpLine) {
@@ -87,7 +87,7 @@ final class ConflictHostFixture {
             return null;
         }
         try {
-            return Integer.parseInt(m.group(1)) <= 24;
+            return Integer.parseInt(m.group(1)) <= 28;
         } catch (NumberFormatException e) {
             return null;
         }
