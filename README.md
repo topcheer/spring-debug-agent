@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.18.0</version>
+    <version>0.18.1</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.18.0'
+implementation 'dev.ggcode:spring-debug-agent:0.18.1'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.18.0/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.18.1/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1429,6 +1429,12 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.18.1 (2026-12-15)
+
+**Release workflow and tests only: no change to the agent's behaviour.** After a release, the workflow now points `javaagent` and `demo` at the agent's next SNAPSHOT itself and fails if the three POMs disagree (before, only the agent was bumped and the other two needed a manual commit). The cancel-during-tool-batch test waits for the batch to be running before disconnecting and the heartbeat test starts its clock at the response; the smoke test's minimum tool count is 261 registered / 251 offered. Engine, tools, parameters and keys are those of 0.18.0; known limitations unchanged.
+
+Full notes: https://github.com/topcheer/spring-debug-agent/releases/tag/v0.18.1
 
 ### v0.18.0 (2026-12-15)
 
