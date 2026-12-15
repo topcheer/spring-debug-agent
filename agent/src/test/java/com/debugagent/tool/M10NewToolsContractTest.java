@@ -39,6 +39,7 @@ class M10NewToolsContractTest {
 
     @Test
     void memorySnapshotsTakeListCompare() throws Exception {
+        SnapshotInspector.reset();
         ToolExecutor executor = executor(new ToolRegistry(), new SnapshotInspector());
         JsonNode empty = call(executor, "list_snapshots", "{}");
         assertEquals(0, empty.get("total_snapshots").asInt());
@@ -78,6 +79,7 @@ class M10NewToolsContractTest {
 
     @Test
     void heapHistogramsCompareAndLeakCandidates() throws Exception {
+        SnapshotInspector.reset();
         ToolExecutor executor = executor(new ToolRegistry(), new SnapshotInspector());
         JsonNode histogram = call(executor, "take_heap_snapshot", "{}");
         if (!histogram.path("available").asBoolean(true)) {
@@ -187,6 +189,69 @@ class M10NewToolsContractTest {
             assertTrue(facts.get("uptime_seconds").asLong() >= 0);
             assertEquals(ProcessHandle.current().pid(), facts.get("pid").asLong());
         }
+    }
+
+    @Test
+    void logLevelsChangeAndComeBackAndErrorPatternsAggregate() throws Exception {
+        com.debugagent.inspector.LogInspector logs = new com.debugagent.inspector.LogInspector();
+        ToolExecutor executor = executor(new ToolRegistry(), logs);
+        UncaughtExceptionBuffer.clear();
+        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("com.example.m10");
+
+        // the tool mutates: the gate is off in tests, so the inspector is asked directly (the executor's path
+        // is the same once the gate allows it)
+        java.util.function.BiFunction<String, String, JsonNode> setLevel = (loggerName, levelName) -> {
+            try {
+                return JSON.readTree(JSON.writeValueAsString(logs.setLogLevel(loggerName, levelName)));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        JsonNode changed = setLevel.apply("com.example.m10", "debug");
+        for (String key : List.of("logger", "previous_level", "new_level", "status", "supported_levels", "message", "error",
+                "logging_system", "effective_level")) {
+            assertTrue(changed.has(key), key + " missing: " + changed);
+        }
+        assertEquals("success", changed.get("status").asText(), changed.toString());
+        assertEquals("DEBUG", changed.get("new_level").asText());
+        assertEquals("DEBUG", changed.get("effective_level").asText());
+        assertEquals("logback", changed.get("logging_system").asText());
+        assertTrue(changed.get("supported_levels").toString().contains("WARN"));
+
+        JsonNode invalid = setLevel.apply("com.example.m10", "LOUD");
+        assertEquals("error", invalid.get("status").asText());
+        assertTrue(invalid.get("error").asText().contains("LOUD"));
+        assertEquals("DEBUG", invalid.get("previous_level").asText());
+
+        // errors with the same shape aggregate into one pattern, from the log capture and the exception buffer
+        org.slf4j.Logger probe = org.slf4j.LoggerFactory.getLogger("com.example.m10.probe");
+        probe.error("Order 12345 failed: timeout after 30 ms");
+        probe.error("Order 67890 failed: timeout after 45 ms", new java.io.IOException("socket closed"));
+        probe.error("Something else entirely happened");
+        probe.info("not an error");
+        UncaughtExceptionBuffer.record(new IllegalStateException("Order 99999 failed: timeout after 10 ms"), "servlet");
+        JsonNode patterns = call(executor, "get_error_patterns", "{}");
+        for (String key : List.of("total_errors", "pattern_count", "patterns", "message", "source", "sample_stacktrace")) {
+            assertTrue(patterns.has(key), key + " missing: " + patterns);
+        }
+        assertEquals(4, patterns.get("total_errors").asInt(), patterns.toString());
+        JsonNode top = patterns.get("patterns").get(0);
+        assertEquals(3, top.get("count").asInt(), "the timeout shape from logs and from the buffer: " + patterns);
+        assertTrue(top.get("pattern").asText().startsWith("Order <n> failed: timeout after <n> ms"), top.toString());
+        assertEquals("log", top.get("type").asText());
+        for (String key : List.of("pattern", "count", "first_seen", "last_seen", "example", "type")) {
+            assertTrue(top.has(key), key + " missing: " + top);
+        }
+        assertTrue(patterns.get("source").toString().contains("log-capture"));
+        assertTrue(patterns.get("source").toString().contains("uncaught-exceptions"));
+        JsonNode limited = call(executor, "get_error_patterns", "{\"limit\":1}");
+        assertEquals(1, limited.get("patterns").size());
+        assertTrue(limited.get("message").asText().contains("more patterns"), limited.toString());
+
+        // put the logger back
+        JsonNode restored = setLevel.apply("com.example.m10", "info");
+        assertEquals("success", restored.get("status").asText());
+        logger.setLevel(null);
     }
 
     @Test

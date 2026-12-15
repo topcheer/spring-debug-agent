@@ -329,6 +329,16 @@ public class SnapshotInspector {
         return out;
     }
 
+    /** Forgets every snapshot (tests); the tools themselves never drop a snapshot on demand. */
+    public static void reset() {
+        synchronized (MEMORY) {
+            MEMORY.clear();
+        }
+        synchronized (HEAP) {
+            HEAP.clear();
+        }
+    }
+
     // ---------------------------------------------------------------- helpers
 
     static Map<String, Long> collectMetrics() {

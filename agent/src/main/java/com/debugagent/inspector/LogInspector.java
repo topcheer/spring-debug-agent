@@ -102,6 +102,198 @@ public class LogInspector {
         }
     }
 
+    @DebugTool(mutating = true, description = "Set the level of one logger at runtime (root = the root logger).")
+    public Map<String, Object> setLogLevel(
+            @ToolParam(description = "Logger name; root = the root logger.") String logger,
+            @ToolParam(description = "TRACE, DEBUG, INFO, WARN or ERROR (case-insensitive).") String level
+    ) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        String name = logger == null || logger.isBlank() || "root".equalsIgnoreCase(logger.trim()) ? "root" : logger.trim();
+        out.put("logger", name);
+        List<String> supported = new ArrayList<>();
+        for (Object constant : logLevels()) {
+            supported.add(String.valueOf(constant));
+        }
+        org.springframework.boot.logging.LoggingSystem system = loggingSystem();
+        String loggingSystem = loggingSystemName(system);
+        if (system == null) {
+            out.put("previous_level", null);
+            out.put("new_level", null);
+            out.put("status", "unsupported");
+            out.put("supported_levels", null);
+            out.put("message", "Spring Boot's LoggingSystem is not available, so the level cannot be changed here.");
+            out.put("error", null);
+            out.put("logging_system", null);
+            out.put("effective_level", null);
+            return out;
+        }
+        String previous = configuredLevel(system, name);
+        out.put("previous_level", previous);
+        String wanted = level == null ? null : level.trim().toUpperCase();
+        if (wanted == null || !supported.contains(wanted)) {
+            out.put("new_level", null);
+            out.put("status", "error");
+            out.put("supported_levels", supported);
+            out.put("message", null);
+            out.put("error", "unknown level '" + level + "'; one of " + supported);
+            out.put("logging_system", loggingSystem);
+            out.put("effective_level", null);
+            return out;
+        }
+        try {
+            system.setLogLevel(name, org.springframework.boot.logging.LogLevel.valueOf(wanted));
+            out.put("new_level", configuredLevel(system, name));
+            out.put("status", "success");
+            out.put("message", null);
+            out.put("error", null);
+        } catch (Exception e) {
+            out.put("new_level", null);
+            out.put("status", "error");
+            out.put("message", null);
+            out.put("error", ReflectionHelper.describe(e));
+        }
+        out.put("supported_levels", supported);
+        out.put("logging_system", loggingSystem);
+        out.put("effective_level", effectiveLevel(name));
+        return out;
+    }
+
+    @DebugTool(description = "Error patterns from the captured logs and uncaught exceptions: the same error, how often.")
+    public Map<String, Object> getErrorPatterns(
+            @ToolParam(description = "How many patterns to return (1-200, default 20).") Integer limit
+    ) {
+        int max = limit == null ? 20 : Math.min(Math.max(limit, 1), 200);
+        Map<String, Map<String, Object>> patterns = new LinkedHashMap<>();
+        List<String> sources = new ArrayList<>();
+        int total = 0;
+        String sampleStack = null;
+        List<Map<String, Object>> entries;
+        synchronized (ringBuffer) {
+            entries = new ArrayList<>(ringBuffer);
+        }
+        for (Map<String, Object> entry : entries) {
+            if (!"ERROR".equals(String.valueOf(entry.get("level")))) {
+                continue;
+            }
+            total++;
+            String message = String.valueOf(entry.get("message"));
+            Object exception = entry.get("exception");
+            String type = exception == null ? "log" : String.valueOf(exception).split(":")[0];
+            String pattern = patternOf(message);   // the message's shape; the exception class is the type
+            Map<String, Object> aggregated = patterns.computeIfAbsent(pattern, k -> newPattern(k, type, message, entry));
+            aggregated.put("count", ((Number) aggregated.get("count")).longValue() + 1);
+            aggregated.put("last_seen", entry.get("timestamp"));
+        }
+        if (!entries.isEmpty()) {
+            sources.add("log-capture");
+        }
+        for (UncaughtExceptionBuffer.Captured captured : UncaughtExceptionBuffer.copy()) {
+            total++;
+            String message = captured.name() + ": " + captured.message();
+            Map<String, Object> aggregated = patterns.computeIfAbsent(patternOf(captured.message()),
+                    k -> newPattern(k, captured.name(), message, Map.of("timestamp", captured.at().toString())));
+            aggregated.put("count", ((Number) aggregated.get("count")).longValue() + 1);
+            aggregated.put("last_seen", captured.at().toString());
+            if (sampleStack == null && captured.stack() != null && !captured.stack().isEmpty()) {
+                sampleStack = String.join("\n", captured.stack());
+            }
+        }
+        if (!UncaughtExceptionBuffer.copy().isEmpty()) {
+            sources.add("uncaught-exceptions");
+        }
+        List<Map<String, Object>> top = new ArrayList<>(patterns.values());
+        top.sort((a, b) -> Long.compare(((Number) b.get("count")).longValue(), ((Number) a.get("count")).longValue()));
+        List<Map<String, Object>> shown = top.subList(0, Math.min(max, top.size()));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("total_errors", total);
+        out.put("pattern_count", top.size());
+        out.put("patterns", shown);
+        out.put("message", total == 0 ? "No ERROR log entry captured and no uncaught exception recorded since this agent started."
+                : (top.size() > shown.size() ? top.size() - shown.size() + " more patterns; raise limit (up to 200)." : null));
+        out.put("source", sources);
+        out.put("sample_stacktrace", sampleStack);
+        return out;
+    }
+
+    private static Map<String, Object> newPattern(String pattern, String type, String example, Map<String, Object> entry) {
+        Map<String, Object> aggregated = new LinkedHashMap<>();
+        aggregated.put("pattern", pattern);
+        aggregated.put("count", 0L);
+        aggregated.put("first_seen", entry.get("timestamp"));
+        aggregated.put("last_seen", entry.get("timestamp"));
+        aggregated.put("example", example.length() > 200 ? example.substring(0, 200) + "..." : example);
+        aggregated.put("type", type);
+        return aggregated;
+    }
+
+    /** Numbers, hex ids, uuids and quoted strings become placeholders, so the same error at another time is one pattern. */
+    static String patternOf(String message) {
+        String pattern = message == null ? "" : message;
+        int newline = pattern.indexOf('\n');
+        if (newline >= 0) {
+            pattern = pattern.substring(0, newline);
+        }
+        pattern = pattern.replaceAll("\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b", "<uuid>");
+        pattern = pattern.replaceAll("\\b\\d+\\b", "<n>");
+        pattern = pattern.replaceAll("'[^']*'", "'<s>'");
+        return pattern.length() > 120 ? pattern.substring(0, 120) + "..." : pattern;
+    }
+
+    private static List<?> logLevels() {
+        List<Object> levels = new ArrayList<>();
+        for (Object constant : org.springframework.boot.logging.LogLevel.values()) {
+            String name = String.valueOf(constant);
+            if (!"FATAL".equals(name) && !"OFF".equals(name)) {
+                levels.add(name);
+            }
+        }
+        return levels;
+    }
+
+    private org.springframework.boot.logging.LoggingSystem loggingSystem() {
+        try {
+            return org.springframework.boot.logging.LoggingSystem.get(getClass().getClassLoader());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String loggingSystemName(org.springframework.boot.logging.LoggingSystem system) {
+        if (system == null) {
+            return null;
+        }
+        String simple = system.getClass().getSimpleName();
+        if (simple.startsWith("Logback")) {
+            return "logback";
+        }
+        if (simple.startsWith("Log4J2")) {
+            return "log4j2";
+        }
+        if (simple.startsWith("Java")) {
+            return "jdk";
+        }
+        return simple;
+    }
+
+    private static String configuredLevel(org.springframework.boot.logging.LoggingSystem system, String logger) {
+        try {
+            org.springframework.boot.logging.LoggerConfiguration configuration = system.getLoggerConfiguration(logger);
+            return configuration == null || configuration.getConfiguredLevel() == null ? null : configuration.getConfiguredLevel().name();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String effectiveLevel(String logger) {
+        try {
+            ch.qos.logback.classic.Logger logback = ((ch.qos.logback.classic.LoggerContext) org.slf4j.LoggerFactory.getILoggerFactory())
+                    .getLogger(logger);
+            return logback.getEffectiveLevel().toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     @DebugTool(description = "Recent log entries from memory, newest first, filtered by level, logger, text and age.")
     public Map<String, Object> getRecentLogs(
             @ToolParam(description = "Entries to return, 1 to 200 (default 20).") Integer limit,

@@ -537,13 +537,15 @@ try {
 > The port-probe tools only ever call the application's own `localhost` port and require `path` to
 > start with `/`, so a path cannot redirect the request to another host.
 
-### Log Analysis (`LogInspector` — 2 tools)
+### Log Analysis (`LogInspector` — 4 tools)
 *Requires Logback on classpath (included with Spring Boot)*
 
 | Tool | Description | Details |
 |----------|-------------|-----------------|
 | `get_recent_logs` | Recent log entries from memory, newest first, filtered by level, logger, text and age. | — |
 | `get_logs` | Log events of this process; view selects the slice. | view=search: `search_logs`; view=stats: `get_log_stats`. Searches message and exception text. Returns matching entries with context. |
+| `set_log_level` | Set the level of one logger at runtime (root = the root logger). | **Mutating** (the gate applies). Through Spring Boot's `LoggingSystem`: `logging_system` is logback, log4j2 or jdk; `supported_levels` lists what it takes; `effective_level` is the level in effect afterwards (Logback). |
+| `get_error_patterns` | Error patterns from the captured logs and uncaught exceptions: the same error, how often. | Numbers, uuids and quoted strings become placeholders so one error at another time is one pattern; `source` names what was read (`log-capture`, `uncaught-exceptions`), `sample_stacktrace` is one stack of the buffer. |
 
 ### Data Source (`DataSourceInspector` — 2 tools)
 
