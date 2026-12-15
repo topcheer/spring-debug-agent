@@ -33,6 +33,13 @@ class SqlInspectorSlowSqlAnswerTest {
     public static final class SixQuery {
         final long[] v;
         SixQuery(long... v) { this.v = v; }
+
+        /** A query Hibernate registered but never executed: its minimum is the Long.MAX_VALUE sentinel. */
+        static SixQuery neverExecuted() {
+            SixQuery q = new SixQuery(0, 0, 0, 0, 0, 0, 0);
+            q.v[3] = Long.MAX_VALUE;
+            return q;
+        }
         public long getExecutionAvgTime() { return v[0]; }
         public long getExecutionCount() { return v[1]; }
         public long getExecutionMaxTime() { return v[2]; }
@@ -58,6 +65,15 @@ class SqlInspectorSlowSqlAnswerTest {
         assertEquals(42L, out.get(0).get("avgTimeMs"));
         assertEquals(42L, out.get(0).get("avgTimeMs") instanceof Long ? 42L : 0L);
         assertEquals(120L, out.get(0).get("executionCount"));
+    }
+
+    @Test
+    void aQueryThatNeverExecutedHasNoMinimumInsteadOfTheSentinel() {
+        java.util.List<java.util.Map<String, Object>> out = new java.util.ArrayList<>();
+        SqlInspector.addSlowQueryForTest(out, "select n from Never n", SixQuery.neverExecuted(), 0);
+        assertEquals(1, out.size(), "threshold 0 lists it: " + out);
+        assertEquals(0L, out.get(0).get("executionCount"));
+        assertEquals(null, out.get(0).get("minTimeMs"), "the Long.MAX_VALUE sentinel does not leak: " + out);
     }
 
     @Test

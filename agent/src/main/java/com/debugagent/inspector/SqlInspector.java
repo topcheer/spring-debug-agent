@@ -230,6 +230,10 @@ public class SqlInspector implements ApplicationContextAware {
         }
     }
 
+    static void addSlowQueryForTest(List<Map<String, Object>> out, String query, Object qs, long threshold) {
+        addSlowQuery(out, query, qs, threshold);
+    }
+
     private static void addSlowQuery(List<Map<String, Object>> out, String query, Object qs, long threshold) {
         long avgTime = ((Number) ReflectionHelper.invokeMethod(qs, "getExecutionAvgTime")).longValue();
         if (avgTime < threshold) {
@@ -240,7 +244,9 @@ public class SqlInspector implements ApplicationContextAware {
         qInfo.put("executionCount", ReflectionHelper.invokeMethod(qs, "getExecutionCount"));
         qInfo.put("avgTimeMs", avgTime);
         qInfo.put("maxTimeMs", ReflectionHelper.invokeMethod(qs, "getExecutionMaxTime"));
-        qInfo.put("minTimeMs", ReflectionHelper.invokeMethod(qs, "getExecutionMinTime"));
+        // Hibernate answers Long.MAX_VALUE for the minimum of a query that has not executed yet
+        Object min = ReflectionHelper.invokeMethod(qs, "getExecutionMinTime");
+        qInfo.put("minTimeMs", min instanceof Number n && n.longValue() == Long.MAX_VALUE ? null : min);
         qInfo.put("totalRows", ReflectionHelper.invokeMethod(qs, "getExecutionRowCount"));
         qInfo.put("cacheHitCount", ReflectionHelper.invokeMethod(qs, "getCacheHitCount"));
         qInfo.put("cacheMissCount", ReflectionHelper.invokeMethod(qs, "getCacheMissCount"));
