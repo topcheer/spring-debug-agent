@@ -68,11 +68,15 @@ class OfferedToolsSmokeTest {
             // Java-specific exception text that does not contain the word "Exception"
             "cannot be cast", "because \"this.", "is null");
 
-    /** Tool count registered today (257 = 255 before the flight-recorder tools + 2 new ones). */
-    private static final int MIN_REGISTERED_TOOLS = 257;
+    /**
+     * Tool count registered today: 261 after M8 (258 at the end of step 2 + get_alloc_profile, diff_threads
+     * and get_pinned_threads in step 3). A floor that is not raised when tools are added would let a whole
+     * inspector disappear unnoticed; raise it with every tool (README first paragraph: 261 tools).
+     */
+    private static final int MIN_REGISTERED_TOOLS = 261;
 
-    /** Offered = registered minus the mutating tools hidden while the gate is off (247 today). */
-    private static final int MIN_OFFERED_TOOLS = 247;
+    /** Offered = registered minus the 10 mutating tools hidden while the gate is off: 251 today (README). */
+    private static final int MIN_OFFERED_TOOLS = 251;
 
     private static final long TOOL_TIMEOUT_SECONDS = 30;
 

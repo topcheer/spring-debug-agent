@@ -208,8 +208,17 @@ class ChatStopAndHeartbeatM7Test {
         int batchCount = 20;
         nextPlan.set(MockPlan.batch("m7_probe_slow_tool", batchCount));
 
-        // Open a real TCP connection, POST /agent/api/chat, read until the first tool_start, then hang up.
+        // Open a real TCP connection, POST /agent/api/chat, read until the first tool_start, wait until the
+        // first tool has actually started executing, then hang up.
+        //
+        // The wait is what makes the test deterministic: the engine checks the cancel flag right after
+        // emitting tool_start and before invoking the tool (DebugAgentEngine.executeSingleToolCall). Hanging
+        // up on the event alone raced that checkpoint - on a slow runner the disconnect was noticed before
+        // any tool ran, the engine correctly executed nothing, and "at least one tool ran" failed
+        // (CI runs 49414074862 and 49463891609, attempt 1 each). The scenario this test is named for is a
+        // disconnect in the middle of a running batch, so the batch must be running when we disconnect.
         boolean sawToolStart = false;
+        boolean firstToolStarted = false;
         try (Socket socket = openChatPost(sessionId, "run slow batch")) {
             socket.setSoTimeout(10_000);
             BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
@@ -221,8 +230,15 @@ class ChatStopAndHeartbeatM7Test {
                     break;
                 }
             }
+            assertTrue(sawToolStart, "must receive first tool_start before disconnecting");
+            long deadline = System.currentTimeMillis() + 10_000;
+            while (probeTools.callCount.get() < 1 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20);
+            }
+            firstToolStarted = probeTools.callCount.get() >= 1;
         } // closing the socket disconnects the client immediately
-        assertTrue(sawToolStart, "must receive first tool_start before disconnecting");
+        assertTrue(firstToolStarted, "the first tool of the batch must be executing when the client disconnects"
+                + " (probeTools.callCount was still " + probeTools.callCount.get() + " after 10 s)");
 
         // Wait for any in-flight tool(s) to finish and the engine to exit at its checkpoint.
         int stableCount = waitForStableToolCount(probeTools.callCount, 2500);
@@ -285,7 +301,10 @@ class ChatStopAndHeartbeatM7Test {
         agentController.setHeartbeatIntervalMs(200L);
         nextPlan.set(MockPlan.hangText(750L, "late answer"));
 
-        long startMs = System.currentTimeMillis();
+        // The clock starts when the response has begun (headers read), not before connecting: the budget
+        // is for the heartbeat during the model's silence, and a slow runner's connection set-up is not
+        // part of it.
+        long startMs;
         long firstPingMs = -1;
         List<String> lines = new ArrayList<>();
 
@@ -293,6 +312,7 @@ class ChatStopAndHeartbeatM7Test {
             socket.setSoTimeout(10_000);
             BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
             skipHttpHeaders(reader);
+            startMs = System.currentTimeMillis();
             String line;
             while ((line = reader.readLine()) != null) {
                 lines.add(line);
