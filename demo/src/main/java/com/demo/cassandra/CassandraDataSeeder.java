@@ -11,7 +11,8 @@ import java.sql.Statement;
 
 /**
  * Cassandra demo data seeder.
- * Uses CQL via the Java driver to create a demo keyspace and table.
+ * Keyspace and table: the keyspace is created by CassandraKeyspaceConfiguration before the session opens;
+ * this seeder only reports whether the Cassandra auto-configuration is active.
  * Runs only when Cassandra is available (Docker).
  */
 @Component
@@ -30,7 +31,8 @@ public class CassandraDataSeeder implements CommandLineRunner {
             Class<?> sessionClass = Class.forName("com.datastax.oss.driver.api.core.CqlSession");
             // The CqlSession bean is auto-configured by Spring Boot when Cassandra is available
 
-            log.info("Cassandra demo: auto-config active, keyspace 'demo' will be created by Spring Data");
+            log.info("Cassandra demo: auto-config active; the keyspace is created by CassandraKeyspaceConfiguration"
+                    + " before the session opens");
         } catch (Exception e) {
             log.info("Cassandra demo: not available ({}), skipping data seed", e.getMessage());
         }
