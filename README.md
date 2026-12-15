@@ -381,7 +381,7 @@ Each tool's description is one sentence that says what comes back (at most 160 b
 description at most 80 bytes; limits, preconditions and the "nothing to report" answers live in the parameter
 descriptions or in the answer's `message`, not in the description. The **Details** column of each table keeps the
 finer points that used to be second sentences. What is sent to the model per turn - the 192 visible tools - is
-**52453 bytes** (budget 85,000, measured with the formula of `docs/design/probes/m8/check.py`; pinned by
+**52,419 bytes** (budget 85,000, measured with the formula of `docs/design/probes/m8/check.py`; pinned by
 `ToolDefinitionSizeTest` together with the two per-definition caps and `ReadmeToolTableTest`, which checks that
 these tables name exactly the registered tools). A host that can take fewer definitions sets
 `debug-agent.llm.max-tools-per-request` (javaagent: `max-tools-per-request=`): the first N tool names in
@@ -503,14 +503,14 @@ try {
 
 | Tool | Description | Details |
 |----------|-------------|-----------------|
-| `get_transactions` | Spring transactions of this process; view selects the slice. | view=recent: `get_recent_transactions`; view=slow: `get_slow_transactions`; view=stats: `get_transaction_stats`; view=rollbacks: `get_rollback_history`; view=info: `get_transaction_info`. Each entry shows transaction name, result (COMMIT/ROLLBACK), duration, and optional error. Requires transactions to have been executed. |
+| `get_transactions` | Spring transactions of this process; view selects the slice. The history records only transactions that were active while a tool call ran. | view=recent: `get_recent_transactions`; view=slow: `get_slow_transactions`; view=stats: `get_transaction_stats`; view=rollbacks: `get_rollback_history`; view=info: `get_transaction_info`. Each entry shows transaction name, result (COMMIT/ROLLBACK), duration, and optional error. Requires transactions to have been executed. |
 
 ### Outbound HTTP Tracking (`RestClientInspector` — 4 tools)
 *Requires Spring RestTemplate on classpath*
 
 | Tool | Description | Details |
 |----------|-------------|-----------------|
-| `get_outbound_requests` | HTTP requests this process sent; view selects the slice. | view=recent: `get_outbound_requests`; view=slow: `get_slow_outbound_requests`; view=errors: `get_outbound_errors`; view=stats: `get_outbound_request_stats`. Requires RestTemplate to be in use. |
+| `get_outbound_requests` | HTTP requests this process sent; view selects the slice. Captured from RestTemplate beans only; RestClient and WebClient calls are not captured. | view=recent: `get_outbound_requests`; view=slow: `get_slow_outbound_requests`; view=errors: `get_outbound_errors`; view=stats: `get_outbound_request_stats`. Requires RestTemplate to be in use. |
 
 ### Active API Probing (`EndpointTestInspector` — 5 tools)
 *Requires Spring MVC on classpath*

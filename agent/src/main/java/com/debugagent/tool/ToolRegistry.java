@@ -378,6 +378,7 @@ public class ToolRegistry {
         // which views use each parameter: a parameter of some views only says so first
         Map<String, List<String>> viewsOf = new LinkedHashMap<>();
         Map<String, Map<String, Object>> definitions = new LinkedHashMap<>();
+        Map<String, List<String>> describedBy = new LinkedHashMap<>();   // param -> the slice descriptions seen
         List<?> noRequired = List.of();
         for (Map.Entry<String, ToolMethodInfo> entry : members.entrySet()) {
             ToolMethodInfo member = entry.getValue();
@@ -406,6 +407,8 @@ public class ToolRegistry {
                     }
                 }
                 viewsOf.computeIfAbsent(paramName, k -> new ArrayList<>()).add(entry.getKey());
+                describedBy.computeIfAbsent(paramName, k -> new ArrayList<>())
+                        .add(String.valueOf(property.getOrDefault("description", "")));
                 if (memberRequired.contains(paramName)) {
                     requiredBy.put(paramName, requiredBy.get(paramName) + 1);
                 }
@@ -413,9 +416,23 @@ public class ToolRegistry {
         }
         for (Map.Entry<String, Map<String, Object>> def : definitions.entrySet()) {
             List<String> usedBy = viewsOf.get(def.getKey());
-            String description = String.valueOf(def.getValue().getOrDefault("description", ""));
-            if (usedBy.size() < members.size()) {
-                description = withViews(usedBy, description);
+            String description = group.paramDescriptions().get(def.getKey());
+            if (description != null) {
+                // the merged text names the views itself; no "view=a, b only." prefix on top of it
+            } else {
+                List<String> seen = describedBy.get(def.getKey());
+                String first = String.valueOf(def.getValue().getOrDefault("description", ""));
+                if (seen.stream().distinct().count() > 1) {
+                    // the slices state another default or meaning for the same parameter: one text for all
+                    // of them would be wrong for some views, and cutting is not an option
+                    throw new IllegalStateException(group.name() + ": parameter '" + def.getKey()
+                            + "' is described differently by its views (" + String.join(" | ", seen)
+                            + ") and has no merged description");
+                }
+                description = first;
+                if (usedBy.size() < members.size()) {
+                    description = withViews(usedBy, description);
+                }
             }
             def.getValue().put("description", description);
             properties.put(def.getKey(), def.getValue());
@@ -445,21 +462,18 @@ public class ToolRegistry {
         cachedHiddenDefinitions = null;
     }
 
-    /** A parameter used by some views only says so first ("view=a, b only. ..."), within the parameter cap. */
+    /**
+     * A parameter used by some views only says so first ("view=a, b only. ..."). The text must fit the
+     * parameter cap with the prefix; it is never cut, because a cut description loses the very information
+     * the description carries (M10: a precondition the answer does not repeat).
+     */
     private static String withViews(List<String> views, String description) {
         String text = "view=" + String.join(", ", views) + " only. " + description;
         if (text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 80) {
             return text;
         }
-        int room = 80 - 3;
-        StringBuilder cut = new StringBuilder();
-        for (int i = 0; i < text.length(); i++) {
-            if (cut.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length + 1 > room) {
-                break;
-            }
-            cut.append(text.charAt(i));
-        }
-        return cut.toString().replaceAll("[ ,.]+$", "") + "...";
+        throw new IllegalStateException("parameter description with its view prefix is over 80 bytes ("
+                + text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length + "): " + text);
     }
 
     /** Number of tools currently offered to the LLM (registered, minus hidden mutating ones, within the limit). */

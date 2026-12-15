@@ -31,7 +31,7 @@ public class CompilationInspector {
 
     @DebugTool(description = "Memory pools: used/committed/max, collection counts and usage thresholds per pool.")
     public Map<String, Object> getMemoryPoolDetails(
-            @ToolParam(description = "Filter to a specific pool name (e.g., 'G1 Old Gen', 'Metaspace').") String poolFilter
+             @ToolParam(description = "Pool name, e.g. 'G1 Old Gen' or 'Metaspace'; omitted: all.") String poolFilter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {
@@ -94,7 +94,7 @@ public class CompilationInspector {
 
     @DebugTool(description = "Memory managers (the GC algorithms): managed pools and collection counts per manager.")
     Map<String, Object> getMemoryManagerStats(
-            @ToolParam(description = "Manager name, e.g. 'G1 Young Generation'; omitted: every manager.") String managerFilter
+            @ToolParam(description = "Manager name, e.g. 'G1 Young Generation'; omitted: all.") String managerFilter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {

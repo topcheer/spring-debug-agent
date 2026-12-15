@@ -57,7 +57,7 @@ public class JvmInspector {
     @DebugTool(description = "JVM thread dump, including stack traces and thread states.")
     public List<Map<String, Object>> getThreadDump(
             @ToolParam(description = "Whether to include full stack traces (default true).") Boolean includeStack,
-            @ToolParam(description = "Filter to only show threads in this state (e.g. BLOCKED, WAITING).") String stateFilter
+            @ToolParam(description = "Thread state, e.g. BLOCKED or WAITING; omitted: all.") String stateFilter
     ) {
         ThreadMXBean tb = ManagementFactory.getThreadMXBean();
         boolean withStack = includeStack == null || includeStack;

@@ -17,22 +17,41 @@ import java.util.Map;
  */
 public final class MergedTools {
 
-    /** One merged tool: {@code views} is ordered: the first entry is the default view (the overview slice). */
-    public record Group(String name, String description, LinkedHashMap<String, String> views) {}
+    /**
+     * One merged tool: {@code views} is ordered: the first entry is the default view (the overview slice).
+     * {@code paramDescriptions} gives the merged description of a parameter its slices describe differently
+     * (a {@code limit} with another default per view): the registry refuses a group whose slices disagree
+     * without one, because taking the first slice's text would state the wrong default for the other views.
+     */
+    public record Group(String name, String description, LinkedHashMap<String, String> views,
+                        Map<String, String> paramDescriptions) {
+        public Group(String name, String description, LinkedHashMap<String, String> views) {
+            this(name, description, views, Map.of());
+        }
+    }
 
     /** Group A: the core data sources. */
     public static final List<Group> CORE = List.of(
-            group("get_beans", "Beans of the context and their wiring; view selects the slice.",
+            group(Map.of("bean_name", "Bean name or type name."),
+                    "get_beans", "Beans of the context and their wiring; view selects the slice.",
                     "all", "all", "get_all_beans", "details", "get_bean_details", "dependencies", "get_bean_dependencies",
                     "annotations", "get_bean_annotations", "methods", "get_bean_methods", "creation_order", "get_bean_creation_order",
                     "lazy", "get_lazy_beans", "circular", "get_circular_references", "proxies", "get_proxy_beans"),
-            group("get_requests", "HTTP requests served by this process; view selects the slice.",
+            group(Map.of("limit", "Max requests to return; default recent 30, slow 20, errors 50, active 20.",
+                            "path_filter", "Filter by path prefix, e.g., '/api/'."),
+                    "get_requests", "HTTP requests served by this process; view selects the slice.",
                     "recent", "recent", "get_recent_requests", "slow", "get_slow_requests", "errors", "get_error_requests",
                     "active", "get_active_requests", "stats", "get_request_stats"),
-            group("get_outbound_requests", "HTTP requests this process sent; view selects the slice.",
+            group(Map.of("limit", "Entries; default recent 20 (max 100), slow 10, errors 50. RestTemplate only."),
+                    "get_outbound_requests",
+                    "HTTP requests this process sent; view selects the slice. Captured from RestTemplate"
+                            + " beans only; RestClient and WebClient calls are not captured.",
                     "recent", "recent", "get_outbound_requests", "slow", "get_slow_outbound_requests",
                     "errors", "get_outbound_errors", "stats", "get_outbound_request_stats"),
-            group("get_transactions", "Spring transactions of this process; view selects the slice.",
+            group(Map.of("limit", "Entries; default recent 20 (max 100), slow 10, rollbacks 50."),
+                    "get_transactions",
+                    "Spring transactions of this process; view selects the slice. The history records only"
+                            + " transactions that were active while a tool call ran.",
                     "recent", "recent", "get_recent_transactions", "slow", "get_slow_transactions",
                     "stats", "get_transaction_stats", "rollbacks", "get_rollback_history", "info", "get_transaction_info"),
             group("get_traces", "Spans of the configured tracer; view selects the slice.",
@@ -55,14 +74,16 @@ public final class MergedTools {
                     "list", "list", "get_thread_pools", "stats", "get_thread_pool_stats", "rejected", "get_rejected_tasks"),
             group("get_deadlock_graph", "Threads in deadlocks and the locks they hold or wait for; view selects the slice.",
                     "graph", "graph", "get_deadlock_graph", "lock_owners", "get_lock_owners"),
-            group("get_metrics", "Micrometer meters, values, history and trends; view selects the slice.",
+            group(Map.of("last_minutes", "Window ending now, in minutes (default 10, capped at the retention)."),
+                    "get_metrics", "Micrometer meters, values, history and trends; view selects the slice.",
                     "list", "list", "get_metrics_list", "registries", "get_meter_registries", "value", "get_metric_value",
                     "trends", "get_metric_trends", "history", "get_metric_history"),
             group("get_migrations", "Database migrations; view selects the slice.",
                     "all", "all", "get_db_migrations", "pending", "get_pending_migrations"),
             group("get_http_sessions", "HTTP sessions and their attributes; view selects the slice.",
                     "list", "list", "get_http_sessions", "attributes", "get_session_attributes"),
-            group("get_mbeans", "MBeans and their attributes; view selects the slice.",
+            group(Map.of("object_name", "MBean ObjectName, e.g., 'com.zaxxer.hikari:type=Pool (HikariPool-1)'."),
+                    "get_mbeans", "MBeans and their attributes; view selects the slice.",
                     "list", "list", "list_mbeans", "attributes", "get_mbean_attributes", "value", "get_mbean_attribute"),
             group("get_messaging", "Queues, consumers and dead-letter queues; view selects the slice.",
                     "kafka_consumers", "kafka_consumers", "get_kafka_consumers", "queues", "get_queue_info",
@@ -90,6 +111,12 @@ public final class MergedTools {
 
     /** {@code defaultView, view1, tool1, view2, tool2, ...}: the views in order, the default one first. */
     static Group group(String name, String description, String defaultView, String... pairs) {
+        return group(Map.of(), name, description, defaultView, pairs);
+    }
+
+    /** The same, with merged descriptions for the parameters the slices describe differently. */
+    static Group group(Map<String, String> paramDescriptions, String name, String description,
+                       String defaultView, String... pairs) {
         LinkedHashMap<String, String> views = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) {
             views.put(pairs[i], pairs[i + 1]);
@@ -103,6 +130,6 @@ public final class MergedTools {
                 ordered.put(view, views.get(view));
             }
         }
-        return new Group(name, description, ordered);
+        return new Group(name, description, ordered, Map.copyOf(paramDescriptions));
     }
 }

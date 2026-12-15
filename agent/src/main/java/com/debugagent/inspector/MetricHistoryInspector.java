@@ -52,7 +52,7 @@ public class MetricHistoryInspector {
                             MetricDef.ERROR_RATE, MetricDef.GC_PAUSE_MS, MetricDef.GC_COUNT, MetricDef.LOADED_CLASSES})
             String metric,
             @ToolParam(description = "Window ending now, in minutes (default 10).") Double lastMinutes,
-            @ToolParam(description = "Points returned; older ones are averaged (default 60, max 300).") Integer maxPoints
+            @ToolParam(description = "Points returned; older ones averaged (default 60, max 300).") Integer maxPoints
     ) {
         MetricRecorder recorder = MetricRecorder.getInstance();
         recorder.ensureStarted();

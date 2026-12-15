@@ -173,10 +173,10 @@ class MergedToolsTest {
     void aParameterUsedBySomeViewsOnlySaysSoAndRequiredMeansEveryView() throws Exception {
         fullRegistry();
         Map<?, ?> properties = (Map<?, ?>) ((Map<?, ?>) registry.getTool("get_beans").getToolDefinition().getFunction().getParameters()).get("properties");
-        String beanName = String.valueOf(((Map<?, ?>) properties.get("bean_name")).get("description"));
-        assertTrue(beanName.startsWith("view=details, dependencies, annotations, methods only. "), beanName);
         String creationOrder = String.valueOf(((Map<?, ?>) properties.get("filter")).get("description"));
         assertTrue(creationOrder.startsWith("view=creation_order only. "), creationOrder);
+        String slowSql = String.valueOf(params(registry, "get_data_source").get("min_avg_ms").get("description"));
+        assertTrue(slowSql.startsWith("view=slow_sql only. "), slowSql);
         List<?> required = (List<?>) ((Map<?, ?>) registry.getTool("get_beans").getToolDefinition().getFunction().getParameters()).get("required");
         assertTrue(required.isEmpty(), "a parameter of some views is not the merged tool's: " + required);
         for (Object value : properties.values()) {
@@ -202,6 +202,58 @@ class MergedToolsTest {
         assertEquals(registry.toolCount(), registry.visibleToolCount(), "with the gate open every registered tool is offered");
         ToolRegistry.setAllowMutatingTools(false);
         assertEquals(registry.toolCount() - 10, registry.visibleToolCount(), "the ten mutating tools stay behind their gate");
+    }
+
+    @Test
+    void aParameterTheSlicesDescribeDifferentlyGetsOneTextThatIsRightForEveryView() throws Exception {
+        fullRegistry();
+        // limit: recent 30, slow 20, errors 50, active 20 - the first slice's text would be wrong for three views
+        Map<String, Map<String, Object>> requests = params(registry, "get_requests");
+        assertEquals("Max requests to return; default recent 30, slow 20, errors 50, active 20.",
+                requests.get("limit").get("description"));
+        assertEquals("Filter by path prefix, e.g., '/api/'.", requests.get("path_filter").get("description"));
+        assertEquals("Entries; default recent 20 (max 100), slow 10, rollbacks 50.",
+                params(registry, "get_transactions").get("limit").get("description"));
+        assertEquals("Bean name or type name.", params(registry, "get_beans").get("bean_name").get("description"));
+
+        // preconditions the bare-list answers do not repeat stay visible to the model (M10 step-1 follow-up)
+        assertEquals("view=slow_sql only. Min avg ms (default 10). Needs Hibernate statistics on.",
+                params(registry, "get_data_source").get("min_avg_ms").get("description"));
+        assertTrue(registry.getTool("get_outbound_requests").getDescription().contains("RestTemplate"));
+        assertTrue(registry.getTool("get_transactions").getDescription().contains("active while a tool call ran"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Map<String, Object>> params(ToolRegistry registry, String tool) {
+        return (Map<String, Map<String, Object>>) ((Map<?, ?>) registry.getTool(tool).getToolDefinition()
+                .getFunction().getParameters()).get("properties");
+    }
+
+    @Test
+    void aGroupWhoseSlicesDescribeAParameterDifferentlyWithoutAMergedTextIsRefused() {
+        ToolRegistry small = new ToolRegistry();
+        small.register(new DifferingLimits());
+        MergedTools.Group bad = new MergedTools.Group("get_x", "x.",
+                new java.util.LinkedHashMap<>(Map.of("a", "x_a", "b", "x_b")));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> small.applyMerges(List.of(bad)));
+        assertTrue(e.getMessage().contains("parameter 'limit' is described differently"), e.getMessage());
+        assertNull(small.getTool("get_x"));
+        MergedTools.Group good = new MergedTools.Group("get_x", "x.",
+                new java.util.LinkedHashMap<>(Map.of("a", "x_a", "b", "x_b")), Map.of("limit", "Entries."));
+        small.applyMerges(List.of(good));
+        assertEquals("Entries.", params(small, "get_x").get("limit").get("description"));
+    }
+
+    public static final class DifferingLimits {
+        @com.debugagent.tool.annotation.DebugTool(description = "a")
+        public Map<String, Object> xA(@com.debugagent.tool.annotation.ToolParam(description = "Entries (default 30).") Integer limit) {
+            return Map.of("a", limit);
+        }
+
+        @com.debugagent.tool.annotation.DebugTool(description = "b")
+        public Map<String, Object> xB(@com.debugagent.tool.annotation.ToolParam(description = "Entries (default 50).") Integer limit) {
+            return Map.of("b", limit);
+        }
     }
 
     @Test

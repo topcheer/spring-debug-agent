@@ -272,7 +272,7 @@ public class RequestInspector {
     @DebugTool(description = "HTTP requests in flight, oldest first, with age; tracked through RequestCaptureFilter (other handlers: RequestCaptureFilter.beginRequest).")
     public Map<String, Object> getActiveRequests(
             @ToolParam(description = "Max requests to return (default 20).") Integer limit,
-            @ToolParam(description = "Only requests in flight for at least this long, in milliseconds (default 0).") Long minDurationMs
+            @ToolParam(description = "Min time in flight, in ms (default 0).") Long minDurationMs
     ) {
         int max = limit != null && limit > 0 ? limit : 20;
         long minMs = minDurationMs != null && minDurationMs > 0 ? minDurationMs : 0;

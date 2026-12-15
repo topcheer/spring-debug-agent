@@ -59,7 +59,7 @@ public class HttpSessionInspector implements ApplicationContextAware {
 
     @DebugTool(description = "Attributes of a specific HTTP session by ID or hashed session ID.")
     public Map<String, Object> getSessionAttributes(
-            @ToolParam(description = "Session ID or hashed session ID (leave empty to list all tracked sessions).") String sessionId
+            @ToolParam(description = "Session ID or its hash; omitted: every tracked session.") String sessionId
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

@@ -427,7 +427,7 @@ public class SpringInspector implements ApplicationContextAware {
 
     @DebugTool(description = "Configuration properties of one property source, by source name such as 'systemEnvironment'.")
     public Map<String, Object> getEnvironmentProperties(
-            @ToolParam(description = "Property source name, e.g. 'systemEnvironment'; omitted: every source.") String sourceFilter
+            @ToolParam(description = "Source name, e.g. 'systemEnvironment'; omitted: all.") String sourceFilter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
 

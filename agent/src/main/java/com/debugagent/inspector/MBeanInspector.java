@@ -24,7 +24,7 @@ public class MBeanInspector {
 
     @DebugTool(description = "JMX MBeans grouped by domain.")
     public Map<String, Object> listMBeans(
-            @ToolParam(description = "Filter by domain name (e.g., 'com.zaxxer.hikari', 'org.apache.tomcat').") String domainFilter
+            @ToolParam(description = "Domain name, e.g. 'com.zaxxer.hikari'; omitted: all.") String domainFilter
     ) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {
