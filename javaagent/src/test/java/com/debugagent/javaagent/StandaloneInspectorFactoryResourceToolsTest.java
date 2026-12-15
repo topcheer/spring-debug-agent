@@ -24,11 +24,10 @@ class StandaloneInspectorFactoryResourceToolsTest {
         ToolRegistry registry = new StandaloneInspectorFactory(null, null).buildRegistry(AgentConfig.parse(""));
 
         assertTrue(registry.hasTool("get_resource_limits"), registry.getAllToolNames().toString());
-        assertTrue(registry.hasTool("get_tcp_connection_states"), registry.getAllToolNames().toString());
         assertFalse(registry.getTool("get_resource_limits").isMutating());
-        assertFalse(registry.getTool("get_tcp_connection_states").isMutating());
+        // M10: the TCP view is a view of get_resource_limits, offered through it
         assertTrue(registry.getAllToolDefinitions().stream()
-                .anyMatch(d -> "get_tcp_connection_states".equals(d.getFunction().getName())));
+                .anyMatch(d -> "get_resource_limits".equals(d.getFunction().getName())));
 
         ToolExecutor executor = new ToolExecutor(registry);
         JsonNode limits = JSON.readTree(executor.execute("get_resource_limits", "{}"));
@@ -37,7 +36,7 @@ class StandaloneInspectorFactoryResourceToolsTest {
         assertEquals(!limits.get("available").asBoolean(), limits.has("reason"),
                 "reason is present exactly when unavailable: " + limits);
 
-        JsonNode tcp = JSON.readTree(executor.execute("get_tcp_connection_states", "{\"limit\": 2}"));
+        JsonNode tcp = JSON.readTree(executor.execute("get_resource_limits", "{\"view\":\"tcp_states\",\"limit\": 2}"));
         assertTrue(tcp.has("by_state") && tcp.has("top_remote_endpoints") && tcp.has("total"), tcp.toString());
         assertTrue(tcp.get("top_remote_endpoints").size() <= 2, tcp.toString());
     }

@@ -23,11 +23,19 @@ class StandaloneInspectorFactoryNetworkAndContextTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    /** One context-backed tool per always-available inspector that reads the ApplicationContext. */
-    private static final List<String> CONTEXT_BACKED_TOOLS = List.of(
-            "get_thread_pools", "get_bean_creation_order", "get_circular_references", "get_lazy_beans",
-            "get_event_listeners", "get_tls_keystore_info", "get_tls_protocols_and_ciphers",
-            "get_openapi_spec", "get_api_changelog", "validate_openapi");
+    /** One context-backed call per always-available inspector that reads the ApplicationContext (M10: the
+     *  slices are views of the merged tools; tool name and arguments). */
+    private static final List<String[]> CONTEXT_BACKED_CALLS = List.of(
+            new String[]{"get_thread_pools", "{}"},
+            new String[]{"get_beans", "{\"view\":\"creation_order\"}"},
+            new String[]{"get_beans", "{\"view\":\"circular\"}"},
+            new String[]{"get_beans", "{\"view\":\"lazy\"}"},
+            new String[]{"get_events", "{\"view\":\"listeners\"}"},
+            new String[]{"get_tls", "{\"view\":\"keystores\"}"},
+            new String[]{"get_tls", "{\"view\":\"protocols\"}"},
+            new String[]{"get_openapi", "{\"view\":\"spec\"}"},
+            new String[]{"get_openapi", "{\"view\":\"changelog\"}"},
+            new String[]{"validate_openapi", "{}"});
 
     @AfterEach
     void resetToggles() {
@@ -44,12 +52,12 @@ class StandaloneInspectorFactoryNetworkAndContextTest {
 
             // Before the fix these inspectors never got the context in javaagent mode and every
             // ctx-backed tool died with "Cannot invoke ApplicationContext.get...() because this.ctx is null".
-            for (String tool : CONTEXT_BACKED_TOOLS) {
-                assertTrue(registry.hasTool(tool), registry.getAllToolNames().toString());
-                String result = executor.execute(tool, "{}");
-                assertFalse(result.startsWith("{\"error\":\"Error executing tool"), tool + " -> " + result);
+            for (String[] call : CONTEXT_BACKED_CALLS) {
+                assertTrue(registry.hasTool(call[0]), registry.getAllToolNames().toString());
+                String result = executor.execute(call[0], call[1]);
+                assertFalse(result.startsWith("{\"error\":\"Error executing tool"), call[0] + " -> " + result);
             }
-            JsonNode tls = JSON.readTree(executor.execute("get_tls_keystore_info", "{}"));
+            JsonNode tls = JSON.readTree(executor.execute("get_tls", "{\"view\":\"keystores\"}"));
             assertTrue(tls.has("truststore"), "the Spring Boot TLS config was read through the context: " + tls);
         }
     }

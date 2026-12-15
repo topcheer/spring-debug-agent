@@ -69,13 +69,14 @@ class OfferedToolsSmokeTest {
             "cannot be cast", "because \"this.", "is null");
 
     /**
-     * Tool count registered today: 202 after the M10 merges (261 tools; 83 slice tools replaced by 24 merged
-     * tools). Raise the floor with every tool: a floor that stays lets a whole inspector disappear unnoticed.
+     * Tool count registered today: 109 after the M10 merges (261 tools; 83 + 132 slice tools replaced by
+     * 24 + 39 merged tools). Raise the floor with every tool: a floor that stays lets a whole inspector
+     * disappear unnoticed.
      */
-    private static final int MIN_REGISTERED_TOOLS = 202;
+    private static final int MIN_REGISTERED_TOOLS = 109;
 
-    /** Offered = registered minus the 10 mutating tools hidden while the gate is off: 192 today (README). */
-    private static final int MIN_OFFERED_TOOLS = 192;
+    /** Offered = registered minus the 10 mutating tools hidden while the gate is off: 99 today (README). */
+    private static final int MIN_OFFERED_TOOLS = 99;
 
     private static final long TOOL_TIMEOUT_SECONDS = 30;
 
@@ -97,7 +98,7 @@ class OfferedToolsSmokeTest {
                 registry.register(newInspector(inspector, ctx));
             }
             // M10: the production registry merges the slice tools; without the merges this would count them.
-            registry.applyMerges(MergedTools.CORE);
+            registry.applyMerges(MergedTools.ALL);
 
             assertTrue(registry.toolCount() >= MIN_REGISTERED_TOOLS,
                     "registered " + registry.toolCount() + " tools, expected at least " + MIN_REGISTERED_TOOLS);

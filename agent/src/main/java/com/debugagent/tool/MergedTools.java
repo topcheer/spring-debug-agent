@@ -106,6 +106,101 @@ public final class MergedTools {
                     "process", "process", "get_process_info", "properties", "get_system_properties")
     );
 
+    /** Group B: one tool per middleware or subsystem; the views are its old tools. */
+    /** Group B: one tool per middleware or subsystem; the views are its old tools. */
+    public static final List<Group> MIDDLEWARE = List.of(
+            group("get_ldap", "LDAP: context source, search config, connection pool and a directory search.",
+                    "context_source", "context_source", "get_ldap_context_source_info", "search_config", "get_ldap_search_config", "pool", "get_ldap_connection_pool_stats", "search", "search_ldap_directory"),
+            group("get_kerberos", "Kerberos: environment (krb5.conf, system properties), security config, JAAS.",
+                    "environment", "environment", "get_kerberos_environment", "security_config", "get_kerberos_security_config", "jaas", "get_jaas_configuration"),
+            group(Map.of("password", "Keystore password; omitted: the configured one (server.ssl.key-store-password)."),
+                    "get_tls", "TLS: certificates, SSL context, keystores, protocols and ciphers.",
+                    "certificates", "certificates", "check_certificate_expiry", "ssl_context", "get_ssl_context_info", "keystores", "get_tls_keystore_info", "protocols", "get_tls_protocols_and_ciphers"),
+            group("get_my_batis", "MyBatis: configuration, mappers, interceptors, cache, session factories.",
+                    "configuration", "configuration", "get_my_batis_configuration", "mappers", "get_my_batis_mappers", "interceptors", "get_my_batis_interceptors", "cache", "get_my_batis_cache_config", "sql_session", "get_my_batis_sql_session_info"),
+            group("get_nacos", "Nacos: config and its listeners, health, namespaces, services.",
+                    "config", "config", "get_nacos_config", "listeners", "get_nacos_config_listeners", "health", "get_nacos_health", "namespaces", "get_nacos_namespaces", "services", "get_nacos_services"),
+            group("get_rocket_mq", "RocketMQ: consumers, producer, server, subscriptions, transactions.",
+                    "consumers", "consumers", "get_rocket_mq_consumers", "producer", "get_rocket_mq_producer_info", "server", "get_rocket_mq_server_info", "subscriptions", "get_rocket_mq_subscriptions", "transactions", "get_rocket_mq_transaction_info"),
+            group("get_amqp", "RabbitMQ: connection, consumers, exchanges, queues, template.",
+                    "connection", "connection", "get_amqp_connection_info", "consumers", "get_amqp_consumers", "exchanges", "get_amqp_exchanges", "queues", "get_amqp_queues", "template", "get_amqp_template_info"),
+            group("get_dubbo", "Dubbo: application config, references, registry, services, thread pools.",
+                    "application", "application", "get_dubbo_application_config", "references", "get_dubbo_references", "registry", "get_dubbo_registry_status", "services", "get_dubbo_services", "thread_pools", "get_dubbo_thread_pool"),
+            group("get_camel", "Camel: context, routes, route statistics, consumers, endpoints.",
+                    "context", "context", "get_camel_context_info", "routes", "get_camel_routes", "route_stats", "get_camel_route_stats", "consumers", "get_camel_consumers", "endpoints", "get_camel_endpoints"),
+            group("get_seata", "Seata: global, RM, TC and TM configuration and status.",
+                    "global", "global", "get_seata_global_config", "rm", "get_seata_rm_config", "tc", "get_seata_tc_status", "tm", "get_seata_tm_config"),
+            group("get_sentinel", "Sentinel: datasources, flow rules, degrade rules, metrics.",
+                    "datasources", "datasources", "get_sentinel_datasources", "flow_rules", "get_sentinel_flow_rules", "degrade_rules", "get_sentinel_degrade_rules", "metrics", "get_sentinel_metrics"),
+            group(Map.of("path", "ZNode path, e.g. '/services/my-app'; children defaults to '/'."),
+                    "get_zookeeper", "ZooKeeper: children, cluster status, a node, watchers.",
+                    "children", "children", "get_zk_children", "cluster", "get_zk_cluster_status", "node", "get_zk_node", "watchers", "get_zk_watchers"),
+            group("get_gateway", "Spring Cloud Gateway: routes, global filters, discovery config, actuator info.",
+                    "routes", "routes", "get_gateway_routes", "global_filters", "get_gateway_global_filters", "discovery", "get_gateway_discovery_config", "actuator", "get_gateway_actuator_info"),
+            group("get_flowable", "Flowable: process definitions, active instances, tasks, engine config.",
+                    "process_definitions", "process_definitions", "get_flowable_process_definitions", "active_instances", "get_flowable_active_instances", "tasks", "get_flowable_tasks", "engine", "get_flowable_engine_config"),
+            group("get_mongodb", "MongoDB: server info, collections, indexes, slow queries.",
+                    "info", "info", "get_mongo_info", "collections", "get_mongo_collections", "indexes", "get_mongo_indexes", "slow_queries", "get_mongo_slow_queries"),
+            group("get_batch", "Spring Batch: jobs, executions, step statistics, failures.",
+                    "jobs", "jobs", "get_batch_jobs", "executions", "get_batch_job_executions", "step_stats", "get_batch_step_stats", "failures", "get_batch_failures"),
+            group("get_security", "Spring Security: authentication, config, events, HTTP sessions.",
+                    "authentication", "authentication", "get_authentication_info", "config", "get_security_config", "events", "get_security_events", "sessions", "get_session_info"),
+            group("get_feign", "OpenFeign: clients, client config, interceptors, targets.",
+                    "clients", "clients", "get_feign_clients", "config", "get_feign_client_config", "interceptors", "get_feign_interceptors", "targets", "get_feign_target_info"),
+            group("get_resilience", "Resilience4j: circuit breakers, rate limiters and their statistics, retries.",
+                    "circuit_breakers", "circuit_breakers", "get_circuit_breakers", "rate_limiters", "get_rate_limiters", "rate_limit_stats", "get_rate_limit_stats", "retry_stats", "get_retry_stats"),
+            group("get_cassandra", "Cassandra: cluster, keyspaces, CQL session.",
+                    "cluster", "cluster", "get_cassandra_cluster_info", "keyspaces", "get_cassandra_keyspaces", "session", "get_cassandra_session_stats"),
+            group("get_state_machine", "Spring State Machine: machines, current states, transitions.",
+                    "machines", "machines", "get_state_machines", "current_states", "get_current_states", "transitions", "get_state_transitions"),
+            group("get_grpc", "gRPC: channels, services, call statistics.",
+                    "channels", "channels", "get_grpc_channels", "services", "get_grpc_services", "call_stats", "get_grpc_call_stats"),
+            group("get_graphql", "GraphQL: schema, recent queries, errors.",
+                    "schema", "schema", "get_graphql_schema", "queries", "get_graphql_queries", "errors", "get_graphql_errors"),
+            group("get_elasticsearch", "Elasticsearch: cluster health, indices, slow queries.",
+                    "cluster_health", "cluster_health", "get_es_cluster_health", "indices", "get_es_indices", "slow_queries", "get_es_slow_queries"),
+            group("get_cloud", "Spring Cloud: config server status, service discovery, circuit breakers.",
+                    "config_server", "config_server", "get_config_server_status", "discovery", "get_service_discovery", "circuit_breakers", "get_cloud_circuit_breakers"),
+            group("get_openapi", "OpenAPI: the spec and the drift against the live endpoints.",
+                    "spec", "spec", "get_openapi_spec", "changelog", "get_api_changelog"),
+            group("get_jpa", "JPA: entities, repositories, query statistics.",
+                    "entities", "entities", "get_jpa_entities", "repositories", "get_jpa_repositories", "query_stats", "get_jpa_query_stats"),
+            group("get_modulith", "Spring Modulith: modules and their dependency graph.",
+                    "modules", "modules", "get_modules", "dependencies", "get_module_dependencies"),
+            group("get_redis", "Redis: server info, one key, slow log.",
+                    "info", "info", "get_redis_info", "key", "get_redis_key_info", "slowlog", "get_redis_slowlog"),
+            group("get_websocket", "WebSocket: sessions, messages, statistics.",
+                    "sessions", "sessions", "get_websocket_sessions", "messages", "get_websocket_messages", "stats", "get_websocket_stats"),
+            group("get_quartz", "Quartz: jobs, triggers, job history.",
+                    "jobs", "jobs", "get_quartz_jobs", "triggers", "get_quartz_triggers", "history", "get_quartz_job_history"),
+            group("get_reactive", "Reactor: event loops and reactive streams.",
+                    "event_loops", "event_loops", "get_event_loop_status", "streams", "get_reactive_streams"),
+            group(Map.of("type_filter", "Event type or package prefix; omitted: every event type."),
+                    "get_events", "Spring application events: recent events, listeners.",
+                    "recent", "recent", "get_recent_events", "listeners", "get_event_listeners"),
+            group("get_resource_limits", "Resource limits of this process: cgroup limits, TCP connection states.",
+                    "limits", "limits", "get_resource_limits", "tcp_states", "get_tcp_connection_states"),
+            group("get_oauth2", "OAuth2 authorization server: clients, consents, tokens.",
+                    "clients", "clients", "get_oauth2clients", "consents", "get_oauth2consents", "tokens", "get_oauth2tokens"),
+            group("get_distributed_cache", "Distributed cache: members, statistics.",
+                    "members", "members", "get_distributed_cache_members", "stats", "get_distributed_cache_stats"),
+            group("get_secrets", "Vault: secret engines, secret metadata.",
+                    "engines", "engines", "get_secret_engines", "metadata", "get_secret_metadata"),
+            group("get_s3", "Object storage: buckets, object metadata.",
+                    "buckets", "buckets", "get_s3buckets", "objects", "get_s3object_info"),
+            group("get_web", "Spring MVC: filter chains, HTTP endpoints.",
+                    "filters", "filters", "get_filter_chains", "endpoints", "get_http_endpoints")
+    );
+
+    /** Every standard merge, in order: the core data sources, then the middleware. */
+    public static final List<Group> ALL;
+
+    static {
+        List<Group> all = new ArrayList<>(CORE);
+        all.addAll(MIDDLEWARE);
+        ALL = List.copyOf(all);
+    }
+
     private MergedTools() {
     }
 

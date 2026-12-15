@@ -134,7 +134,7 @@ public class StandaloneInspectorFactory {
             }
         }
         // M10: slices of one data source become one tool with a view; the slice tools stay dispatch targets.
-        registry.applyMerges(com.debugagent.tool.MergedTools.CORE);
+        registry.applyMerges(com.debugagent.tool.MergedTools.ALL);
         log.info("Standalone inspectors: {} registered, {} tools", inspectors.size(), registry.toolCount());
         return registry;
     }

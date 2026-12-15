@@ -28,7 +28,7 @@ public class WebInspector implements ApplicationContextAware {
 
     @DebugTool(description = "HTTP endpoints (REST API routes) registered in the application.")
     public List<Map<String, Object>> getHttpEndpoints(
-            @ToolParam(description = "Optional filter by controller or path keyword (case-insensitive).") String filter
+            @ToolParam(description = "Controller or path keyword; omitted: all.") String filter
     ) {
         List<Map<String, Object>> endpoints = new ArrayList<>();
 

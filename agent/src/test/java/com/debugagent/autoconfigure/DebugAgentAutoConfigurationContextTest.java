@@ -99,7 +99,7 @@ class DebugAgentAutoConfigurationContextTest {
                 assertFalse(offered.contains(gated), gated + " offered to the LLM by default: " + offered);
             }
             for (String readOnly : new String[]{"test_endpoint", "get_gc_stats", "get_watch_points",
-                    "get_cache", "get_http_endpoints"}) {
+                    "get_cache", "get_web"}) {
                 assertTrue(offered.contains(readOnly), "read-only tool missing: " + offered);
             }
             // 3 watch points + GC + heap dump + cache eviction + bean invoke + MBean invoke + session invalidate
@@ -122,7 +122,7 @@ class DebugAgentAutoConfigurationContextTest {
 
             ToolRegistry registry = context.getBean(ToolRegistry.class);
             Set<String> offered = names(registry);
-            for (String tool : new String[]{"get_resource_limits", "get_tcp_connection_states", "get_requests"}) {
+            for (String tool : new String[]{"get_resource_limits", "get_web", "get_requests"}) {
                 assertTrue(offered.contains(tool), tool + " missing from the embedded registry: " + offered);
             }
 
@@ -131,7 +131,7 @@ class DebugAgentAutoConfigurationContextTest {
             String limits = executor.execute("get_resource_limits", "{}");
             assertFalse(limits.contains("\"error\""), limits);
             assertTrue(limits.contains("\"platform\"") && limits.contains("\"cpu\"") && limits.contains("\"memory\""), limits);
-            String tcp = executor.execute("get_tcp_connection_states", "{\"limit\":2}");
+            String tcp = executor.execute("get_resource_limits", "{\"view\":\"tcp_states\",\"limit\":2}");
             assertFalse(tcp.contains("\"error\""), tcp);
             assertTrue(tcp.contains("\"by_state\"") && tcp.contains("\"top_remote_endpoints\""), tcp);
             String active = executor.execute("get_requests", "{\"view\":\"active\"}");

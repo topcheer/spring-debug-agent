@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * M10-S2b step 3: the core merges ({@link MergedTools#CORE}).
+ * M10-S2b steps 3 and 4: the core merges and the middleware merges ({@link MergedTools#ALL}).
  *
  * <ul>
  *   <li>Every old parameter is a parameter of the merged tool; a parameter used by some views only says so.</li>
@@ -70,7 +70,7 @@ class MergedToolsTest {
             registry.register(OfferedToolsSmokeTest.newInspector(inspector, ctx));
             plain.register(OfferedToolsSmokeTest.newInspector(inspector, ctx));
         }
-        registry.applyMerges(MergedTools.CORE);
+        registry.applyMerges(MergedTools.ALL);
         executor = new ToolExecutor(registry);
         plainExecutor = new ToolExecutor(plain);
         try (InputStream in = MergedToolsTest.class.getResourceAsStream("/m10/old-tool-keys-baseline.json")) {
@@ -82,7 +82,7 @@ class MergedToolsTest {
     void everyGroupKeepsTheOldParametersAndEveryViewKeepsItsKeys() throws Exception {
         fullRegistry();
         int views = 0;
-        for (MergedTools.Group group : MergedTools.CORE) {
+        for (MergedTools.Group group : MergedTools.ALL) {
             ToolMethodInfo merged = registry.getTool(group.name());
             assertTrue(merged != null && merged.isMerged(), group.name() + " is a merged tool");
             assertEquals(group.views().keySet().iterator().next(), merged.getDefaultView(),
@@ -143,7 +143,7 @@ class MergedToolsTest {
                 views++;
             }
         }
-        assertTrue(views >= 80, "views checked: " + views);
+        assertTrue(views >= 210, "views checked: " + views);
     }
 
     @Test
@@ -190,14 +190,14 @@ class MergedToolsTest {
     void theMergedToolCountsOnceAndTheSliceToolsDoNot() throws Exception {
         fullRegistry();
         int members = 0;
-        for (MergedTools.Group group : MergedTools.CORE) {
+        for (MergedTools.Group group : MergedTools.ALL) {
             for (String member : group.views().values()) {
                 if (registry.getTool(member) != null) {
                     members++;
                 }
             }
         }
-        int groups = (int) MergedTools.CORE.stream().filter(g -> registry.getTool(g.name()) != null).count();
+        int groups = (int) MergedTools.ALL.stream().filter(g -> registry.getTool(g.name()) != null).count();
         assertEquals(261 - members + groups, registry.toolCount(), "registered: merged tools count once");
         assertEquals(registry.toolCount(), registry.visibleToolCount(), "with the gate open every registered tool is offered");
         ToolRegistry.setAllowMutatingTools(false);
@@ -259,7 +259,7 @@ class MergedToolsTest {
     @Test
     void noProtectedToolIsAMemberAndNoMemberNameIsAMergedName() {
         Set<String> members = new TreeSet<>();
-        for (MergedTools.Group group : MergedTools.CORE) {
+        for (MergedTools.Group group : MergedTools.ALL) {
             members.addAll(group.views().values());
             assertFalse(members.contains(group.name()) && !group.views().containsValue(group.name()),
                     group.name() + " would replace itself");

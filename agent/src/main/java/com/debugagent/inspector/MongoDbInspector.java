@@ -236,7 +236,7 @@ public class MongoDbInspector implements ApplicationContextAware {
 
     @DebugTool(description = "Indexes for a MongoDB collection, showing index keys, size, and uniqueness.")
     public List<Map<String, Object>> getMongoIndexes(
-            @ToolParam(description = "Collection name (leave empty to list indexes across all collections).", required = false) String collectionName
+            @ToolParam(description = "Collection name; omitted: every collection.", required = false) String collectionName
     ) {
         List<Map<String, Object>> result = new ArrayList<>();
 

@@ -24,7 +24,7 @@ public class ResilienceInspector implements ApplicationContextAware {
 
     @DebugTool(description = "Circuit breaker instances and their states: CLOSED, OPEN, HALF_OPEN.")
     public List<Map<String, Object>> getCircuitBreakers(
-            @ToolParam(description = "Filter by circuit breaker name (leave empty for all).") String name
+            @ToolParam(description = "Circuit breaker name; omitted: all.") String name
     ) {
         List<Map<String, Object>> result = new ArrayList<>();
 

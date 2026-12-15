@@ -372,7 +372,7 @@ public class LdapInspector implements ApplicationContextAware {
     @DebugTool(description = "Entries of the LDAP directory under a base DN matching a filter: DN, attributes, object classes.")
     public List<Map<String, Object>> searchLdapDirectory(
             @ToolParam(description = "Search base DN (e.g., 'ou=users,dc=example,dc=com').") String searchBase,
-            @ToolParam(description = "LDAP search filter (e.g., '(objectClass=person)' or '(uid=john*)').") String filter,
+            @ToolParam(description = "LDAP filter, e.g. '(uid=john*)'; omitted: all.") String filter,
             @ToolParam(description = "Max results to return (default 20).") Integer maxResults
     ) {
         List<Map<String, Object>> entries = new ArrayList<>();
