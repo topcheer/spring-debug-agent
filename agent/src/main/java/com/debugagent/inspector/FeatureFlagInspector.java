@@ -21,6 +21,73 @@ public class FeatureFlagInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
+    @DebugTool(description = "Evaluate one feature flag with the application's flag library: enabled or not, and why.")
+    public Map<String, Object> evaluateFlag(
+            @ToolParam(description = "Flag name as the library knows it.", required = true) String flagName,
+            @ToolParam(description = "Context for the evaluation, e.g. user_id or tenant (optional).") java.util.Map<String, Object> userContext
+    ) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("flag_name", flagName);
+        out.put("enabled", null);
+        out.put("variant", null);
+        out.put("source", "none");
+        out.put("reason", null);
+        out.put("evaluated_at", java.time.Instant.now().toString());
+        out.put("message", null);
+        out.put("error", null);
+        out.put("available", true);
+        out.put("provider", "none");
+        try {
+            // ff4j: an FF4j bean answers check(name)
+            List<Object> ff4j = ReflectionHelper.getBeansOfType(ctx, "org.ff4j.FF4j");
+            if (!ff4j.isEmpty()) {
+                Object check = ff4j.get(0).getClass().getMethod("check", String.class).invoke(ff4j.get(0), flagName);
+                out.put("enabled", Boolean.TRUE.equals(check));
+                out.put("source", "ff4j");
+                out.put("provider", "ff4j");
+                out.put("reason", "FF4j.check(" + flagName + ")");
+                return out;
+            }
+            // Togglz: a FeatureManager bean, with a SimpleFeatureUser when the context has an id
+            List<Object> managers = ReflectionHelper.getBeansOfType(ctx, "org.togglz.core.manager.FeatureManager");
+            if (!managers.isEmpty()) {
+                Object manager = managers.get(0);
+                Object feature = manager.getClass().getMethod("getFeature", String.class).invoke(manager, flagName);
+                Object user = null;
+                Object userId = userContext == null ? null : userContext.get("user_id");
+                if (userId != null) {
+                    Class<?> userClass = Class.forName("org.togglz.core.user.SimpleFeatureUser", false, ctx.getClassLoader());
+                    user = userClass.getConstructor(String.class).newInstance(String.valueOf(userId));
+                }
+                Object active = manager.getClass().getMethod("isActive", Class.forName("org.togglz.core.Feature", false, ctx.getClassLoader()),
+                        Class.forName("org.togglz.core.user.FeatureUser", false, ctx.getClassLoader())).invoke(manager, feature, user);
+                out.put("enabled", Boolean.TRUE.equals(active));
+                out.put("source", "togglz");
+                out.put("provider", "togglz");
+                out.put("reason", "FeatureManager.isActive(" + flagName + (userId == null ? ")" : ", user " + userId + ")"));
+                return out;
+            }
+            // OpenFeature: the API's client, a boolean value without a context (the SDK's context types are not reflected here)
+            Class<?> api = ReflectionHelper.resolveClass("dev.openfeature.sdk.OpenFeatureAPI", ctx);
+            if (api != null) {
+                Object instance = api.getMethod("getInstance").invoke(null);
+                Object client = instance.getClass().getMethod("getClient").invoke(instance);
+                Object value = client.getClass().getMethod("getBooleanValue", String.class, boolean.class)
+                        .invoke(client, flagName, false);
+                out.put("enabled", Boolean.TRUE.equals(value));
+                out.put("source", "openfeature");
+                out.put("provider", "openfeature");
+                out.put("reason", "OpenFeature client.getBooleanValue(" + flagName + ", false)" + (userContext == null ? "" : "; user_context was not passed (not mapped)"));
+                return out;
+            }
+            out.put("available", false);
+            out.put("reason", "No feature-flag library in this application: ff4j (an FF4j bean), Togglz (a FeatureManager bean) or OpenFeature (dev.openfeature.sdk.OpenFeatureAPI) would be evaluated; none is present.");
+        } catch (Exception e) {
+            out.put("error", ReflectionHelper.describe(e));
+        }
+        return out;
+    }
+
     @DebugTool(description = "Spring Boot auto-configuration outcomes: which @Conditional features passed or failed and why.")
     public Map<String, Object> getFeatureFlags() {
         Map<String, Object> result = new LinkedHashMap<>();

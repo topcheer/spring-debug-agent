@@ -37,6 +37,56 @@ public class WebSocketInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
+    @DebugTool(description = "STOMP rooms of this server: subscriptions per destination and how many users hold them.")
+    public Map<String, Object> getWsRooms() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        List<Map<String, Object>> rooms = new ArrayList<>();
+        out.put("total_rooms", 0);
+        out.put("rooms", rooms);
+        out.put("servers_checked", 1);
+        out.put("message", null);
+        out.put("available", true);
+        out.put("reason", null);
+        out.put("registry", "SimpUserRegistry");
+        try {
+            List<Object> registries = ReflectionHelper.getBeansOfType(ctx, "org.springframework.messaging.simp.user.SimpUserRegistry");
+            if (registries.isEmpty()) {
+                out.put("available", false);
+                out.put("reason", "No SimpUserRegistry bean: this application has no STOMP (WebSocket message broker)"
+                        + " endpoint; plain WebSocket sessions are get_websocket(view=sessions).");
+                out.put("registry", null);
+                return out;
+            }
+            Object registry = registries.get(0);
+            Object users = ReflectionHelper.invokeMethod(registry, "getUsers");
+            Map<String, Integer> byDestination = new java.util.TreeMap<>();
+            if (users instanceof java.util.Set<?> userSet) {
+                for (Object user : userSet) {
+                    Object subscriptions = ReflectionHelper.invokeMethod(user, "getSubscriptions");
+                    if (!(subscriptions instanceof java.util.Set<?> subscriptionSet)) {
+                        continue;
+                    }
+                    for (Object subscription : subscriptionSet) {
+                        Object destination = ReflectionHelper.invokeMethod(subscription, "getDestination");
+                        byDestination.merge(String.valueOf(destination), 1, Integer::sum);
+                    }
+                }
+            }
+            for (Map.Entry<String, Integer> entry : byDestination.entrySet()) {
+                Map<String, Object> room = new LinkedHashMap<>();
+                room.put("room", entry.getKey());
+                room.put("member_count", entry.getValue());
+                rooms.add(room);
+            }
+            out.put("total_rooms", rooms.size());
+            out.put("message", rooms.isEmpty() ? "No STOMP subscription at the moment (a room here is a subscription destination)." : null);
+        } catch (Exception e) {
+            out.put("available", false);
+            out.put("reason", ReflectionHelper.describe(e));
+        }
+        return out;
+    }
+
     @DebugTool(description = "Count and list active WebSocket sessions.")
     public List<Map<String, Object>> getWebsocketSessions() {
         List<Map<String, Object>> sessions = new ArrayList<>();

@@ -23,6 +23,92 @@ public class TaskInspector implements ApplicationContextAware {
 
     // ==================== Scheduled Tasks ====================
 
+    @DebugTool(description = "Recent runs of the @Scheduled tasks: when each ran, how long, whether it succeeded.")
+    public Map<String, Object> getJobHistory(
+            @ToolParam(description = "Only this job (Class.method); omitted: every job.") String jobName,
+            @ToolParam(description = "History entries per job (1-500, default 50).") Integer limit
+    ) {
+        int max = limit == null ? 50 : Math.min(Math.max(limit, 1), 500);
+        Map<String, Object> out = new LinkedHashMap<>();
+        List<Map<String, Object>> jobs = new ArrayList<>();
+        List<String> registered = registeredJobs();
+        if (!ScheduledRunHistory.isInstalled()) {
+            out.put("job_count", 0);
+            out.put("jobs", jobs);
+            out.put("available", false);
+            out.put("reason", "This agent got the context after SpringApplication.run (javaagent mode), so the"
+                    + " application's TaskScheduler was already in use and @Scheduled runs are not recorded;"
+                    + " the registered tasks are listed by get_task(view=scheduled), and Quartz / Batch history"
+                    + " by get_quartz(view=history) and get_batch(view=executions).");
+            out.put("scheduler", "none (javaagent mode)");
+            out.put("message", "Scheduled tasks registered: " + registered);
+            return out;
+        }
+        java.util.Map<String, List<ScheduledRunHistory.Run>> runs = ScheduledRunHistory.snapshot();
+        for (Map.Entry<String, List<ScheduledRunHistory.Run>> entry : runs.entrySet()) {
+            if (jobName != null && !jobName.isBlank() && !jobName.equals(entry.getKey())) {
+                continue;
+            }
+            List<ScheduledRunHistory.Run> all = entry.getValue();
+            Map<String, Object> job = new LinkedHashMap<>();
+            job.put("job_name", entry.getKey());
+            long successful = all.stream().filter(r -> "success".equals(r.status())).count();
+            long failed = all.stream().filter(r -> "failed".equals(r.status())).count();
+            job.put("total_runs", all.size());
+            job.put("successful", successful);
+            job.put("failed", failed);
+            job.put("avg_duration_ms", all.isEmpty() ? null : Math.round(all.stream().mapToLong(ScheduledRunHistory.Run::durationMs).average().orElse(0) * 10.0) / 10.0);
+            ScheduledRunHistory.Run last = all.isEmpty() ? null : all.get(0);
+            job.put("last_run", last == null ? null : last.startedAt().toString());
+            job.put("last_status", last == null ? null : last.status());
+            job.put("last_error", last == null ? null : last.error());
+            job.put("entry_count", all.size());
+            List<Map<String, Object>> history = new ArrayList<>();
+            for (ScheduledRunHistory.Run run : all.subList(0, Math.min(max, all.size()))) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("started_at", run.startedAt().toString());
+                item.put("duration_ms", run.durationMs());
+                item.put("status", run.status());
+                item.put("error", run.error());
+                item.put("time", run.startedAt().toString());
+                history.add(item);
+            }
+            job.put("history", history);
+            jobs.add(job);
+        }
+        out.put("job_count", jobs.size());
+        out.put("jobs", jobs);
+        out.put("available", jobName == null || jobName.isBlank() ? registered : registered.contains(jobName));
+        if (jobName != null && !jobName.isBlank() && !registered.contains(jobName) && jobs.isEmpty()) {
+            out.put("error", "No scheduled job named '" + jobName + "'; registered: " + registered);
+        }
+        out.put("scheduler", "recording decorator around the application's TaskScheduler");
+        out.put("message", jobs.isEmpty() ? "No @Scheduled run recorded yet" + (registered.isEmpty()
+                ? " (and no task is registered)." : " (registered: " + registered + "); the first run of each task records one.") : null);
+        return out;
+    }
+
+    private List<String> registeredJobs() {
+        List<String> names = new ArrayList<>();
+        try {
+            for (Object holder : ReflectionHelper.getBeansOfType(ctx, "org.springframework.scheduling.ScheduledTaskHolder")) {
+                Object tasks = ReflectionHelper.invokeMethod(holder, "getScheduledTasks");
+                if (!(tasks instanceof java.util.Collection<?> collection)) {
+                    continue;
+                }
+                for (Object task : collection) {
+                    Object runnable = ReflectionHelper.invokeMethod(task, "getRunnable");
+                    if (runnable instanceof Runnable r) {
+                        names.add(ScheduledRunHistory.jobNameOf(r));
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // no ScheduledTaskHolder: nothing registered through @Scheduled
+        }
+        return names;
+    }
+
     @DebugTool(description = "@Scheduled tasks in the application: method name, cron expression, fixed rate, initial delay, and next scheduled run time.")
     public List<Map<String, Object>> getScheduledTasks() {
         List<Map<String, Object>> results = new ArrayList<>();

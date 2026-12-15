@@ -312,6 +312,116 @@ class M10NewToolsContractTest {
     }
 
     @Test
+    void roomsFlagsConfigAndJobHistoryAnswerWithAndWithoutTheirLibraries() throws Exception {
+        try (GenericApplicationContext ctx = new GenericApplicationContext()) {
+            ctx.getEnvironment().getPropertySources().addLast(new org.springframework.core.env.MapPropertySource("m10-test",
+                    java.util.Map.of("m10.public", "value", "m10.secret", "hidden", "m10.api-key", "hidden-too")));
+            ctx.refresh();
+            com.debugagent.inspector.WebSocketInspector websocket = new com.debugagent.inspector.WebSocketInspector();
+            websocket.setApplicationContext(ctx);
+            com.debugagent.inspector.FeatureFlagInspector flags = new com.debugagent.inspector.FeatureFlagInspector();
+            flags.setApplicationContext(ctx);
+            com.debugagent.inspector.EnvironmentInspector environment = new com.debugagent.inspector.EnvironmentInspector();
+            environment.setApplicationContext(ctx);
+            com.debugagent.inspector.TaskInspector tasks = new com.debugagent.inspector.TaskInspector();
+            tasks.setApplicationContext(ctx);
+            ToolRegistry registry = new ToolRegistry();
+            registry.register(websocket);
+            registry.register(flags);
+            registry.register(environment);
+            registry.register(tasks);
+            ToolExecutor executor = new ToolExecutor(registry, 30, 400_000);   // the config snapshot is large by nature
+
+            JsonNode rooms = call(executor, "get_ws_rooms", "{}");
+            for (String key : List.of("total_rooms", "rooms", "servers_checked", "message", "available", "reason", "registry")) {
+                assertTrue(rooms.has(key), key + " missing: " + rooms);
+            }
+            assertEquals(1, rooms.get("servers_checked").asInt());
+            assertFalse(rooms.get("available").asBoolean(), rooms.toString());
+            assertTrue(rooms.get("reason").asText().contains("SimpUserRegistry"), rooms.toString());
+
+            JsonNode flag = call(executor, "evaluate_flag", "{\"flag_name\":\"new-checkout\"}");
+            for (String key : List.of("flag_name", "enabled", "variant", "source", "reason", "evaluated_at", "message",
+                    "error", "available", "provider")) {
+                assertTrue(flag.has(key), key + " missing: " + flag);
+            }
+            assertFalse(flag.get("available").asBoolean(), flag.toString());
+            assertTrue(flag.get("reason").asText().contains("ff4j") && flag.get("reason").asText().contains("Togglz")
+                    && flag.get("reason").asText().contains("OpenFeature"), flag.toString());
+            assertEquals("none", flag.get("provider").asText());
+
+            JsonNode config = call(executor, "get_config_snapshot", "{}");
+            for (String key : List.of("config_count", "configs", "masked_count", "truncated", "note", "message", "property_sources")) {
+                assertTrue(config.has(key), key + " missing: " + config);
+            }
+            JsonNode source = config.get("configs").get("m10-test");
+            assertEquals("value", source.get("m10.public").asText(), config.toString());
+            assertEquals("[REDACTED]", source.get("m10.secret").asText(), config.toString());
+            assertEquals("[REDACTED]", source.get("m10.api-key").asText(), config.toString());
+            assertTrue(config.get("masked_count").asInt() >= 2);
+            boolean listed = false;
+            for (JsonNode ps : config.get("property_sources")) {
+                if ("m10-test".equals(ps.get("name").asText())) {
+                    listed = true;
+                    assertEquals(3, ps.get("entry_count").asInt());
+                }
+            }
+            assertTrue(listed, config.toString());
+            assertTrue(config.get("message") == null || config.get("message").asText().contains("large"), config.get("message") == null ? "" : config.get("message").asText());
+            JsonNode one = call(executor, "get_config_snapshot", "{\"source\":\"m10-test\"}");
+            assertEquals(1, one.get("configs").size(), one.toString());
+            JsonNode none = call(executor, "get_config_snapshot", "{\"source\":\"nope\"}");
+            assertTrue(none.get("message").asText().contains("No property source"), none.toString());
+
+            JsonNode history = call(executor, "get_job_history", "{}");
+            for (String key : List.of("job_count", "jobs", "available", "message", "scheduler")) {
+                assertTrue(history.has(key), key + " missing: " + history);
+            }
+            // javaagent mode's answer, since the recording decorator is not installed in this JVM
+            if (!com.debugagent.inspector.ScheduledRunHistory.isInstalled()) {
+                assertFalse(history.get("available").asBoolean(), history.toString());
+                assertTrue(history.get("reason").asText().contains("javaagent"), history.toString());
+            }
+            JsonNode named = call(executor, "get_job_history", "{\"job_name\":\"Report.daily\"}");
+            assertTrue(named.has("error") || named.get("available").isBoolean(), named.toString());
+        }
+    }
+
+    @Test
+    void theRecordingDecoratorRecordsScheduledRuns() throws Exception {
+        com.debugagent.inspector.ScheduledRunHistory.Run[] recorded = new com.debugagent.inspector.ScheduledRunHistory.Run[1];
+        Runnable failing = () -> { throw new IllegalStateException("scheduled failure"); };
+        java.lang.reflect.Method method = getClass().getDeclaredMethod("theRecordingDecoratorRecordsScheduledRuns");
+        Runnable methodBacked = new org.springframework.scheduling.support.ScheduledMethodRunnable(new Object() {
+            public void noop() {}
+        }, getClass().getDeclaredMethods()[0]);
+        com.debugagent.inspector.ScheduledRunHistory.recording("A.one", () -> {}).run();
+        try {
+            com.debugagent.inspector.ScheduledRunHistory.recording("A.two", failing).run();
+        } catch (IllegalStateException expected) {
+            // recorded as failed
+        }
+        java.util.Map<String, java.util.List<com.debugagent.inspector.ScheduledRunHistory.Run>> runs = com.debugagent.inspector.ScheduledRunHistory.snapshot();
+        assertEquals("success", runs.get("A.one").get(0).status());
+        assertEquals("failed", runs.get("A.two").get(0).status());
+        assertTrue(runs.get("A.two").get(0).error().contains("scheduled failure"), runs.toString());
+        // the proxy wraps the runnable of every schedule call and passes everything else through
+        org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler scheduler = new org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler();
+        scheduler.initialize();
+        Object proxy = com.debugagent.autoconfigure.RecordingTaskSchedulerPostProcessor.recordingProxy(scheduler);
+        assertTrue(proxy instanceof org.springframework.scheduling.TaskScheduler);
+        java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(2);
+        ((org.springframework.scheduling.TaskScheduler) proxy).scheduleAtFixedRate(() -> ran.countDown(), java.time.Duration.ofMillis(20));
+        assertTrue(ran.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        ((org.springframework.scheduling.TaskScheduler) proxy).scheduleAtFixedRate(() -> { throw new IllegalArgumentException("boom"); }, java.time.Duration.ofMillis(20));
+        Thread.sleep(150);
+        java.util.Map<String, java.util.List<com.debugagent.inspector.ScheduledRunHistory.Run>> after = com.debugagent.inspector.ScheduledRunHistory.snapshot();
+        boolean failedJob = after.values().stream().flatMap(List::stream).anyMatch(r -> "failed".equals(r.status()) && r.error().contains("boom"));
+        assertTrue(failedJob, after.toString());
+        scheduler.shutdown();
+    }
+
+    @Test
     void recentErrorsComeFromTheBufferWithTheirSource() throws Exception {
         RecentErrorsInspector inspector = new RecentErrorsInspector();
         ToolExecutor executor = executor(new ToolRegistry(), inspector);

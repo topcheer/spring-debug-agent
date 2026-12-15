@@ -25,6 +25,94 @@ public class EnvironmentInspector implements ApplicationContextAware {
         this.ctx = ctx;
     }
 
+    @DebugTool(description = "Every configuration property of every property source in one table, secrets masked.")
+    public Map<String, Object> get_config_snapshot(
+            @ToolParam(description = "Only this property source (name); omitted: every source.") String source
+    ) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        Map<String, Map<String, Object>> configs = new LinkedHashMap<>();
+        List<Map<String, Object>> sources = new ArrayList<>();
+        int masked = 0;
+        boolean truncated = false;
+        out.put("config_count", 0);
+        out.put("configs", configs);
+        out.put("masked_count", 0);
+        out.put("truncated", false);
+        out.put("note", null);
+        out.put("message", null);
+        out.put("property_sources", sources);
+        out.put("available", true);
+        out.put("reason", null);
+        org.springframework.core.env.Environment env = ctx == null ? null : ctx.getEnvironment();
+        if (!(env instanceof org.springframework.core.env.ConfigurableEnvironment configurable)) {
+            out.put("available", false);
+            out.put("reason", ctx == null ? "No Environment: the Spring context is not available to this agent."
+                    : "The Environment does not expose its property sources (" + env.getClass().getName() + ").");
+            return out;
+        }
+        int total = 0;
+        if (configurable.getPropertySources() != null) {
+            for (org.springframework.core.env.PropertySource<?> propertySource : configurable.getPropertySources()) {
+                String name = propertySource.getName();
+                if (source != null && !source.isBlank() && !name.equals(source)) {
+                    continue;
+                }
+                Map<String, Object> values = new LinkedHashMap<>();
+                int entries = 0;
+                int kept = 0;
+                if (propertySource instanceof org.springframework.core.env.EnumerablePropertySource<?> enumerable) {
+                    List<String> keys = new ArrayList<>();
+                    keys.addAll(Arrays.asList(enumerable.getPropertyNames()));
+                    keys.sort(String::compareTo);
+                    entries = keys.size();
+                    for (String key : keys) {
+                        if (kept >= 200) {
+                            truncated = true;
+                            break;
+                        }
+                        Object raw = propertySource.getProperty(key);
+                        if (SensitiveDataMasker.isSensitiveKey(key)) {
+                            values.put(key, SensitiveDataMasker.REDACTED);
+                            masked++;
+                        } else {
+                            values.put(key, SensitiveDataMasker.redactString(String.valueOf(raw)));
+                        }
+                        kept++;
+                    }
+                }
+                Map<String, Object> described = new LinkedHashMap<>();
+                described.put("name", name);
+                described.put("type", propertySource.getClass().getSimpleName());
+                described.put("entry_count", entries);
+                sources.add(described);
+                if (!values.isEmpty()) {
+                    configs.put(name, values);
+                    total += values.size();
+                }
+            }
+        }
+        if (source != null && !source.isBlank() && sources.isEmpty()) {
+            out.put("message", "No property source named '" + source + "'; the sources are: "
+                    + configurable.getPropertySources().stream().map(org.springframework.core.env.PropertySource::getName).toList());
+        }
+        out.put("config_count", total);
+        out.put("masked_count", masked);
+        out.put("truncated", truncated);
+        long chars = 0;
+        for (Map<String, Object> values : configs.values()) {
+            for (Map.Entry<String, Object> e : values.entrySet()) {
+                chars += e.getKey().length() + String.valueOf(e.getValue()).length();
+            }
+        }
+        if (chars > 20_000) {
+            out.put("message", "This snapshot is large (" + chars / 1000 + "k characters); ask for one source to fit the result budget.");
+        }
+        out.put("note", "Values come from the Environment as resolved by Spring; a source that cannot enumerate its"
+                + " properties is counted with 0 entries. Later sources override earlier ones." + (truncated
+                ? " A source with more than 200 entries was cut at 200 (truncated)." : ""));
+        return out;
+    }
+
     @DebugTool(description = "Active property sources and highlight overridden values.")
     public Map<String, Object> getEnvironmentDiff() {
         Map<String, Object> result = new LinkedHashMap<>();

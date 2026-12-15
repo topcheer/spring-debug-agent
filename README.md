@@ -442,7 +442,7 @@ below that (128 for some) sets `max-tools-per-request`, which sends the first na
 
 > Covers Tomcat, HikariCP, Hibernate, Logback, JVM internals — anything registered in the platform MBean server.
 
-### Spring Core (`SpringInspector` — 4 tools)
+### Spring Core (`SpringInspector` — 5 tools)
 
 | Tool | Description | Details |
 |----------|-------------|-----------------|
@@ -450,6 +450,7 @@ below that (128 for some) sets `max-tools-per-request`, which sends the first na
 | `get_active_profiles` | Active Spring profiles and all defined profiles. | — |
 | `get_context_info` | The Spring ApplicationContext: startup date, bean count, parent, and the running mode. | — |
 | `get_config` | Configuration properties of the environment; view selects the slice. | view=properties: `get_environment_properties`; view=property: `get_property`; view=search: `search_properties`; view=report: `get_configuration_properties_report`; view=diff: `get_environment_diff`. More detailed than get_property. Works with application.yml, environment variables, and command-line args. Returns all matching property keys and values (sensitive values masked). Compares configuration sources (application.yml, env vars, command-line args). |
+| `get_config_snapshot` | Every configuration property of every property source in one table, secrets masked. | `configs` maps source name to its values (sensitive keys masked, `masked_count` counts them), `property_sources` lists name, type and entry count; a source with more than 200 entries is cut (`truncated`); `source` asks for one source. |
 
 ### Runtime Watch Points (`WatchPointManager` — 6 tools)
 
@@ -562,11 +563,12 @@ try {
 | `get_health_status` | Application health status from Spring Boot Actuator (database, disk, ping, custom health indicators). | Returns component health and overall status. |
 | `get_health_component_detail` | Result of one registered health check by name: status, latency and details. | — |
 
-### Scheduled & Async Tasks (`TaskInspector` — 1 tools)
+### Scheduled & Async Tasks (`TaskInspector` — 2 tools)
 
 | Tool | Description | Details |
 |----------|-------------|-----------------|
 | `get_scheduling` | Scheduled and asynchronous tasks; view selects the slice. | view=tasks: `get_scheduled_tasks`; view=async: `get_async_task_info`. Monitors ThreadPoolTaskExecutor and Java ExecutorService beans. |
+| `get_job_history` | Recent runs of the @Scheduled tasks: when each ran, how long, whether it succeeded. | Embedded mode: a recording decorator around the application's `TaskScheduler` keeps the last 500 runs per task (start, duration, status, error); javaagent mode: `available: false` + `reason` (the scheduler was in use before the agent arrived) and the registered tasks are listed. |
 
 ### Caching (`CacheInspector` — 3 tools)
 
@@ -582,12 +584,13 @@ try {
 |----------|-------------|-----------------|
 | `get_jpa` | JPA: entities, repositories, query statistics. | view=entities: `get_jpa_entities`; view=repositories: `get_jpa_repositories`; view=query_stats: `get_jpa_query_stats`. Uses Hibernate Metamodel to introspect entities. Uses Spring Data's RepositoryInformation. Requires Hibernate statistics enabled. |
 
-### Feature Flags & Auto-Configuration (`FeatureFlagInspector` — 2 tools)
+### Feature Flags & Auto-Configuration (`FeatureFlagInspector` — 3 tools)
 
 | Tool | Description | Details |
 |----------|-------------|-----------------|
 | `get_feature_flags` | Spring Boot auto-configuration outcomes: which @Conditional features passed or failed and why. | — |
 | `search_auto_configurations` | Search auto-configuration classes by keyword. | Returns match status, reasons, and conditions. |
+| `evaluate_flag` | Evaluate one feature flag with the application's flag library: enabled or not, and why. | `provider` is ff4j (an `FF4j` bean), togglz (a `FeatureManager` bean) or openfeature (`OpenFeatureAPI`); none present: `available: false` + `reason` naming the three. `reason` says what was evaluated. |
 
 ### Spring Security (`SecurityInspector` — 1 tools)
 *Requires Spring Security on classpath*
@@ -699,12 +702,13 @@ try {
 |----------|-------------|-----------------|
 | `get_grpc` | gRPC: channels, services, call statistics. | view=channels: `get_grpc_channels`; view=services: `get_grpc_services`; view=call_stats: `get_grpc_call_stats`. Reports target authority, state, and shutdown status. Reports service name and method count. Pass a method name to filter. |
 
-### WebSocket (`WebSocketInspector` — 1 tools)
+### WebSocket (`WebSocketInspector` — 2 tools)
 *Requires Spring WebSocket*
 
 | Tool | Description | Details |
 |----------|-------------|-----------------|
 | `get_websocket` | WebSocket: sessions, messages, statistics. | view=sessions: `get_websocket_sessions`; view=messages: `get_websocket_messages`; view=stats: `get_websocket_stats`. Each entry shows session ID, URI, remote address, and creation time. Combines registry-maintained sessions with live sessions obtained from Spring handlers. If sessionId is empty, returns a per-session message count summary instead. |
+| `get_ws_rooms` | STOMP rooms of this server: subscriptions per destination and how many users hold them. | A room is a STOMP subscription destination (`SimpUserRegistry`), `member_count` the users subscribed; no STOMP endpoint: `available: false` + `reason`. |
 
 ### Spring Batch (`BatchInspector` — 1 tools)
 *Requires Spring Batch*

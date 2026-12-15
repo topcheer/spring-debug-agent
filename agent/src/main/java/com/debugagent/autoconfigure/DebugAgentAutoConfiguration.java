@@ -153,6 +153,12 @@ public class DebugAgentAutoConfiguration {
         return new RecentErrorsInspector();
     }
 
+    /** Embedded mode's @Scheduled run history (M10, get_job_history): every TaskScheduler bean gets a recording decorator. */
+    @Bean
+    public static RecordingTaskSchedulerPostProcessor recordingTaskSchedulerPostProcessor() {
+        return new RecordingTaskSchedulerPostProcessor();
+    }
+
     /** Embedded mode's second source for get_recent_errors: what the host's filter chain throws (lowest precedence). */
     @Bean
     public FilterRegistrationBean<UncaughtExceptionFilter> uncaughtExceptionFilter() {
