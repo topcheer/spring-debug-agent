@@ -202,7 +202,7 @@ class MergedToolsTest {
         assertEquals(261 + 22 - members + groups, registry.toolCount(), "registered: merged tools count once");
         assertEquals(registry.toolCount(), registry.visibleToolCount(), "with the gate open every registered tool is offered");
         ToolRegistry.setAllowMutatingTools(false);
-        assertEquals(registry.toolCount() - 10, registry.visibleToolCount(), "the ten mutating tools stay behind their gate");
+        assertEquals(registry.toolCount() - 11, registry.visibleToolCount(), "the eleven mutating tools stay behind their gate");
     }
 
     @Test
