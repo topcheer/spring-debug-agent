@@ -155,6 +155,18 @@ class MaxToolsPerRequestTest {
     }
 
     @Test
+    void offeredToolsKeepTheirAnswerShapeAndCarryNoNote() throws Exception {
+        ToolRegistry.setMaxToolsPerRequest(0);
+        assertEquals("\"plain string, not a map\"", executor.execute("delta", "{}"), "a scalar stays a scalar");
+        JsonNode object = JSON.readTree(executor.execute("alpha", "{}"));
+        assertEquals("a", object.get("value").asText());
+        assertFalse(object.has("note"), object.toString());
+        // and with a limit, a tool inside the limit is unchanged too
+        ToolRegistry.setMaxToolsPerRequest(3);
+        assertEquals("\"plain string, not a map\"", executor.execute("delta", "{}"));
+    }
+
+    @Test
     void zeroOffersEveryVisibleToolAndMoreThanRegisteredChangesNothing() {
         ToolRegistry.setMaxToolsPerRequest(0);
         assertEquals(List.of("alpha", "delta", "gamma"), names(registry));

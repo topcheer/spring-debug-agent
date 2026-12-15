@@ -94,19 +94,28 @@ public class SqlInspector implements ApplicationContextAware {
     }
 
     @DebugTool(description = "Slow SQL queries captured by Hibernate statistics.")
-    public List<Map<String, Object>> getSlowSql(
+    public Map<String, Object> getSlowSql(
             @ToolParam(description = "Min avg ms (default 10). Needs Hibernate statistics on.") Integer minAvgMs
     ) {
         List<Map<String, Object>> slowQueries = new ArrayList<>();
         long threshold = minAvgMs != null ? minAvgMs : 10;
+        // The answer is an object, not a bare list, so that it can say why there is nothing to report:
+        // an empty list alone would not tell the model that Hibernate's statistics are off (M10).
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("min_avg_ms", threshold);
+        Boolean statisticsEnabled = null;
+        int sessionFactories = 0;
+        boolean jpaOnClasspath = false;
 
         try {
             // Try to get Hibernate Statistics
-            String[] emfNames = ctx.getBeanNamesForType(
-                    Class.forName("org.springframework.orm.jpa.EntityManagerFactory", false, ctx.getClassLoader()));
-            if (emfNames.length == 0) {
-                emfNames = ctx.getBeanNamesForType(
-                        Class.forName("jakarta.persistence.EntityManagerFactory", false, ctx.getClassLoader()));
+            String[] emfNames = new String[0];
+            ClassLoader loader = ctx.getClassLoader();
+            Class<?> springEmf = classOrNull("org.springframework.orm.jpa.EntityManagerFactory", loader);
+            Class<?> jakartaEmf = springEmf == null ? classOrNull("jakarta.persistence.EntityManagerFactory", loader) : springEmf;
+            if (jakartaEmf != null) {
+                jpaOnClasspath = true;
+                emfNames = ctx.getBeanNamesForType(jakartaEmf);
             }
 
             for (String name : emfNames) {
@@ -121,6 +130,14 @@ public class SqlInspector implements ApplicationContextAware {
 
                 Object statistics = ReflectionHelper.invokeMethod(sessionFactory, "getStatistics");
                 if (statistics == null) continue;
+                sessionFactories++;
+
+                Object enabled = ReflectionHelper.invokeMethod(statistics, "isStatisticsEnabled");
+                if (Boolean.TRUE.equals(enabled)) {
+                    statisticsEnabled = true;
+                } else if (statisticsEnabled == null) {
+                    statisticsEnabled = false;
+                }
 
                 // Get query statistics
                 Method getQueryStatistics = statistics.getClass().getMethod("getQueryStatistics");
@@ -150,10 +167,37 @@ public class SqlInspector implements ApplicationContextAware {
                     (Long) a.getOrDefault("avgTimeMs", 0L)));
 
         } catch (Exception e) {
-            slowQueries.add(Map.of("error", ReflectionHelper.describe(e)));
+            out.put("error", ReflectionHelper.describe(e));
         }
+        out.remove("error", null);
 
-        return slowQueries.size() > 50 ? slowQueries.subList(0, 50) : slowQueries;
+        if (!jpaOnClasspath) {
+            out.put("message", "JPA is not on the classpath, so Hibernate query statistics are not available;"
+                    + " the slow SQL list is empty.");
+        } else if (sessionFactories == 0) {
+            out.put("message", "No JPA EntityManagerFactory in this context, so Hibernate query statistics are"
+                    + " not available; the slow SQL list is empty.");
+        } else if (!Boolean.TRUE.equals(statisticsEnabled)) {
+            out.put("message", "Hibernate statistics are off (hibernate.generate_statistics=true, or"
+                    + " spring.jpa.properties.hibernate.generate_statistics=true), so no query statistics are"
+                    + " collected; the slow SQL list is empty.");
+        }
+        if (statisticsEnabled != null) {
+            out.put("hibernate_statistics_enabled", statisticsEnabled);
+        }
+        out.put("slow_queries", slowQueries.size() > 50 ? slowQueries.subList(0, 50) : slowQueries);
+        if (slowQueries.size() > 50) {
+            out.put("truncated", true);
+        }
+        return out;
+    }
+
+    private static Class<?> classOrNull(String name, ClassLoader loader) {
+        try {
+            return Class.forName(name, false, loader);
+        } catch (ClassNotFoundException | LinkageError e) {
+            return null;
+        }
     }
 
     @DebugTool(description = "Connection leaks found: checked out but not returned, held too long, or pool exhaustion.")
