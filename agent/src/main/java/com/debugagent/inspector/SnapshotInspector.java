@@ -156,12 +156,13 @@ public class SnapshotInspector {
         Map<String, Object> out = new LinkedHashMap<>();
         List<String> lines;
         try {
-            // HotSpot's diagnostic commands (the com.sun.management:type=DiagnosticCommand MBean); -i: no GC forced
+            // HotSpot's GC.class_histogram through the DiagnosticCommand MBean; -all skips the full GC
+            // (unreachable objects are counted too, so gc_forced is false)
             Object histogram = ManagementFactory.getPlatformMBeanServer().invoke(
                     new javax.management.ObjectName("com.sun.management:type=DiagnosticCommand"),
-                    "executeDiagnosticCommand", new Object[]{"GC.class_histogram -i"}, new String[]{String.class.getName()});
+                    "gcClassHistogram", new Object[]{new String[]{"-all"}}, new String[]{String[].class.getName()});
             if (histogram == null) {
-                throw new IllegalStateException("GC.class_histogram returned nothing");
+                throw new IllegalStateException("gcClassHistogram returned nothing");
             }
             lines = String.valueOf(histogram).lines().toList();
         } catch (Exception e) {
@@ -175,7 +176,8 @@ public class SnapshotInspector {
         long totalBytes = 0;
         for (String line : lines) {
             // "     1:        123456       7890123  java.lang.String"
-            String[] parts = line.trim().split("\\s+");
+            // "     1:        123456       7890123  java.lang.String (java.base@17.0.21.1)"
+            String[] parts = line.trim().split("\\s+", 4);
             if (parts.length < 4 || !parts[0].endsWith(":")) {
                 continue;
             }
@@ -189,6 +191,7 @@ public class SnapshotInspector {
             }
         }
         boolean truncated = lines.stream().filter(l -> l.trim().split("\\s+").length >= 4).count() > HISTOGRAM_TYPES;
+        // -all counts unreachable objects as well: nothing was forced, and the answer says so
         HeapSnapshot snapshot = new HeapSnapshot("heap-" + IDS.incrementAndGet(), Instant.now(), totalObjects,
                 totalBytes, types.size(), types, truncated);
         synchronized (HEAP) {

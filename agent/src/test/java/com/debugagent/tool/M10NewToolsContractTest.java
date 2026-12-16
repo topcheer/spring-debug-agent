@@ -82,10 +82,8 @@ class M10NewToolsContractTest {
         SnapshotInspector.reset();
         ToolExecutor executor = executor(new ToolRegistry(), new SnapshotInspector());
         JsonNode histogram = call(executor, "take_heap_snapshot", "{}");
-        if (!histogram.path("available").asBoolean(true)) {
-            assertTrue(histogram.has("reason"), histogram.toString());
-            return;
-        }
+        // the test JVM is HotSpot: the histogram is taken here (an early return hid the demo's failure once)
+        assertTrue(histogram.path("available").asBoolean(false), histogram.toString());
         for (String key : List.of("snapshot_id", "timestamp", "total_classes", "summary", "total_snapshots", "message",
                 "histogram_source", "gc_forced", "tool_cpu_ms", "available")) {
             assertTrue(histogram.has(key), key + " missing: " + histogram);
