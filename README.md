@@ -68,7 +68,7 @@ Best for development and debugging — full Spring DI integration.
 <dependency>
     <groupId>dev.ggcode</groupId>
     <artifactId>spring-debug-agent</artifactId>
-    <version>0.18.1</version>
+    <version>0.19.0</version>
 </dependency>
 ```
 
@@ -113,7 +113,7 @@ example DeepSeek: `https://api.deepseek.com/v1` and `deepseek-chat`), or export
 #### Gradle
 
 ```groovy
-implementation 'dev.ggcode:spring-debug-agent:0.18.1'
+implementation 'dev.ggcode:spring-debug-agent:0.19.0'
 ```
 
 ### Mode B: Javaagent (zero code changes)
@@ -123,7 +123,7 @@ Best for production debugging — attach to any Spring Boot app without modifyin
 ```bash
 # Download the released javaagent JAR (attached to every GitHub release), or build it from source
 curl -L -o spring-debug-agent-javaagent.jar \
-  https://github.com/topcheer/spring-debug-agent/releases/download/v0.18.1/spring-debug-agent-javaagent.jar
+  https://github.com/topcheer/spring-debug-agent/releases/download/v0.19.0/spring-debug-agent-javaagent.jar
 
 java -javaagent:spring-debug-agent-javaagent.jar \
   -Ddebug-agent.llm.api-key=sk-your-key \
@@ -1309,6 +1309,12 @@ This project was built using [ggcode](https://github.com/topcheer/ggcode) — an
 ---
 
 ## Changelog
+
+### v0.19.0 (2026-12-16)
+
+**Breaking for callers of the old tool names: 63 merged tools replace 215 slice tools (a `view` selects the slice; an old name answers with the new name and view until 0.20.0), 22 new tools, and the definitions sent to the model per turn go from 251 tools / 84,912 bytes to 120 tools / 43,113 bytes.** New setting `debug-agent.llm.max-tools-per-request` (alphabetical prefix of the tool names; the rest stay registered and answer with a note). ByteBuddy 1.18.17: `-javaagent` captures the Spring context on JDK 27 without the experimental flag. The release workflow runs continuous integration after the version-bump commit and stops before deploying when it is red.
+
+Full notes: https://github.com/topcheer/spring-debug-agent/releases/tag/v0.19.0
 
 ### v0.18.1 (2026-12-15)
 
