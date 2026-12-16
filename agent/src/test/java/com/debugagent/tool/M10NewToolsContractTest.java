@@ -235,6 +235,10 @@ class M10NewToolsContractTest {
         assertEquals("error", blank.get("status").asText(), blank.toString());
         assertTrue(blank.get("error").asText().contains("logger"), blank.toString());
         assertNull(blank.get("new_level").textValue());
+        JsonNode inheritByName = setLevel.apply("com.example.m10", "INHERIT");
+        assertEquals("success", inheritByName.get("status").asText(), inheritByName.toString());
+        assertNull(inheritByName.get("new_level").textValue(), inheritByName.toString());
+        setLevel.apply("com.example.m10", "debug");
         JsonNode inherit = setLevel.apply("com.example.m10", "null");
         assertEquals("success", inherit.get("status").asText(), inherit.toString());
         assertNull(inherit.get("new_level").textValue(), inherit.toString());
@@ -317,6 +321,20 @@ class M10NewToolsContractTest {
             // no DataSource at all here: the answer says that; with pools present it names the asked one (the demo check)
             assertTrue(noPool.get("message").asText().contains("no-such-pool") || noPool.get("message").asText().contains("No DataSource"), noPool.toString());
             assertTrue(noPool.get("pool_count").isInt(), "pool_count is an int: " + noPool);
+            // a Hikari pool says hikari before its first connection (the class, not the pool bean)
+            try (GenericApplicationContext hikari = new GenericApplicationContext()) {
+                Object hikariSource = Class.forName("com.zaxxer.hikari.HikariDataSource").getDeclaredConstructor().newInstance();
+                hikari.registerBean("dataSource", javax.sql.DataSource.class, () -> (javax.sql.DataSource) hikariSource);
+                hikari.refresh();
+                com.debugagent.inspector.DataSourceInspector hikariInspector = new com.debugagent.inspector.DataSourceInspector();
+                hikariInspector.setApplicationContext(hikari);
+                ToolRegistry hikariRegistry = new ToolRegistry();
+                hikariRegistry.register(hikariInspector);
+                JsonNode hikariPools = call(new ToolExecutor(hikariRegistry), "get_pool_wait_stats", "{}");
+                assertEquals("hikari", hikariPools.get("pools").get(0).get("pool_type").asText(), hikariPools.toString());
+                assertEquals(0, hikariPools.get("pools").get(0).get("sample_count").asInt(), hikariPools.toString());
+                assertTrue(hikariPools.get("pools").get(0).get("message").asText().contains("MicrometerMetricsTrackerFactory"), hikariPools.toString());
+            }
 
             JsonNode keys = call(executor, "get_cache_keys", "{\"cache\":\"orders\",\"prefix\":\"order:\"}");
             for (String key : List.of("cache", "prefix", "count", "keys", "truncated", "message", "cache_type", "available",

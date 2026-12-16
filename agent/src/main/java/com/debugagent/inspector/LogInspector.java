@@ -105,7 +105,7 @@ public class LogInspector {
     @DebugTool(mutating = true, description = "Set the level of one logger at runtime (root = the root logger).")
     public Map<String, Object> setLogLevel(
             @ToolParam(description = "Logger name; root = the root logger.", required = true) String logger,
-            @ToolParam(description = "TRACE, DEBUG, INFO, WARN or ERROR (case-insensitive).", required = true) String level
+            @ToolParam(description = "TRACE, DEBUG, INFO, WARN, ERROR, or null/inherit to inherit (case-insensitive).", required = true) String level
     ) {
         Map<String, Object> out = new LinkedHashMap<>();
         String name = logger == null ? "" : logger.trim();
@@ -142,7 +142,8 @@ public class LogInspector {
         String previous = name.isEmpty() ? null : configuredLevel(system, rootNameOf(system, name));
         out.put("previous_level", previous);
         String wanted = level == null || level.isBlank() ? null : level.trim().toUpperCase();
-        boolean inherit = "NULL".equals(wanted);   // LoggingSystem.setLogLevel(name, null): back to inheriting
+        // LoggingSystem.setLogLevel(name, null) gives the logger back to inheriting
+        boolean inherit = "NULL".equals(wanted) || "INHERIT".equals(wanted) || "INHERITED".equals(wanted);
         if (wanted == null || (!inherit && !supported.contains(wanted))) {
             out.put("new_level", null);
             out.put("status", "error");

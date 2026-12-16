@@ -45,10 +45,13 @@ public class DataSourceInspector implements ApplicationContextAware {
             Map<String, Object> pool = new LinkedHashMap<>();
             pool.put("name", entry.getKey());
             Object mxBean = ReflectionHelper.invokeMethod(unwrapped, "getHikariPoolMXBean");
+            // Hikari's pool exists only after the first connection: the class says hikari before that too
+            String unwrappedName = unwrapped.getClass().getName();
             String type;
-            if (mxBean != null) {
+            if (mxBean != null || unwrappedName.startsWith("com.zaxxer.hikari")) {
                 type = "hikari";
-            } else if (ReflectionHelper.invokeMethod(unwrapped, "getNumActive") != null) {
+            } else if (ReflectionHelper.invokeMethod(unwrapped, "getNumActive") != null
+                    || unwrappedName.startsWith("org.apache.commons.dbcp2") || unwrappedName.contains("BasicDataSource")) {
                 type = "dbcp2";
             } else {
                 type = "other";
@@ -69,7 +72,9 @@ public class DataSourceInspector implements ApplicationContextAware {
             pool.put("threads_waiting", waiting);
             pool.put("estimated", false);
             pool.put("message", ((Number) timing.get("count")).longValue() == 0
-                    ? "No acquisition was timed: micrometer's hikaricp.connections.acquire timer has no samples (no MeterRegistry bound, or no connection taken yet)."
+                    ? "No acquisition was timed: this pool has no micrometer tracker. Give the DataSource a"
+                        + " com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory (a bean taking the MeterRegistry,"
+                        + " or setMetricsTrackerFactory in code); Boot 3.3 does not register one by default."
                     : null);
             pool.put("metric_source", timing.get("source"));
             pools.add(pool);
@@ -77,7 +82,8 @@ public class DataSourceInspector implements ApplicationContextAware {
         out.put("pool_count", pools.size());
         out.put("pools", pools);
         out.put("message", pools.isEmpty() ? noPoolMessage(poolName)
-                : (registry == null ? "Percentiles and minimums need micrometer's percentiles configured on hikaricp.connections.acquire (null here)." : null));
+                : (!pools.isEmpty() && java.util.Objects.equals(pools.get(0).get("metric_source"), null)
+                    ? "No pool here has a micrometer tracker, so no acquisition was timed (see each pool's message)." : null));
         out.put("pool_type", pools.isEmpty() ? null : pools.get(0).get("pool_type"));
         out.put("metric_source", pools.isEmpty() ? null : pools.get(0).get("metric_source"));
         return out;
