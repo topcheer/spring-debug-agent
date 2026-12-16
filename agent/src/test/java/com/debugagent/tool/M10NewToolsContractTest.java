@@ -261,6 +261,13 @@ class M10NewToolsContractTest {
         assertEquals(1, limited.get("patterns").size());
         assertTrue(limited.get("message").asText().contains("more patterns"), limited.toString());
 
+        // "root" is the root logger whatever the logging system calls it (Logback: ROOT)
+        JsonNode root = setLevel.apply("root", "WARN");
+        assertEquals("success", root.get("status").asText(), root.toString());
+        assertEquals("WARN", root.get("new_level").asText(), root.toString());
+        assertTrue(root.get("previous_level").asText() != null && !root.get("previous_level").isNull(), root.toString());
+        assertEquals("WARN", ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).getLevel().toString());
+        setLevel.apply("ROOT", root.get("previous_level").asText());
         // put the logger back
         JsonNode restored = setLevel.apply("com.example.m10", "info");
         assertEquals(rootBefore, ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).getLevel(),

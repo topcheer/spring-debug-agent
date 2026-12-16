@@ -51,13 +51,17 @@ public class CacheInspector implements ApplicationContextAware {
             }
             Object manager = managers.values().iterator().next();
             // through the interface: a package-private manager class would refuse the reflective call
-            Object springCache = managerClass.getMethod("getCache", String.class).invoke(manager, cache == null ? "" : cache);
-            if (springCache == null) {
-                Object names = ReflectionHelper.invokeMethod(manager, "getCacheNames");
-                out.put("error", "No cache named '" + cache + "'; caches: " + names);
+            // a dynamic CacheManager (RedisCacheManager) creates a cache for any name asked: only the
+            // names it lists exist, everything else is an error that names them
+            Object known = ReflectionHelper.invokeMethod(manager, "getCacheNames");
+            Collection<?> knownNames = known instanceof Collection<?> c ? c : List.of();
+            if (!knownNames.contains(cache)) {
+                out.put("error", "No cache named '" + cache + "'; caches: " + knownNames);
+                out.put("message", null);
                 out.put("cache_type", null);
                 return out;
             }
+            Object springCache = managerClass.getMethod("getCache", String.class).invoke(manager, cache == null ? "" : cache);
             Object nativeCache = ReflectionHelper.invokeMethod(springCache, "getNativeCache");
             String type;
             Collection<?> keySet;

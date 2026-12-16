@@ -139,7 +139,7 @@ public class LogInspector {
             out.put("effective_level", null);
             return out;
         }
-        String previous = name.isEmpty() ? null : configuredLevel(system, name);
+        String previous = name.isEmpty() ? null : configuredLevel(system, rootNameOf(system, name));
         out.put("previous_level", previous);
         String wanted = level == null || level.isBlank() ? null : level.trim().toUpperCase();
         boolean inherit = "NULL".equals(wanted);   // LoggingSystem.setLogLevel(name, null): back to inheriting
@@ -154,8 +154,8 @@ public class LogInspector {
             return out;
         }
         try {
-            system.setLogLevel(name, inherit ? null : org.springframework.boot.logging.LogLevel.valueOf(wanted));
-            out.put("new_level", configuredLevel(system, name));
+            system.setLogLevel(rootNameOf(system, name), inherit ? null : org.springframework.boot.logging.LogLevel.valueOf(wanted));
+            out.put("new_level", configuredLevel(system, rootNameOf(system, name)));
             out.put("status", "success");
             out.put("message", null);
             out.put("error", null);
@@ -167,8 +167,24 @@ public class LogInspector {
         }
         out.put("supported_levels", supported);
         out.put("logging_system", loggingSystem);
-        out.put("effective_level", effectiveLevel(name));
+        out.put("effective_level", effectiveLevel(rootNameOf(system, name)));
         return out;
+    }
+
+    /**
+     * "root" means the root logger. LoggingSystem has no name for it and Logback calls it "ROOT" while
+     * Log4j2 and the JDK logger call it ""; asking for "root" literally gets an ordinary logger of that
+     * name, which is not the root (the leader's check: the root's previous and new level must read back).
+     */
+    static String rootNameOf(org.springframework.boot.logging.LoggingSystem system, String logger) {
+        if (!"root".equalsIgnoreCase(logger)) {
+            return logger;
+        }
+        String simple = system == null ? "" : system.getClass().getSimpleName();
+        if (simple.startsWith("Logback")) {
+            return "ROOT";
+        }
+        return "";
     }
 
     @DebugTool(description = "Error patterns from the captured logs and uncaught exceptions: the same error, how often.")
