@@ -21,15 +21,22 @@ public class DeploymentInspector implements ApplicationContextAware {
 
     private ApplicationContext ctx;
 
+    /** Set once the first lookup finished; holds that FileStore so the first call has nothing to wait for. */
+    private static volatile java.nio.file.FileStore warmedStore;
+    private static volatile boolean warmupFinished;
+
     public DeploymentInspector() {
         // The first getFileStore() of a JVM can take seconds on a loaded machine (macOS statfs on the
-        // boot volume measured at 15 s under load 30); warm it in the background so get_disk_usage's
-        // first call is not the one that waits.
+        // boot volume measured at 15 s under load 30): warm it in the background so get_disk_usage's
+        // first call does not wait for it; until the warm-up ended, the tool says so instead of
+        // spending its whole budget (the leader: a first call timed out after 30 s under load 18).
         Thread warmup = new Thread(() -> {
             try {
-                Files.getFileStore(Paths.get("").toAbsolutePath());
+                warmedStore = Files.getFileStore(Paths.get("").toAbsolutePath());
             } catch (Exception ignored) {
                 // the tool reports the real error when asked
+            } finally {
+                warmupFinished = true;
             }
         }, "debug-agent-disk-usage-warmup");
         warmup.setDaemon(true);
@@ -48,8 +55,23 @@ public class DeploymentInspector implements ApplicationContextAware {
         Map<String, Object> out = new LinkedHashMap<>();
         Path target = path == null || path.isBlank() ? Paths.get("").toAbsolutePath() : Paths.get(path);
         out.put("path", target.toString());
+        if (!warmupFinished) {
+            // the first lookup of this JVM is still running on another thread: say so, do not wait it out
+            out.put("total_bytes", null);
+            out.put("free_bytes", null);
+            out.put("total_gb", null);
+            out.put("free_gb", null);
+            out.put("used_pct", null);
+            out.put("available", false);
+            out.put("reason", "The first disk-usage lookup of this JVM is still running (it can take seconds"
+                    + " on a loaded machine); call get_disk_usage again in a moment.");
+            out.put("file_store", null);
+            out.put("drive_type", null);
+            return out;
+        }
         try {
-            java.nio.file.FileStore store = Files.getFileStore(target);
+            java.nio.file.FileStore store = path == null || path.isBlank() && warmedStore != null
+                    ? warmedStore : Files.getFileStore(target);
             long total = store.getTotalSpace();
             long free = store.getUsableSpace();
             out.put("total_bytes", total);

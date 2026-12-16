@@ -119,6 +119,33 @@ class M10NewToolsContractTest {
     }
 
     @Test
+    void diskUsageSaysSoWhileTheFirstLookupIsStillRunning() throws Exception {
+        DeploymentInspector deployment = new DeploymentInspector();
+        deployment.setApplicationContext(null);
+        java.lang.reflect.Field finished = DeploymentInspector.class.getDeclaredField("warmupFinished");
+        finished.setAccessible(true);
+        finished.set(null, false);   // as on a loaded machine: the warm-up has not ended yet
+        try {
+            java.util.Map<String, Object> pending = deployment.getDiskUsage(null);
+            assertEquals(false, pending.get("available"), pending.toString());
+            assertTrue(String.valueOf(pending.get("reason")).contains("still running"), pending.toString());
+            assertEquals(null, pending.get("total_bytes"));
+        } finally {
+            boolean done = false;
+            for (int i = 0; i < 100 && !done; i++) {
+                done = (Boolean) finished.get(null);
+                if (!done) {
+                    Thread.sleep(50);
+                }
+            }
+            assertTrue(done, "the warm-up ends");
+            java.util.Map<String, Object> ready = deployment.getDiskUsage(null);
+            assertEquals(true, ready.get("available"), ready.toString());
+            assertTrue(((Number) ready.get("total_bytes")).longValue() > 0);
+        }
+    }
+
+    @Test
     void cpuProfileStartsOnceStopsAndReports() throws Exception {
         ToolExecutor executor = executor(new ToolRegistry(), new CpuProfileInspector());
         JsonNode started = call(executor, "start_cpu_profile", "{\"duration_seconds\":2}");
