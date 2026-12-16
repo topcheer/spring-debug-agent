@@ -13,7 +13,6 @@ import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -21,6 +20,21 @@ import java.util.Map;
 public class DeploymentInspector implements ApplicationContextAware {
 
     private ApplicationContext ctx;
+
+    public DeploymentInspector() {
+        // The first getFileStore() of a JVM can take seconds on a loaded machine (macOS statfs on the
+        // boot volume measured at 15 s under load 30); warm it in the background so get_disk_usage's
+        // first call is not the one that waits.
+        Thread warmup = new Thread(() -> {
+            try {
+                Files.getFileStore(Paths.get("").toAbsolutePath());
+            } catch (Exception ignored) {
+                // the tool reports the real error when asked
+            }
+        }, "debug-agent-disk-usage-warmup");
+        warmup.setDaemon(true);
+        warmup.start();
+    }
 
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) {

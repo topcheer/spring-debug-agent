@@ -156,7 +156,10 @@ class M10NewToolsContractTest {
             ctx.refresh();
             DeploymentInspector deployment = new DeploymentInspector();
             deployment.setApplicationContext(ctx);
-            ToolExecutor executor = executor(new ToolRegistry(), deployment);
+            // the first getFileStore() of a JVM can take seconds on a loaded machine: no 30 s limit here
+            ToolRegistry registry = new ToolRegistry();
+            registry.register(deployment);
+            ToolExecutor executor = new ToolExecutor(registry, 120, 100_000);
             JsonNode disk = call(executor, "get_disk_usage", "{}");
             for (String key : List.of("path", "total_bytes", "free_bytes", "total_gb", "free_gb", "used_pct", "available",
                     "reason", "file_store", "drive_type")) {
