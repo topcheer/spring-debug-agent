@@ -122,28 +122,20 @@ class WsRoomsFromSimpUserRegistryTest {
         return org.springframework.messaging.support.MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
     }
 
+    /** The leader's ruling: without a SimpleBrokerMessageHandler the answer is unavailable with the reason, not a partial count. */
     @Test
-    void roomsAreDestinationsAndMembersTheUsersSubscribed() throws Exception {
+    void withoutASimpleBrokerTheAnswerIsUnavailableWithTheReason() throws Exception {
         FakeRegistry registry = new FakeRegistry();
         registry.subscription("alice", "/topic/room-a");
-        registry.subscription("bob", "/topic/room-a");
-        registry.subscription("bob", "/topic/room-b");
-        registry.subscription("alice", "/topic/room-a");   // a second subscription of the same user is still one member
         try (GenericApplicationContext ctx = new GenericApplicationContext()) {
             ctx.registerBean("userRegistry", SimpUserRegistry.class, () -> registry);
             ctx.refresh();
             WebSocketInspector inspector = new WebSocketInspector();
             inspector.setApplicationContext(ctx);
             Map<String, Object> rooms = inspector.getWsRooms();
-            assertEquals(2, rooms.get("total_rooms"), rooms.toString());
-            assertEquals(2, rooms.get("users"), rooms.toString());
-            @SuppressWarnings("unchecked")
-            java.util.List<Map<String, Object>> list = (java.util.List<Map<String, Object>>) rooms.get("rooms");
-            assertEquals("/topic/room-a", list.get(0).get("room"));
-            assertEquals(2, list.get(0).get("member_count"), rooms.toString());
-            assertEquals("/topic/room-b", list.get(1).get("room"));
-            assertEquals(1, list.get(1).get("member_count"), rooms.toString());
-            assertEquals(true, rooms.get("available"));
+            assertEquals(false, rooms.get("available"), rooms.toString());
+            assertEquals(0, rooms.get("total_rooms"), rooms.toString());
+            assertTrue(String.valueOf(rooms.get("reason")).contains("external message broker"), rooms.toString());
         }
     }
 }

@@ -708,7 +708,7 @@ try {
 | Tool | Description | Details |
 |----------|-------------|-----------------|
 | `get_websocket` | WebSocket: sessions, messages, statistics. | view=sessions: `get_websocket_sessions`; view=messages: `get_websocket_messages`; view=stats: `get_websocket_stats`. Each entry shows session ID, URI, remote address, and creation time. Combines registry-maintained sessions with live sessions obtained from Spring handlers. If sessionId is empty, returns a per-session message count summary instead. |
-| `get_ws_rooms` | STOMP rooms of this server: subscriptions per destination and how many users hold them. | A room is a STOMP subscription destination (`SimpUserRegistry`), `member_count` the users subscribed; no STOMP endpoint: `available: false` + `reason`. |
+| `get_ws_rooms` | STOMP rooms of this server: subscriptions per destination and how many users hold them. | A room is a STOMP subscription destination, read from the simple broker's subscription registry (anonymous and logged-in subscribers alike); `member_count` is the distinct sessions subscribed. With an external broker (`StompBrokerRelayMessageHandler`) or no STOMP endpoint at all: `available: false` + `reason`. |
 
 ### Spring Batch (`BatchInspector` — 1 tools)
 *Requires Spring Batch*

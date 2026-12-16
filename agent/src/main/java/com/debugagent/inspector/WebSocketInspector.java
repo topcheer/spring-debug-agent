@@ -205,10 +205,16 @@ public class WebSocketInspector implements ApplicationContextAware, org.springfr
                         + " (WebSocket message broker) endpoint; plain WebSocket sessions are get_websocket(view=sessions).");
                 out.put("registry", null);
                 rooms.clear();
-            } else if (!simpleBroker && relay && membersByDestination.isEmpty()) {
-                // an external broker keeps the subscriptions: only what this agent has seen can be counted
-                out.put("message", "The subscriptions live on the external broker (StompBrokerRelayMessageHandler);"
-                        + " only subscriptions seen since this agent listened can be counted, and none was.");
+            } else if (!simpleBroker) {
+                // an external broker (StompBrokerRelayMessageHandler) keeps the subscriptions: the local
+                // session events only see what happened since this agent listened, so the answer says so
+                // instead of reporting a count that is certainly incomplete (the leader's ruling)
+                out.put("available", false);
+                out.put("reason", "The subscriptions live on an external message broker (StompBrokerRelayMessageHandler),"
+                        + " not in this application's simple broker; get_ws_rooms counts only what a SimpleBrokerMessageHandler"
+                        + " holds. " + (SUBSCRIPTIONS.isEmpty() ? "No STOMP subscription was seen since this agent listened."
+                        : SUBSCRIPTIONS.size() + " STOMP session(s) were seen since this agent listened; that is not the whole picture."));
+                rooms.clear();
             }
             out.put("total_rooms", rooms.size());
             out.put("message", rooms.isEmpty() ? "No STOMP subscription at the moment (a room here is a subscription destination)." : null);
