@@ -141,7 +141,7 @@ public class SnapshotInspector {
         changes.sort(Comparator.comparing((Map<String, Object> c) -> Math.abs(((Number) c.get("delta")).longValue())).reversed());
         out.put("snapshot_a", a.id());
         out.put("snapshot_b", b.id());
-        out.put("time_between_seconds", Duration.between(a.at(), b.at()).toSeconds());
+        out.put("time_between_seconds", Math.round(Duration.between(a.at(), b.at()).toMillis() / 100.0) / 10.0);
         out.put("total_metrics", a.metrics().size());
         out.put("changed_count", changes.size());
         out.put("unchanged_count", unchanged);
@@ -182,6 +182,10 @@ public class SnapshotInspector {
                 continue;
             }
             String name = parts[3];
+            int module = name.indexOf(" (");
+            if (module > 0) {
+                name = name.substring(0, module);   // "java.lang.String (java.base@17.0.21.1)" -> "java.lang.String"
+            }
             long instances = Long.parseLong(parts[1]);
             long bytes = Long.parseLong(parts[2]);
             totalObjects += instances;

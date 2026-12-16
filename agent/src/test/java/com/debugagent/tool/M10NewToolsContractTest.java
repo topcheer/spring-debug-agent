@@ -69,7 +69,9 @@ class M10NewToolsContractTest {
         assertNull(compared.get("message").textValue());
         assertEquals(first.get("snapshot_id").asText(), compared.get("snapshot_a").asText());
         assertEquals(second.get("snapshot_id").asText(), compared.get("snapshot_b").asText());
-        assertTrue(compared.get("time_between_seconds").asLong() >= 0);
+        assertTrue(compared.get("time_between_seconds").asDouble() >= 0, compared.toString());
+        assertTrue(compared.get("time_between_seconds").isNumber() && !compared.get("time_between_seconds").isIntegralNumber(),
+                "a fraction of a second is not rounded to 0: " + compared.get("time_between_seconds"));
         assertTrue(compared.get("total_metrics").asInt() > 5);
         assertTrue(compared.get("changes").isArray());
 
@@ -107,6 +109,13 @@ class M10NewToolsContractTest {
         assertTrue(compared.get("total_objects_before").asLong() > 0);
         assertTrue(compared.has("net_delta"));
         call(executor, "get_leak_candidates", "{}");
+        // the type names carry no "(module@version)" suffix: the same type must compare equal across JDKs
+        JsonNode third = call(executor, "take_heap_snapshot", "{}");
+        assertEquals("hotspot-diagnostic", third.get("histogram_source").asText());
+        JsonNode withNames = call(executor, "compare_heap_snapshots", "{}");
+        for (JsonNode change : withNames.get("type_changes")) {
+            assertFalse(change.get("type").asText().contains("(java.base@"), "module suffix stripped: " + change);
+        }
     }
 
     @Test
