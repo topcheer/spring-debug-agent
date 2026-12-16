@@ -104,15 +104,27 @@ public class LogInspector {
 
     @DebugTool(mutating = true, description = "Set the level of one logger at runtime (root = the root logger).")
     public Map<String, Object> setLogLevel(
-            @ToolParam(description = "Logger name; root = the root logger.") String logger,
-            @ToolParam(description = "TRACE, DEBUG, INFO, WARN or ERROR (case-insensitive).") String level
+            @ToolParam(description = "Logger name; root = the root logger.", required = true) String logger,
+            @ToolParam(description = "TRACE, DEBUG, INFO, WARN or ERROR (case-insensitive).", required = true) String level
     ) {
         Map<String, Object> out = new LinkedHashMap<>();
-        String name = logger == null || logger.isBlank() || "root".equalsIgnoreCase(logger.trim()) ? "root" : logger.trim();
+        String name = logger == null ? "" : logger.trim();
         out.put("logger", name);
         List<String> supported = new ArrayList<>();
         for (Object constant : logLevels()) {
             supported.add(String.valueOf(constant));
+        }
+        if (name.isEmpty()) {
+            // never the root logger by accident: an empty name is Logback's root
+            out.put("previous_level", null);
+            out.put("new_level", null);
+            out.put("status", "error");
+            out.put("supported_levels", supported);
+            out.put("message", null);
+            out.put("error", "logger is required (root = the root logger)");
+            out.put("logging_system", null);
+            out.put("effective_level", null);
+            return out;
         }
         org.springframework.boot.logging.LoggingSystem system = loggingSystem();
         String loggingSystem = loggingSystemName(system);
@@ -127,9 +139,9 @@ public class LogInspector {
             out.put("effective_level", null);
             return out;
         }
-        String previous = configuredLevel(system, name);
+        String previous = name.isEmpty() ? null : configuredLevel(system, name);
         out.put("previous_level", previous);
-        String wanted = level == null ? null : level.trim().toUpperCase();
+        String wanted = level == null || level.isBlank() ? null : level.trim().toUpperCase();
         if (wanted == null || !supported.contains(wanted)) {
             out.put("new_level", null);
             out.put("status", "error");

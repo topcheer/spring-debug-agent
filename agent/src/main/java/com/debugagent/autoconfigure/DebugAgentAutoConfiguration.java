@@ -155,6 +155,7 @@ public class DebugAgentAutoConfiguration {
 
     /** Embedded mode's @Scheduled run history (M10, get_job_history): every TaskScheduler bean gets a recording decorator. */
     @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(name = "org.springframework.aop.framework.ProxyFactory")
     public static RecordingTaskSchedulerPostProcessor recordingTaskSchedulerPostProcessor() {
         return new RecordingTaskSchedulerPostProcessor();
     }

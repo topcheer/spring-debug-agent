@@ -91,20 +91,24 @@ public class TaskInspector implements ApplicationContextAware {
     private List<String> registeredJobs() {
         List<String> names = new ArrayList<>();
         try {
-            for (Object holder : ReflectionHelper.getBeansOfType(ctx, "org.springframework.scheduling.ScheduledTaskHolder")) {
+            // the processor that registers @Scheduled tasks (the same lookup as get_scheduling(view=tasks));
+            // ScheduledTask.getTask() gives the Task, its getRunnable() the runnable Spring scheduled
+            for (Object holder : ReflectionHelper.getBeansOfType(ctx,
+                    "org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor")) {
                 Object tasks = ReflectionHelper.invokeMethod(holder, "getScheduledTasks");
                 if (!(tasks instanceof java.util.Collection<?> collection)) {
                     continue;
                 }
-                for (Object task : collection) {
-                    Object runnable = ReflectionHelper.invokeMethod(task, "getRunnable");
+                for (Object scheduledTask : collection) {
+                    Object task = ReflectionHelper.invokeMethod(scheduledTask, "getTask");
+                    Object runnable = task == null ? null : ReflectionHelper.invokeMethod(task, "getRunnable");
                     if (runnable instanceof Runnable r) {
                         names.add(ScheduledRunHistory.jobNameOf(r));
                     }
                 }
             }
         } catch (Exception ignored) {
-            // no ScheduledTaskHolder: nothing registered through @Scheduled
+            // no @EnableScheduling: nothing registered
         }
         return names;
     }

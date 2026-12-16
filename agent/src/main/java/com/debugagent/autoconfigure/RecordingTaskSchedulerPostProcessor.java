@@ -1,65 +1,51 @@
 package com.debugagent.autoconfigure;
 
 import com.debugagent.inspector.ScheduledRunHistory;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.scheduling.TaskScheduler;
-
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
+import org.aopalliance.intercept.MethodInterceptor;
 
 /**
- * Wraps every TaskScheduler bean in a recording decorator (M10, get_job_history): the proxy implements
- * the scheduler's own interfaces, so ScheduledAnnotationBeanPostProcessor and lifecycle callbacks see
- * what they expect; each scheduled Runnable is wrapped so its runs land in ScheduledRunHistory.
+ * Wraps every TaskScheduler bean in a recording decorator (M10, get_job_history): a CGLIB subclass proxy of
+ * the scheduler's own class, so an application that injects the scheduler by its concrete type
+ * (ThreadPoolTaskScheduler) still gets one, and ScheduledAnnotationBeanPostProcessor and the lifecycle
+ * callbacks see the class they expect; each scheduled Runnable is wrapped so its runs land in
+ * ScheduledRunHistory. Without spring-aop on the classpath nothing is decorated, and get_job_history
+ * says so.
  */
 public class RecordingTaskSchedulerPostProcessor implements BeanPostProcessor {
 
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) {
-        if (bean instanceof TaskScheduler && !Proxy.isProxyClass(bean.getClass())) {
+        if (!(bean instanceof TaskScheduler) || AopUtils.isAopProxy(bean)) {
+            return bean;
+        }
+        try {
             ScheduledRunHistory.installed();
             return recordingProxy(bean);
+        } catch (Exception e) {
+            // a scheduler class CGLIB cannot subclass (final, no visible constructor): left as it is
+            ScheduledRunHistory.notInstalled();
+            return bean;
         }
-        return bean;
     }
 
     public static Object recordingProxy(Object scheduler) {
-        ClassLoader loader = scheduler.getClass().getClassLoader();
-        Set<Class<?>> interfaces = new LinkedHashSet<>();
-        for (Class<?> type = scheduler.getClass(); type != null; type = type.getSuperclass()) {
-            for (Class<?> iface : type.getInterfaces()) {
-                interfaces.add(iface);
-            }
-        }
-        List<Class<?>> additional = new ArrayList<>();
-        additional.addAll(interfaces);
-        // the proxies of equals/hashCode/toString come from Object; nothing else is needed
-        return Proxy.newProxyInstance(loader, additional.toArray(new Class<?>[0]), (proxy, method, args) -> {
-            String name = method.getName();
-            if (method.getParameterCount() == 0 && name.equals("hashCode")) {
-                return System.identityHashCode(scheduler);
-            }
-            if (method.getParameterCount() == 0 && name.equals("toString")) {
-                return "recording:" + scheduler;
-            }
-            if (method.getParameterCount() == 1 && name.equals("equals")) {
-                return proxy == args[0];
-            }
-            if (args != null && args.length > 0 && args[0] instanceof Runnable task
+        ProxyFactory factory = new ProxyFactory(scheduler);
+        factory.setProxyTargetClass(true);
+        factory.addAdvice((MethodInterceptor) invocation -> {
+            Object[] args = invocation.getArguments();
+            String name = invocation.getMethod().getName();
+            if (args.length > 0 && args[0] instanceof Runnable task
                     && (name.equals("schedule") || name.equals("scheduleAtFixedRate") || name.equals("scheduleWithFixedDelay"))) {
                 Object[] wrapped = args.clone();
                 wrapped[0] = ScheduledRunHistory.recording(ScheduledRunHistory.jobNameOf(task), task);
-                args = wrapped;
+                return AopUtils.invokeJoinpointUsingReflection(invocation.getThis(), invocation.getMethod(), wrapped);
             }
-            try {
-                return method.invoke(scheduler, args);
-            } catch (InvocationTargetException e) {
-                throw e.getCause();
-            }
+            return invocation.proceed();
         });
+        return factory.getProxy();
     }
 }

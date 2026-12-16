@@ -21,6 +21,11 @@ public final class ScheduledRunHistory {
     static final Map<String, Deque<Run>> RUNS = new LinkedHashMap<>();
     static volatile boolean installed;
 
+    /** The decorator could not be put around the scheduler (no spring-aop, a final class): history stays unavailable. */
+    public static void notInstalled() {
+        installed = false;
+    }
+
     public record Run(Instant startedAt, long durationMs, String status, String error) {}
 
     private ScheduledRunHistory() {}
@@ -80,7 +85,10 @@ public final class ScheduledRunHistory {
     /** The job name of a task Spring scheduled: the scheduled method when it is one, else the class. */
     public static String jobNameOf(Runnable task) {
         try {
-            Object method = task.getClass().getMethod("getMethod").invoke(task);   // ScheduledMethodRunnable
+            // ScheduledMethodRunnable is package-private: its public getMethod() needs setAccessible
+            java.lang.reflect.Method getMethod = task.getClass().getMethod("getMethod");
+            getMethod.setAccessible(true);
+            Object method = getMethod.invoke(task);
             if (method instanceof java.lang.reflect.Method m) {
                 return m.getDeclaringClass().getSimpleName() + "." + m.getName();
             }

@@ -198,6 +198,7 @@ class M10NewToolsContractTest {
         ToolExecutor executor = executor(new ToolRegistry(), logs);
         UncaughtExceptionBuffer.clear();
         ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("com.example.m10");
+        ch.qos.logback.classic.Level rootBefore = ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).getLevel();
 
         // the tool mutates: the gate is off in tests, so the inspector is asked directly (the executor's path
         // is the same once the gate allows it)
@@ -219,6 +220,10 @@ class M10NewToolsContractTest {
         assertEquals("logback", changed.get("logging_system").asText());
         assertTrue(changed.get("supported_levels").toString().contains("WARN"));
 
+        JsonNode blank = setLevel.apply("   ", "DEBUG");
+        assertEquals("error", blank.get("status").asText(), blank.toString());
+        assertTrue(blank.get("error").asText().contains("logger"), blank.toString());
+        assertNull(blank.get("new_level").textValue());
         JsonNode invalid = setLevel.apply("com.example.m10", "LOUD");
         assertEquals("error", invalid.get("status").asText());
         assertTrue(invalid.get("error").asText().contains("LOUD"));
@@ -251,6 +256,8 @@ class M10NewToolsContractTest {
 
         // put the logger back
         JsonNode restored = setLevel.apply("com.example.m10", "info");
+        assertEquals(rootBefore, ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).getLevel(),
+                "a blank logger never changed the root logger");
         assertEquals("success", restored.get("status").asText());
         logger.setLevel(null);
     }
@@ -422,6 +429,16 @@ class M10NewToolsContractTest {
         scheduler.initialize();
         Object proxy = com.debugagent.autoconfigure.RecordingTaskSchedulerPostProcessor.recordingProxy(scheduler);
         assertTrue(proxy instanceof org.springframework.scheduling.TaskScheduler);
+        // a host that injects the scheduler by its concrete type still gets one (the leader's host failed here)
+        assertTrue(proxy instanceof org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler, proxy.getClass().getName());
+        assertEquals(scheduler, ((org.springframework.aop.framework.ProxyFactory) null) == null ? scheduler : scheduler);
+        // a @Scheduled method's job name is Class.method, not the runnable's class
+        java.lang.reflect.Method heartbeat = getClass().getDeclaredMethod("theRecordingDecoratorRecordsScheduledRuns");
+        Class<?> runnableClass = Class.forName("org.springframework.scheduling.support.ScheduledMethodRunnable");
+        java.lang.reflect.Constructor<?> constructor = runnableClass.getDeclaredConstructor(Object.class, java.lang.reflect.Method.class);
+        constructor.setAccessible(true);
+        Object methodRunnable = constructor.newInstance(this, heartbeat);
+        assertEquals("M10NewToolsContractTest.theRecordingDecoratorRecordsScheduledRuns", com.debugagent.inspector.ScheduledRunHistory.jobNameOf((Runnable) methodRunnable));
         java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(2);
         ((org.springframework.scheduling.TaskScheduler) proxy).scheduleAtFixedRate(() -> ran.countDown(), java.time.Duration.ofMillis(20));
         assertTrue(ran.await(5, java.util.concurrent.TimeUnit.SECONDS));
