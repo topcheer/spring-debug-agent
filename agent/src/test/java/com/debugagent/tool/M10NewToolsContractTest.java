@@ -508,6 +508,12 @@ class M10NewToolsContractTest {
         constructor.setAccessible(true);
         Object methodRunnable = constructor.newInstance(this, heartbeat);
         assertEquals("M10NewToolsContractTest.theRecordingDecoratorRecordsScheduledRuns", com.debugagent.inspector.ScheduledRunHistory.jobNameOf((Runnable) methodRunnable));
+        // a task submitted in code has a stable name per task object, not the JVM's lambda class name
+        Runnable codeTask = () -> { };
+        String first = com.debugagent.inspector.ScheduledRunHistory.jobNameOf(codeTask);
+        assertTrue(first.matches("anonymous-\\d+"), first);
+        assertEquals(first, com.debugagent.inspector.ScheduledRunHistory.jobNameOf(codeTask), "stable for the same task object");
+        assertTrue(!first.equals(com.debugagent.inspector.ScheduledRunHistory.jobNameOf(() -> { })), "another task, another name");
         java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(2);
         ((org.springframework.scheduling.TaskScheduler) proxy).scheduleAtFixedRate(() -> ran.countDown(), java.time.Duration.ofMillis(20));
         assertTrue(ran.await(5, java.util.concurrent.TimeUnit.SECONDS));

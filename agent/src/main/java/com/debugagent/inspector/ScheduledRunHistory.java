@@ -28,6 +28,10 @@ public final class ScheduledRunHistory {
 
     public record Run(Instant startedAt, long durationMs, String status, String error) {}
 
+    /** Tasks submitted in code (lambdas) have no stable class name: one number per task object. */
+    private static final java.util.IdentityHashMap<Object, String> ANONYMOUS = new java.util.IdentityHashMap<>();
+    private static int anonymousCount;
+
     private ScheduledRunHistory() {}
 
     /** The embedded auto-configuration calls this when it wrapped the scheduler. */
@@ -95,6 +99,13 @@ public final class ScheduledRunHistory {
         } catch (Exception ignored) {
             // not a method-backed task
         }
-        return task.getClass().getSimpleName();
+        synchronized (ANONYMOUS) {
+            String name = ANONYMOUS.get(task);
+            if (name == null) {
+                name = "anonymous-" + (++anonymousCount);
+                ANONYMOUS.put(task, name);
+            }
+            return name;
+        }
     }
 }

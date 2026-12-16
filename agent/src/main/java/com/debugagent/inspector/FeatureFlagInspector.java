@@ -41,10 +41,18 @@ public class FeatureFlagInspector implements ApplicationContextAware {
             // ff4j: an FF4j bean answers check(name)
             List<Object> ff4j = ReflectionHelper.getBeansOfType(ctx, "org.ff4j.FF4j");
             if (!ff4j.isEmpty()) {
-                Object check = ff4j.get(0).getClass().getMethod("check", String.class).invoke(ff4j.get(0), flagName);
-                out.put("enabled", Boolean.TRUE.equals(check));
+                Object ff4jBean = ff4j.get(0);
                 out.put("source", "ff4j");
                 out.put("provider", "ff4j");
+                // check(name) answers false for a flag that does not exist: exist() tells the two apart
+                Object exists = ff4jBean.getClass().getMethod("exist", String.class).invoke(ff4jBean, flagName);
+                if (!Boolean.TRUE.equals(exists)) {
+                    out.put("error", "No flag named '" + flagName + "' in ff4j");
+                    out.put("reason", "FF4j.exist(" + flagName + ") is false");
+                    return out;
+                }
+                Object check = ff4jBean.getClass().getMethod("check", String.class).invoke(ff4jBean, flagName);
+                out.put("enabled", Boolean.TRUE.equals(check));
                 out.put("reason", "FF4j.check(" + flagName + ")");
                 return out;
             }
@@ -72,12 +80,21 @@ public class FeatureFlagInspector implements ApplicationContextAware {
             if (api != null) {
                 Object instance = api.getMethod("getInstance").invoke(null);
                 Object client = instance.getClass().getMethod("getClient").invoke(instance);
-                Object value = client.getClass().getMethod("getBooleanValue", String.class, boolean.class)
-                        .invoke(client, flagName, false);
-                out.put("enabled", Boolean.TRUE.equals(value));
                 out.put("source", "openfeature");
                 out.put("provider", "openfeature");
-                out.put("reason", "OpenFeature client.getBooleanValue(" + flagName + ", false)" + (userContext == null ? "" : "; user_context was not passed (not mapped)"));
+                // getBooleanDetails says why: FLAG_NOT_FOUND is an error, not "off"
+                Object details = client.getClass().getMethod("getBooleanDetails", String.class, boolean.class)
+                        .invoke(client, flagName, false);
+                Object errorCode = ReflectionHelper.invokeMethod(details, "getErrorCode");
+                if (errorCode != null && String.valueOf(errorCode).contains("FLAG_NOT_FOUND")) {
+                    out.put("error", "No flag named '" + flagName + "' (OpenFeature: " + errorCode + ")");
+                    out.put("reason", "OpenFeature getBooleanDetails(" + flagName + ", false): " + errorCode);
+                    return out;
+                }
+                Object value = ReflectionHelper.invokeMethod(details, "getValue");
+                out.put("enabled", Boolean.TRUE.equals(value));
+                out.put("reason", "OpenFeature getBooleanDetails(" + flagName + ", false): " + ReflectionHelper.invokeMethod(details, "getReason")
+                        + (userContext == null ? "" : "; user_context was not passed (not mapped)"));
                 return out;
             }
             out.put("available", false);

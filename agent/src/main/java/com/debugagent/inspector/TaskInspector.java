@@ -44,7 +44,7 @@ public class TaskInspector implements ApplicationContextAware {
         if (!ScheduledRunHistory.isInstalled()) {
             out.put("reason", "This agent got the context after SpringApplication.run (javaagent mode), so the"
                     + " application's TaskScheduler was already in use and @Scheduled runs are not recorded.");
-            out.put("scheduler", "none (javaagent mode)");
+            out.put("scheduler", schedulerBeans());
             if (jobName != null && !jobName.isBlank()) {
                 out.put("error", "No @Scheduled job named '" + jobName + "' has recorded runs" + (registered.contains(jobName) ? "" : " and it is not registered") + "; registered: " + registered + ".");
             }
@@ -97,8 +97,18 @@ public class TaskInspector implements ApplicationContextAware {
         }
         out.put("job_count", jobs.size());
         out.put("jobs", jobs);
-        out.put("scheduler", "recording decorator around the application's TaskScheduler");
+        out.put("scheduler", schedulerBeans());   // the TaskScheduler bean names (each under the recording decorator)
         return out;
+    }
+
+    /** The names of the application's TaskScheduler beans (a recording decorator sits around each in embedded mode). */
+    private String schedulerBeans() {
+        try {
+            Class<?> schedulerClass = Class.forName("org.springframework.scheduling.TaskScheduler", false, ctx.getClassLoader());
+            return String.join(",", ctx.getBeansOfType(schedulerClass).keySet());
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private List<String> registeredJobs() {
