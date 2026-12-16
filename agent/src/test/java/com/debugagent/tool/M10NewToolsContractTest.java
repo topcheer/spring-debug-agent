@@ -557,10 +557,21 @@ class M10NewToolsContractTest {
         ((org.springframework.scheduling.TaskScheduler) proxy).scheduleAtFixedRate(() -> ran.countDown(), java.time.Duration.ofMillis(20));
         assertTrue(ran.await(5, java.util.concurrent.TimeUnit.SECONDS));
         ((org.springframework.scheduling.TaskScheduler) proxy).scheduleAtFixedRate(() -> { throw new IllegalArgumentException("boom"); }, java.time.Duration.ofMillis(20));
-        Thread.sleep(150);
-        java.util.Map<String, java.util.List<com.debugagent.inspector.ScheduledRunHistory.Run>> after = com.debugagent.inspector.ScheduledRunHistory.snapshot();
-        boolean failedJob = after.values().stream().flatMap(List::stream).anyMatch(r -> "failed".equals(r.status()) && r.error().contains("boom"));
-        assertTrue(failedJob, after.toString());
+        // Poll for the recorded failure instead of sleeping a fixed time: on a slow runner a 20 ms task may
+        // not have run once within 150 ms (the leader's review of the timing in this test file)
+        long failedDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        java.util.Map<String, java.util.List<com.debugagent.inspector.ScheduledRunHistory.Run>> after =
+                com.debugagent.inspector.ScheduledRunHistory.snapshot();
+        boolean failedJob = false;
+        while (!failedJob && System.nanoTime() < failedDeadline) {
+            after = com.debugagent.inspector.ScheduledRunHistory.snapshot();
+            failedJob = after.values().stream().flatMap(List::stream)
+                    .anyMatch(r -> "failed".equals(r.status()) && r.error() != null && r.error().contains("boom"));
+            if (!failedJob) {
+                Thread.sleep(20);
+            }
+        }
+        assertTrue(failedJob, "no failed run with 'boom' within 5 s; recorded runs: " + after);
         scheduler.shutdown();
     }
 
