@@ -124,25 +124,31 @@ class M10NewToolsContractTest {
         deployment.setApplicationContext(null);
         java.lang.reflect.Field finished = DeploymentInspector.class.getDeclaredField("warmupFinished");
         finished.setAccessible(true);
-        finished.set(null, false);   // as on a loaded machine: the warm-up has not ended yet
+        // The pending answer depends on that one flag only, so the test sets it instead of racing the
+        // warm-up thread (on GitHub's runner the thread had ended before an earlier version reset it)
+        boolean before = (Boolean) finished.get(null);
+        finished.set(null, false);
         try {
             java.util.Map<String, Object> pending = deployment.getDiskUsage(null);
             assertEquals(false, pending.get("available"), pending.toString());
             assertTrue(String.valueOf(pending.get("reason")).contains("still running"), pending.toString());
             assertEquals(null, pending.get("total_bytes"));
         } finally {
-            boolean done = false;
-            for (int i = 0; i < 100 && !done; i++) {
-                done = (Boolean) finished.get(null);
-                if (!done) {
-                    Thread.sleep(50);
-                }
-            }
-            assertTrue(done, "the warm-up ends");
-            java.util.Map<String, Object> ready = deployment.getDiskUsage(null);
-            assertEquals(true, ready.get("available"), ready.toString());
-            assertTrue(((Number) ready.get("total_bytes")).longValue() > 0);
+            finished.set(null, before);
         }
+        if (!before) {
+            // no lookup of this JVM has ended yet: start one and wait for it (a fresh inspector's thread
+            // is running for sure; the one of the instance above may have ended before the flag was read)
+            new DeploymentInspector();
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(90);
+            while (!(Boolean) finished.get(null) && System.nanoTime() < deadline) {
+                Thread.sleep(100);
+            }
+            assertTrue((Boolean) finished.get(null), "the warm-up ends");
+        }
+        java.util.Map<String, Object> ready = deployment.getDiskUsage(null);
+        assertEquals(true, ready.get("available"), ready.toString());
+        assertTrue(((Number) ready.get("total_bytes")).longValue() > 0, ready.toString());
     }
 
     @Test
