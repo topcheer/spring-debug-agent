@@ -167,7 +167,7 @@ public class SnapshotInspector {
             lines = String.valueOf(histogram).lines().toList();
         } catch (Exception e) {
             out.put("available", false);
-            out.put("reason", "The class histogram needs HotSpot's HotSpotDiagnosticMXBean (executeDiagnosticCommand): "
+            out.put("reason", "The class histogram needs HotSpot's DiagnosticCommand MBean (gcClassHistogram): "
                     + ReflectionHelper.describe(e));
             return out;
         }
