@@ -102,18 +102,68 @@ public class WebSocketInspector implements ApplicationContextAware, org.springfr
         out.put("registry", "SimpUserRegistry");
         try {
             Map<String, java.util.Set<String>> membersByDestination = new java.util.TreeMap<>();
-            // the tracker: every subscription seen since this agent listened, anonymous sessions included
-            for (Map.Entry<String, java.util.Map<String, String>> session : SUBSCRIPTIONS.entrySet()) {
-                String member = SESSION_USERS.getOrDefault(session.getKey(), "");
-                member = member.isEmpty() ? "session:" + session.getKey() : member;
-                for (String destination : session.getValue().values()) {
-                    membersByDestination.computeIfAbsent(destination, k -> new java.util.HashSet<>()).add(member);
+            List<String> sources = new ArrayList<>();
+            // 1. the simple broker's own subscription registry: every subscription, anonymous or logged in,
+            //    including those made before this agent listened (the classes are package-private: reflective)
+            boolean simpleBroker = false;
+            boolean relay = false;
+            try {
+                ClassLoader loader = ctx.getClassLoader();
+                Class<?> handlerClass = Class.forName("org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler", false, loader);
+                simpleBroker = !ctx.getBeansOfType(handlerClass).isEmpty();
+                try {
+                    Class<?> relayClass = Class.forName("org.springframework.web.socket.messaging.StompBrokerRelayMessageHandler", false, loader);
+                    relay = !ctx.getBeansOfType(relayClass).isEmpty();
+                } catch (ClassNotFoundException notOnClasspath) {
+                    relay = false;
+                }
+                for (Object handler : ctx.getBeansOfType(handlerClass).values()) {
+                    Object subRegistry = handlerClass.getMethod("getSubscriptionRegistry").invoke(handler);
+                    if (!subRegistry.getClass().getName().endsWith("DefaultSubscriptionRegistry")) {
+                        continue;
+                    }
+                    java.lang.reflect.Field sessionRegistryField = subRegistry.getClass().getDeclaredField("sessionRegistry");
+                    sessionRegistryField.setAccessible(true);
+                    Object sessionRegistry = sessionRegistryField.get(subRegistry);
+                    java.lang.reflect.Method forEach = sessionRegistry.getClass().getDeclaredMethod("forEachSubscription", java.util.function.BiConsumer.class);
+                    forEach.setAccessible(true);
+                    Class<?> subscriptionClass = Class.forName("org.springframework.messaging.simp.broker.DefaultSubscriptionRegistry$Subscription", false, loader);
+                    java.lang.reflect.Method getDestination = subscriptionClass.getDeclaredMethod("getDestination");
+                    getDestination.setAccessible(true);
+                    forEach.invoke(sessionRegistry, (java.util.function.BiConsumer<String, Object>) (sessionId, subscription) -> {
+                        try {
+                            String destination = (String) getDestination.invoke(subscription);
+                            if (destination != null) {
+                                membersByDestination.computeIfAbsent(destination, k -> new java.util.HashSet<>()).add("session:" + sessionId);
+                            }
+                        } catch (Exception ignored) {
+                            // one unreadable subscription does not stop the count
+                        }
+                    });
+                    sources.add("SimpleBrokerMessageHandler subscription registry");
+                }
+            } catch (Exception ignored) {
+                // no simple broker on the classpath: the session events below still count what they see
+            }
+            // 2. the STOMP session events: the only source with an external broker (StompBrokerRelay), and
+            //    for subscriptions this agent has seen since it listened
+            if (!simpleBroker) {
+                for (Map.Entry<String, java.util.Map<String, String>> session : SUBSCRIPTIONS.entrySet()) {
+                    String user = SESSION_USERS.getOrDefault(session.getKey(), "");
+                    String member = user.isEmpty() ? "session:" + session.getKey() : user;
+                    for (String destination : session.getValue().values()) {
+                        membersByDestination.computeIfAbsent(destination, k -> new java.util.HashSet<>()).add(member);
+                    }
+                }
+                if (!SUBSCRIPTIONS.isEmpty()) {
+                    sources.add("STOMP session events");
                 }
             }
             int usersSeen = 0;
-            // the registry: named users, also those subscribed before this agent listened
+            // 3. the registry of named users (the only source in javaagent mode before any event); only when
+            //    the broker registry did not already count those sessions
             List<Object> registries = ReflectionHelper.getBeansOfType(ctx, "org.springframework.messaging.simp.user.SimpUserRegistry");
-            if (!registries.isEmpty()) {
+            if (!simpleBroker && !registries.isEmpty()) {
                 Object users = ReflectionHelper.invokeMethod(registries.get(0), "getUsers");
                 if (users instanceof java.util.Set<?> userSet) {
                     for (Object user : userSet) {
@@ -135,23 +185,30 @@ public class WebSocketInspector implements ApplicationContextAware, org.springfr
                             }
                         }
                     }
+                    if (usersSeen > 0) {
+                        sources.add("SimpUserRegistry (named users)");
+                    }
                 }
             }
             for (Map.Entry<String, java.util.Set<String>> entry : membersByDestination.entrySet()) {
                 Map<String, Object> room = new LinkedHashMap<>();
                 room.put("room", entry.getKey());
-                room.put("member_count", entry.getValue().size());
+                room.put("member_count", entry.getValue().size());   // distinct sessions (or users) subscribed
                 rooms.add(room);
             }
             out.put("users", usersSeen);
-            out.put("registry", "STOMP session events + SimpUserRegistry");
-            boolean stomp = !registries.isEmpty();
+            boolean stomp = simpleBroker || relay || !registries.isEmpty();
+            out.put("registry", sources.isEmpty() ? (simpleBroker ? "SimpleBrokerMessageHandler subscription registry" : "STOMP session events + SimpUserRegistry") : String.join(" + ", sources));
             if (!stomp) {
                 out.put("available", false);
-                out.put("reason", "No SimpUserRegistry bean: this application has no STOMP (WebSocket message broker)"
-                        + " endpoint; plain WebSocket sessions are get_websocket(view=sessions).");
+                out.put("reason", "No SimpUserRegistry bean and no STOMP broker: this application has no STOMP"
+                        + " (WebSocket message broker) endpoint; plain WebSocket sessions are get_websocket(view=sessions).");
                 out.put("registry", null);
                 rooms.clear();
+            } else if (!simpleBroker && relay && membersByDestination.isEmpty()) {
+                // an external broker keeps the subscriptions: only what this agent has seen can be counted
+                out.put("message", "The subscriptions live on the external broker (StompBrokerRelayMessageHandler);"
+                        + " only subscriptions seen since this agent listened can be counted, and none was.");
             }
             out.put("total_rooms", rooms.size());
             out.put("message", rooms.isEmpty() ? "No STOMP subscription at the moment (a room here is a subscription destination)." : null);
