@@ -51,11 +51,25 @@ public class EnvironmentInspector implements ApplicationContextAware {
             return out;
         }
         int total = 0;
+        String asked = source == null || source.isBlank() ? null : source.trim();
+        String matched = asked;
+        if (asked != null && configurable.getPropertySources().get(asked) == null) {
+            // not an exact name: a substring that fits exactly one source is accepted, else nothing is
+            List<String> candidates = configurable.getPropertySources().stream()
+                    .map(org.springframework.core.env.PropertySource::getName)
+                    .filter(n -> n.contains(asked)).toList();
+            matched = candidates.size() == 1 ? candidates.get(0) : null;
+        }
+        final String wanted = matched;
+        final boolean askedButNotFound = asked != null && wanted == null;
         if (configurable.getPropertySources() != null) {
             for (org.springframework.core.env.PropertySource<?> propertySource : configurable.getPropertySources()) {
                 String name = propertySource.getName();
-                if (source != null && !source.isBlank() && !name.equals(source)) {
+                if (wanted != null && !name.equals(wanted)) {
                     continue;
+                }
+                if (askedButNotFound) {
+                    continue;   // asked for a source that matches none (or several): the message below says so
                 }
                 Map<String, Object> values = new LinkedHashMap<>();
                 int entries = 0;
@@ -75,7 +89,9 @@ public class EnvironmentInspector implements ApplicationContextAware {
                             values.put(key, SensitiveDataMasker.REDACTED);
                             masked++;
                         } else {
-                            values.put(key, SensitiveDataMasker.redactString(String.valueOf(raw)));
+                            String value = SensitiveDataMasker.redactString(String.valueOf(raw));
+                            // a snapshot, not the full text: long values (class paths, tokens of config) are cut here
+                            values.put(key, value.length() > 200 ? value.substring(0, 200) + "..." : value);
                         }
                         kept++;
                     }
@@ -92,7 +108,7 @@ public class EnvironmentInspector implements ApplicationContextAware {
             }
         }
         if (source != null && !source.isBlank() && sources.isEmpty()) {
-            out.put("message", "No property source named '" + source + "'; the sources are: "
+            out.put("message", "No property source matching '" + source + "'; the sources are: "
                     + configurable.getPropertySources().stream().map(org.springframework.core.env.PropertySource::getName).toList());
         }
         out.put("config_count", total);
@@ -104,7 +120,7 @@ public class EnvironmentInspector implements ApplicationContextAware {
                 chars += e.getKey().length() + String.valueOf(e.getValue()).length();
             }
         }
-        if (chars > 20_000) {
+        if (chars > 10_000) {
             out.put("message", "This snapshot is large (" + chars / 1000 + "k characters); ask for one source to fit the result budget.");
         }
         out.put("note", "Values come from the Environment as resolved by Spring; a source that cannot enumerate its"

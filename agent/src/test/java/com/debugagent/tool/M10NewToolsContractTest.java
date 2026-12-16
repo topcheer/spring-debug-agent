@@ -367,11 +367,22 @@ class M10NewToolsContractTest {
                 }
             }
             assertTrue(listed, config.toString());
-            assertTrue(config.get("message") == null || config.get("message").asText().contains("large"), config.get("message") == null ? "" : config.get("message").asText());
+            assertTrue(config.path("message").isNull() || config.path("message").asText().contains("large"),
+                    "only the large-snapshot hint is allowed here: " + config.path("message"));
             JsonNode one = call(executor, "get_config_snapshot", "{\"source\":\"m10-test\"}");
             assertEquals(1, one.get("configs").size(), one.toString());
             JsonNode none = call(executor, "get_config_snapshot", "{\"source\":\"nope\"}");
-            assertTrue(none.get("message").asText().contains("No property source"), none.toString());
+            assertTrue(none.get("message").asText().contains("No property source matching"), none.toString());
+            // Boot's source names are long: a substring that fits exactly one source is accepted
+            JsonNode bySubstring = call(executor, "get_config_snapshot", "{\"source\":\"m10-t\"}");
+            assertEquals(1, bySubstring.get("configs").size(), bySubstring.toString());
+            assertEquals("value", bySubstring.get("configs").get("m10-test").get("m10.public").asText());
+            // a long value is cut: a snapshot, not the full text
+            ctx.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("m10-long",
+                    java.util.Map.of("m10.long", "x".repeat(500))));
+            JsonNode cut = call(executor, "get_config_snapshot", "{\"source\":\"m10-long\"}");
+            String value = cut.get("configs").get("m10-long").get("m10.long").asText();
+            assertTrue(value.length() < 250 && value.endsWith("..."), "cut to 200: " + value.length());
 
             JsonNode history = call(executor, "get_job_history", "{}");
             for (String key : List.of("job_count", "jobs", "available", "message", "scheduler")) {
