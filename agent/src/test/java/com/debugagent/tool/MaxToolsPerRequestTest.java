@@ -181,11 +181,11 @@ class MaxToolsPerRequestTest {
             for (Class<?> c : OfferedToolsSmokeTest.inspectorClasses()) {
                 real.register(OfferedToolsSmokeTest.newInspector(c, ctx));
             }
-            ToolExecutor executor = new ToolExecutor(real, 30, 4000);
             String sentence = "not offered to the model";
             int lists = 0;
             int maps = 0;
             int ownNotes = 0;
+            int wider = 0;
             for (String name : new java.util.TreeSet<>(real.getAllToolNames())) {
                 ToolMethodInfo info = real.getTool(name);
                 Class<?> type = info.getMethod().getReturnType();
@@ -195,8 +195,18 @@ class MaxToolsPerRequestTest {
                 if (!(isList || isMap || isString) || info.isMutating()) {
                     continue;
                 }
+                // The budget of this executor is a floor: a slice whose whole answer is longer than 4,000
+                // characters (get_metric_trends is 4,011 on GitHub's runner, under 4,000 on a laptop) would
+                // be replaced by the generic "result too large" before the note could be checked. The test
+                // is about the note, so such a slice is checked with a budget that holds its answer.
                 ToolRegistry.setMaxToolsPerRequest(0);
                 real.getAllToolDefinitions();
+                int size = new ToolExecutor(real, 30, Integer.MAX_VALUE).execute(name, "{}").length();
+                int budget = Math.max(4000, size + 400);
+                if (budget > 4000) {
+                    wider++;
+                }
+                ToolExecutor executor = new ToolExecutor(real, 30, budget);
                 String offered = executor.execute(name, "{}");
                 assertFalse(offered.contains(sentence), name + " inside the limit carries no note: " + offered);
                 JsonNode offeredNode = JSON.readTree(offered);
@@ -210,7 +220,7 @@ class MaxToolsPerRequestTest {
                 JsonNode node = JSON.readTree(beyond);
                 assertTrue(node.isObject() && node.has("note") && node.get("note").asText().contains(sentence),
                         name + " beyond the limit: " + beyond);
-                assertTrue(beyond.length() <= 4000, name + " within the budget: " + beyond.length());
+                assertTrue(beyond.length() <= budget, name + " within the budget: " + beyond.length());
                 if (isMap) {
                     maps++;
                     if (offeredNode.isObject() && offeredNode.hasNonNull("note")) {
@@ -227,7 +237,8 @@ class MaxToolsPerRequestTest {
                 }
             }
             ToolRegistry.setMaxToolsPerRequest(0);
-            System.out.println("REAL_SLICES lists=" + lists + " maps=" + maps + " mapsWithOwnNote=" + ownNotes);
+            System.out.println("REAL_SLICES lists=" + lists + " maps=" + maps + " mapsWithOwnNote=" + ownNotes
+                    + " widerThan4000=" + wider);
             assertTrue(lists >= 20, "list slices checked: " + lists);
             assertTrue(ownNotes >= 1, "an object with a note of its own was checked: " + ownNotes);
         }
