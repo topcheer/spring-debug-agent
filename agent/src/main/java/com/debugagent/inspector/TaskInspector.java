@@ -29,22 +29,29 @@ public class TaskInspector implements ApplicationContextAware {
             @ToolParam(description = "History entries per job (1-500, default 50).") Integer limit
     ) {
         int max = limit == null ? 50 : Math.min(Math.max(limit, 1), 500);
-        Map<String, Object> out = new LinkedHashMap<>();
-        List<Map<String, Object>> jobs = new ArrayList<>();
         List<String> registered = registeredJobs();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("job_count", 0);
+        out.put("jobs", new ArrayList<>());
+        out.put("available", ScheduledRunHistory.isInstalled());
+        out.put("source", "scheduled");   // @Scheduled runs; Quartz and Batch history have their own tools
+        out.put("error", null);
+        out.put("registered", registered);
         if (!ScheduledRunHistory.isInstalled()) {
-            out.put("job_count", 0);
-            out.put("jobs", jobs);
-            out.put("available", false);
             out.put("reason", "This agent got the context after SpringApplication.run (javaagent mode), so the"
-                    + " application's TaskScheduler was already in use and @Scheduled runs are not recorded;"
-                    + " the registered tasks are listed by get_task(view=scheduled), and Quartz / Batch history"
-                    + " by get_quartz(view=history) and get_batch(view=executions).");
+                    + " application's TaskScheduler was already in use and @Scheduled runs are not recorded.");
             out.put("scheduler", "none (javaagent mode)");
-            out.put("message", "Scheduled tasks registered: " + registered);
+            if (jobName != null && !jobName.isBlank()) {
+                out.put("error", "No @Scheduled job named '" + jobName + "' has recorded runs" + (registered.contains(jobName) ? "" : " and it is not registered") + "; registered: " + registered + ".");
+            }
+            out.put("message", "No @Scheduled run is recorded in javaagent mode" + (jobName == null || jobName.isBlank() ? "" : " for '" + jobName + "'")
+                    + "; the registered tasks are listed by get_scheduling(view=tasks), Quartz and Batch history by"
+                    + " get_quartz(view=history) and get_batch(view=executions)."
+                    + (registered.isEmpty() ? "" : " Registered: " + registered) + ".");
             return out;
         }
         java.util.Map<String, List<ScheduledRunHistory.Run>> runs = ScheduledRunHistory.snapshot();
+        List<Map<String, Object>> jobs = new ArrayList<>();
         for (Map.Entry<String, List<ScheduledRunHistory.Run>> entry : runs.entrySet()) {
             if (jobName != null && !jobName.isBlank() && !jobName.equals(entry.getKey())) {
                 continue;
@@ -76,15 +83,17 @@ public class TaskInspector implements ApplicationContextAware {
             job.put("history", history);
             jobs.add(job);
         }
+        if (jobName != null && !jobName.isBlank() && jobs.isEmpty()) {
+            out.put("error", "No @Scheduled job named '" + jobName + "'; registered: " + registered + ".");
+            out.put("message", "No run recorded for a job named '" + jobName + "'. Registered @Scheduled tasks: "
+                    + (registered.isEmpty() ? "none" : registered) + ".");
+        } else {
+            out.put("message", jobs.isEmpty() ? "No @Scheduled run recorded yet"
+                    + (registered.isEmpty() ? " (and no @Scheduled task is registered)." : " (registered: " + registered + "); the first run of each task records one.") : null);
+        }
         out.put("job_count", jobs.size());
         out.put("jobs", jobs);
-        out.put("available", jobName == null || jobName.isBlank() ? registered : registered.contains(jobName));
-        if (jobName != null && !jobName.isBlank() && !registered.contains(jobName) && jobs.isEmpty()) {
-            out.put("error", "No scheduled job named '" + jobName + "'; registered: " + registered);
-        }
         out.put("scheduler", "recording decorator around the application's TaskScheduler");
-        out.put("message", jobs.isEmpty() ? "No @Scheduled run recorded yet" + (registered.isEmpty()
-                ? " (and no task is registered)." : " (registered: " + registered + "); the first run of each task records one.") : null);
         return out;
     }
 

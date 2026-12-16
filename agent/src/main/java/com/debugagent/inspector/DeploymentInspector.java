@@ -68,7 +68,9 @@ public class DeploymentInspector implements ApplicationContextAware {
             out.put("free_gb", null);
             out.put("used_pct", null);
             out.put("available", false);
-            out.put("reason", "cannot read " + target + ": " + ReflectionHelper.describe(e));
+            String described = ReflectionHelper.describe(e);
+            out.put("reason", described.equals(target.toString()) || described.equals(String.valueOf(target))
+                    ? "no such file or directory: " + target : described + " (" + target + ")");
             out.put("file_store", null);
             out.put("drive_type", null);
         }
@@ -118,7 +120,8 @@ public class DeploymentInspector implements ApplicationContextAware {
         out.put("working_directory", System.getProperty("user.dir"));
         Environment env = ctx == null ? null : ctx.getEnvironment();
         out.put("active_profiles", env == null ? null : env.getActiveProfiles());
-        out.put("server_port", env == null ? null : env.getProperty("local.server.port"));
+        String port = env == null ? null : env.getProperty("local.server.port");
+        out.put("server_port", port == null ? null : parsePort(port));
         out.put("application_name", env == null ? null : env.getProperty("spring.application.name"));
         return out;
     }
@@ -129,6 +132,18 @@ public class DeploymentInspector implements ApplicationContextAware {
         Package pkg = DeploymentInspector.class.getPackage();
         if (pkg != null && pkg.getImplementationVersion() != null) {
             return pkg.getImplementationVersion();
+        }
+        for (String path : new String[]{"/META-INF/maven/dev.ggcode/spring-debug-agent/pom.properties",
+                "/META-INF/maven/com.debugagent/spring-debug-agent/pom.properties"}) {
+            try (var in = DeploymentInspector.class.getResourceAsStream(path)) {
+                if (in != null) {
+                    java.util.Properties properties = new java.util.Properties();
+                    properties.load(in);
+                    return properties.getProperty("version");
+                }
+            } catch (IOException ignored) {
+                // try the next location
+            }
         }
         try (var in = DeploymentInspector.class.getResourceAsStream("/META-INF/maven/com.debugagent/spring-debug-agent/pom.properties")) {
             if (in != null) {
@@ -178,6 +193,14 @@ public class DeploymentInspector implements ApplicationContextAware {
             }
         }
         return new Object[]{buildTime, gitCommit};
+    }
+
+    private static Object parsePort(String port) {
+        try {
+            return Integer.parseInt(port.trim());
+        } catch (NumberFormatException e) {
+            return port;
+        }
     }
 
     static String containerType() {

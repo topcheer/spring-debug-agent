@@ -68,7 +68,7 @@ public class DataSourceInspector implements ApplicationContextAware {
                     : ReflectionHelper.invokeMethod(unwrapped, "getNumWaiters");
             pool.put("threads_waiting", waiting);
             pool.put("estimated", false);
-            pool.put("message", timing.get("count") == null || ((Number) timing.get("count")).longValue() == 0
+            pool.put("message", ((Number) timing.get("count")).longValue() == 0
                     ? "No acquisition was timed: micrometer's hikaricp.connections.acquire timer has no samples (no MeterRegistry bound, or no connection taken yet)."
                     : null);
             pool.put("metric_source", timing.get("source"));
@@ -76,11 +76,23 @@ public class DataSourceInspector implements ApplicationContextAware {
         }
         out.put("pool_count", pools.size());
         out.put("pools", pools);
-        out.put("message", pools.isEmpty() ? "No DataSource bean in this context; configure spring.datasource.* to register one."
+        out.put("message", pools.isEmpty() ? noPoolMessage(poolName)
                 : (registry == null ? "Percentiles and minimums need micrometer's percentiles configured on hikaricp.connections.acquire (null here)." : null));
         out.put("pool_type", pools.isEmpty() ? null : pools.get(0).get("pool_type"));
         out.put("metric_source", pools.isEmpty() ? null : pools.get(0).get("metric_source"));
         return out;
+    }
+
+    private String noPoolMessage(String poolName) {
+        try {
+            Map<String, DataSource> sources = ctx.getBeansOfType(DataSource.class);
+            if (sources.isEmpty()) {
+                return "No DataSource bean in this context; configure spring.datasource.* to register one.";
+            }
+            return "No pool named '" + poolName + "'; the pools are: " + sources.keySet() + ".";
+        } catch (Exception e) {
+            return "No DataSource bean in this context; configure spring.datasource.* to register one.";
+        }
     }
 
     private Object meterRegistry() {
@@ -95,7 +107,7 @@ public class DataSourceInspector implements ApplicationContextAware {
     /** micrometer's hikaricp.connections.acquire timer for one pool: count, mean and max in ms. */
     private Map<String, Object> acquireTiming(Object registry, String beanName, DataSource ds) {
         Map<String, Object> timing = new LinkedHashMap<>();
-        timing.put("count", null);
+        timing.put("count", 0L);   // an int: 0 when nothing was measured (the contract)
         timing.put("mean_ms", null);
         timing.put("max_ms", null);
         timing.put("source", null);

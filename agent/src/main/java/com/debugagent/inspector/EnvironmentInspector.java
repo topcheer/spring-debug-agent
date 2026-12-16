@@ -71,6 +71,18 @@ public class EnvironmentInspector implements ApplicationContextAware {
                 if (askedButNotFound) {
                     continue;   // asked for a source that matches none (or several): the message below says so
                 }
+                // the JVM's own sources are listed but not read unless asked for: the model wants the application's
+                // configuration, and these two are most of the size (a full snapshot did not fit the result budget)
+                boolean jvmSource = name.equals("systemProperties") || name.equals("systemEnvironment");
+                if (jvmSource && wanted == null) {
+                    Map<String, Object> describedOnly = new LinkedHashMap<>();
+                    describedOnly.put("name", name);
+                    describedOnly.put("type", propertySource.getClass().getSimpleName());
+                    describedOnly.put("entry_count", propertySource instanceof org.springframework.core.env.EnumerablePropertySource<?> e ? e.getPropertyNames().length : 0);
+                    describedOnly.put("included", false);
+                    sources.add(describedOnly);
+                    continue;
+                }
                 Map<String, Object> values = new LinkedHashMap<>();
                 int entries = 0;
                 int kept = 0;
@@ -100,6 +112,7 @@ public class EnvironmentInspector implements ApplicationContextAware {
                 described.put("name", name);
                 described.put("type", propertySource.getClass().getSimpleName());
                 described.put("entry_count", entries);
+                described.put("included", true);
                 sources.add(described);
                 if (!values.isEmpty()) {
                     configs.put(name, values);
@@ -123,7 +136,8 @@ public class EnvironmentInspector implements ApplicationContextAware {
         if (chars > 10_000) {
             out.put("message", "This snapshot is large (" + chars / 1000 + "k characters); ask for one source to fit the result budget.");
         }
-        out.put("note", "Values come from the Environment as resolved by Spring; a source that cannot enumerate its"
+        out.put("note", "Values come from the Environment as resolved by Spring; systemProperties and systemEnvironment are"
+                + " listed but read only when asked for by source (they are the JVM's, and most of the size); a source that cannot enumerate its"
                 + " properties is counted with 0 entries. Later sources override earlier ones." + (truncated
                 ? " A source with more than 200 entries was cut at 200 (truncated)." : ""));
         return out;

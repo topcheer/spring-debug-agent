@@ -142,7 +142,8 @@ public class LogInspector {
         String previous = name.isEmpty() ? null : configuredLevel(system, name);
         out.put("previous_level", previous);
         String wanted = level == null || level.isBlank() ? null : level.trim().toUpperCase();
-        if (wanted == null || !supported.contains(wanted)) {
+        boolean inherit = "NULL".equals(wanted);   // LoggingSystem.setLogLevel(name, null): back to inheriting
+        if (wanted == null || (!inherit && !supported.contains(wanted))) {
             out.put("new_level", null);
             out.put("status", "error");
             out.put("supported_levels", supported);
@@ -153,7 +154,7 @@ public class LogInspector {
             return out;
         }
         try {
-            system.setLogLevel(name, org.springframework.boot.logging.LogLevel.valueOf(wanted));
+            system.setLogLevel(name, inherit ? null : org.springframework.boot.logging.LogLevel.valueOf(wanted));
             out.put("new_level", configuredLevel(system, name));
             out.put("status", "success");
             out.put("message", null);

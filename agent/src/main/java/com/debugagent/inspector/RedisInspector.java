@@ -117,8 +117,8 @@ public class RedisInspector implements ApplicationContextAware {
         }
         out.put("client_count", clients.size());
         out.put("clients", clients);
-        out.put("message", clients.isEmpty() ? "No RedisConnectionFactory bean in this context; configure spring.data.redis.* (or spring.redis.*) to register one."
-                : (System.nanoTime() > budgetEnd ? "The 10 s budget ran out; fewer PINGs than asked were made (budget_exceeded)." : null));
+        out.put("message", clients.isEmpty() ? noClientMessage(clientName) :
+                (System.nanoTime() > budgetEnd ? "The 10 s budget ran out; fewer PINGs than asked were made (budget_exceeded)." : null));
         out.put("client_library", clients.isEmpty() ? null : libraryOf(redisConnectionFactories().values().iterator().next()));
         out.put("database", clients.isEmpty() ? null : ReflectionHelper.invokeMethod(redisConnectionFactories().values().iterator().next(), "getDatabase"));
         return out;
@@ -162,11 +162,20 @@ public class RedisInspector implements ApplicationContextAware {
         }
         out.put("client_count", clients.size());
         out.put("clients", clients);
-        out.put("message", clients.isEmpty() ? "No RedisConnectionFactory bean in this context; configure spring.data.redis.* (or spring.redis.*) to register one."
+        out.put("message", clients.isEmpty() ? noClientMessage(clientName)
                 : "hits, misses and timeouts are not exposed by the Redis clients' pools here (null).");
         out.put("client_library", clients.isEmpty() ? null : libraryOf(factories.values().iterator().next()));
         out.put("database", clients.isEmpty() ? null : ReflectionHelper.invokeMethod(factories.values().iterator().next(), "getDatabase"));
         return out;
+    }
+
+    /** Why no client: none in the context, or the asked name is not one of the ones there are. */
+    private String noClientMessage(String clientName) {
+        Map<String, Object> factories = redisConnectionFactories();
+        if (factories.isEmpty()) {
+            return "No RedisConnectionFactory bean in this context; configure spring.data.redis.* (or spring.redis.*) to register one.";
+        }
+        return "No Redis client named '" + clientName + "'; the clients are: " + factories.keySet() + ".";
     }
 
     @SuppressWarnings("unchecked")

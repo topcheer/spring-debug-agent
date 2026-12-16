@@ -169,7 +169,8 @@ class M10NewToolsContractTest {
             assertTrue(disk.get("total_bytes").asLong() > 0);
             JsonNode missing = call(executor, "get_disk_usage", "{\"path\":\"/no/such/dir/m10\"}");
             assertFalse(missing.get("available").asBoolean());
-            assertTrue(missing.get("reason").asText().contains("/no/such/dir/m10"));
+            assertTrue(missing.get("reason").asText().contains("/no/such/dir/m10"), missing.toString());
+            assertFalse(missing.get("reason").asText().equals("cannot read /no/such/dir/m10: /no/such/dir/m10"), missing.toString());
             assertNull(missing.get("total_bytes").textValue());
 
             JsonNode build = call(executor, "get_build_info", "{}");
@@ -187,6 +188,7 @@ class M10NewToolsContractTest {
                 assertTrue(facts.has(key), key + " missing: " + facts);
             }
             assertTrue(facts.get("pid").asLong() > 0);
+            assertTrue(!facts.get("server_port").isTextual(), "server_port is a number or null: " + facts.get("server_port"));
             assertTrue(facts.get("uptime_seconds").asLong() >= 0);
             assertEquals(ProcessHandle.current().pid(), facts.get("pid").asLong());
         }
@@ -224,6 +226,11 @@ class M10NewToolsContractTest {
         assertEquals("error", blank.get("status").asText(), blank.toString());
         assertTrue(blank.get("error").asText().contains("logger"), blank.toString());
         assertNull(blank.get("new_level").textValue());
+        JsonNode inherit = setLevel.apply("com.example.m10", "null");
+        assertEquals("success", inherit.get("status").asText(), inherit.toString());
+        assertNull(inherit.get("new_level").textValue(), inherit.toString());
+        assertTrue(inherit.get("effective_level").asText().equals(rootBefore.levelStr), "back to the inherited level: " + inherit);
+        setLevel.apply("com.example.m10", "debug");
         JsonNode invalid = setLevel.apply("com.example.m10", "LOUD");
         assertEquals("error", invalid.get("status").asText());
         assertTrue(invalid.get("error").asText().contains("LOUD"));
@@ -290,6 +297,10 @@ class M10NewToolsContractTest {
             }
             assertEquals(0, pools.get("pool_count").asInt());
             assertTrue(pools.get("message").asText().contains("No DataSource"), pools.toString());
+            JsonNode noPool = call(executor, "get_pool_wait_stats", "{\"pool_name\":\"no-such-pool\"}");
+            // no DataSource at all here: the answer says that; with pools present it names the asked one (the demo check)
+            assertTrue(noPool.get("message").asText().contains("no-such-pool") || noPool.get("message").asText().contains("No DataSource"), noPool.toString());
+            assertTrue(noPool.get("pool_count").isInt(), "pool_count is an int: " + noPool);
 
             JsonNode keys = call(executor, "get_cache_keys", "{\"cache\":\"orders\",\"prefix\":\"order:\"}");
             for (String key : List.of("cache", "prefix", "count", "keys", "truncated", "message", "cache_type", "available",
@@ -316,6 +327,8 @@ class M10NewToolsContractTest {
             JsonNode pool = call(executor, "get_redis_pool_stats", "{}");
             assertEquals(0, pool.get("client_count").asInt());
             assertTrue(pool.get("message").asText().contains("RedisConnectionFactory"), pool.toString());
+            JsonNode noClient = call(executor, "get_redis_latency", "{\"client_name\":\"no-such-client\",\"samples\":1}");
+            assertTrue(noClient.get("message").asText().contains("no-such-client") || noClient.get("message").asText().contains("RedisConnectionFactory"), noClient.toString());
         }
     }
 
@@ -368,12 +381,21 @@ class M10NewToolsContractTest {
             assertEquals("[REDACTED]", source.get("m10.api-key").asText(), config.toString());
             assertTrue(config.get("masked_count").asInt() >= 2);
             boolean listed = false;
+            boolean jvmListedNotRead = false;
             for (JsonNode ps : config.get("property_sources")) {
                 if ("m10-test".equals(ps.get("name").asText())) {
                     listed = true;
                     assertEquals(3, ps.get("entry_count").asInt());
+                    assertTrue(ps.get("included").asBoolean());
+                }
+                if ("systemProperties".equals(ps.get("name").asText())) {
+                    jvmListedNotRead = !ps.get("included").asBoolean();
                 }
             }
+            assertTrue(jvmListedNotRead, "the JVM's sources are listed, not read, unless asked for: " + config.get("property_sources"));
+            assertFalse(config.get("configs").has("systemProperties"));
+            JsonNode jvmAsked = call(executor, "get_config_snapshot", "{\"source\":\"systemProperties\"}");
+            assertTrue(jvmAsked.get("configs").has("systemProperties"), jvmAsked.toString());
             assertTrue(listed, config.toString());
             assertTrue(config.path("message").isNull() || config.path("message").asText().contains("large"),
                     "only the large-snapshot hint is allowed here: " + config.path("message"));
@@ -393,16 +415,21 @@ class M10NewToolsContractTest {
             assertTrue(value.length() < 250 && value.endsWith("..."), "cut to 200: " + value.length());
 
             JsonNode history = call(executor, "get_job_history", "{}");
-            for (String key : List.of("job_count", "jobs", "available", "message", "scheduler")) {
+            for (String key : List.of("job_count", "jobs", "available", "scheduler", "source", "message", "error", "registered")) {
                 assertTrue(history.has(key), key + " missing: " + history);
             }
-            // javaagent mode's answer, since the recording decorator is not installed in this JVM
+            assertTrue(history.get("available").isBoolean(), "available is a boolean: " + history);
+            assertEquals("scheduled", history.get("source").asText());
+            // the decorator was installed by the proxy test of this class, so runs may exist; without it the
+            // answer is javaagent mode's: available false and the reason
             if (!com.debugagent.inspector.ScheduledRunHistory.isInstalled()) {
                 assertFalse(history.get("available").asBoolean(), history.toString());
                 assertTrue(history.get("reason").asText().contains("javaagent"), history.toString());
+                assertTrue(history.get("message").asText().contains("get_scheduling"), history.toString());
             }
             JsonNode named = call(executor, "get_job_history", "{\"job_name\":\"Report.daily\"}");
-            assertTrue(named.has("error") || named.get("available").isBoolean(), named.toString());
+            assertTrue(named.get("error").asText().contains("Report.daily"), named.toString());
+            assertTrue(named.get("message").asText().contains("Report.daily"), named.toString());
         }
     }
 

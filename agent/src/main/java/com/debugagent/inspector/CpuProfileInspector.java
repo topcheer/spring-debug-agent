@@ -34,6 +34,7 @@ public class CpuProfileInspector {
         final AtomicBoolean running = new AtomicBoolean(true);
         final AtomicLong samples = new AtomicLong();
         final ConcurrentHashMap<String, long[]> counts = new ConcurrentHashMap<>();   // function -> {self, total}
+        final ConcurrentHashMap<String, StackTraceElement> frames = new ConcurrentHashMap<>();   // function -> a frame it was seen in
         final Thread sampler;
 
         Session(int durationSeconds) {
@@ -57,6 +58,7 @@ public class CpuProfileInspector {
                         if (function == null) {
                             continue;
                         }
+                        frames.putIfAbsent(function, frame);
                         long[] count = counts.computeIfAbsent(function, k -> new long[2]);
                         if (self) {
                             count[0]++;
@@ -158,8 +160,9 @@ public class CpuProfileInspector {
                 .forEach(e -> {
                     Map<String, Object> function = new LinkedHashMap<>();
                     function.put("function", e.getKey());
-                    function.put("file", null);
-                    function.put("line", null);
+                    StackTraceElement frame = result.frames.get(e.getKey());
+                    function.put("file", frame == null ? null : frame.getFileName());
+                    function.put("line", frame == null ? null : frame.getLineNumber());
                     function.put("self_ms", Math.round(e.getValue()[0] * intervalMs * 10.0) / 10.0);
                     function.put("total_ms", Math.round(e.getValue()[1] * intervalMs * 10.0) / 10.0);
                     function.put("samples", e.getValue()[0]);

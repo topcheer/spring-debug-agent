@@ -59,23 +59,25 @@ public class WebSocketInspector implements ApplicationContextAware {
             }
             Object registry = registries.get(0);
             Object users = ReflectionHelper.invokeMethod(registry, "getUsers");
-            Map<String, Integer> byDestination = new java.util.TreeMap<>();
+            Map<String, java.util.Set<String>> usersByDestination = new java.util.TreeMap<>();
             if (users instanceof java.util.Set<?> userSet) {
                 for (Object user : userSet) {
                     Object subscriptions = ReflectionHelper.invokeMethod(user, "getSubscriptions");
                     if (!(subscriptions instanceof java.util.Set<?> subscriptionSet)) {
                         continue;
                     }
+                    Object userName = ReflectionHelper.invokeMethod(user, "getName");
                     for (Object subscription : subscriptionSet) {
                         Object destination = ReflectionHelper.invokeMethod(subscription, "getDestination");
-                        byDestination.merge(String.valueOf(destination), 1, Integer::sum);
+                        usersByDestination.computeIfAbsent(String.valueOf(destination), k -> new java.util.HashSet<>())
+                                .add(String.valueOf(userName));
                     }
                 }
             }
-            for (Map.Entry<String, Integer> entry : byDestination.entrySet()) {
+            for (Map.Entry<String, java.util.Set<String>> entry : usersByDestination.entrySet()) {
                 Map<String, Object> room = new LinkedHashMap<>();
                 room.put("room", entry.getKey());
-                room.put("member_count", entry.getValue());
+                room.put("member_count", entry.getValue().size());   // users, not subscriptions
                 rooms.add(room);
             }
             out.put("total_rooms", rooms.size());
