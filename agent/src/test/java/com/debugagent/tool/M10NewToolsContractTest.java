@@ -437,6 +437,8 @@ class M10NewToolsContractTest {
                     severalText);
             assertFalse(severalText.contains("No property source matching"), severalText);
             assertTrue(listed, config.toString());
+            assertTrue(config.get("note").asText().contains("Earlier sources (first in property_sources) override later ones"),
+                    "the precedence reads the Spring way: " + config.get("note"));
             assertTrue(config.path("message").isNull() || config.path("message").asText().contains("large"),
                     "only the large-snapshot hint is allowed here: " + config.path("message"));
             JsonNode one = call(executor, "get_config_snapshot", "{\"source\":\"m10-test\"}");

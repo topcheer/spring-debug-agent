@@ -142,7 +142,7 @@ public class EnvironmentInspector implements ApplicationContextAware {
         }
         out.put("note", "Values come from the Environment as resolved by Spring; systemProperties and systemEnvironment are"
                 + " listed but read only when asked for by source (they are the JVM's, and most of the size); a source that cannot enumerate its"
-                + " properties is counted with 0 entries. Later sources override earlier ones." + (truncated
+                + " properties is counted with 0 entries. Earlier sources (first in property_sources) override later ones." + (truncated
                 ? " A source with more than 200 entries was cut at 200 (truncated)." : ""));
         return out;
     }
