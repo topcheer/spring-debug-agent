@@ -26,17 +26,21 @@ public class TaskInspector implements ApplicationContextAware {
     @DebugTool(description = "Recent runs of the @Scheduled tasks: when each ran, how long, whether it succeeded.")
     public Map<String, Object> getJobHistory(
             @ToolParam(description = "Only this job (Class.method); omitted: every job.") String jobName,
-            @ToolParam(description = "History entries per job (1-500, default 50).") Integer limit
+            @ToolParam(description = "Entries per job (1-500; 50 for one job, 5 for every job).") Integer limit
     ) {
-        int max = limit == null ? 50 : Math.min(Math.max(limit, 1), 500);
+        // every job asked: 5 entries each, or the answer does not fit the result budget (the leader's check);
+        // one job asked: 50
+        int max = limit == null ? (jobName == null || jobName.isBlank() ? 5 : 50) : Math.min(Math.max(limit, 1), 500);
         List<String> registered = registeredJobs();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("job_count", 0);
         out.put("jobs", new ArrayList<>());
-        out.put("available", ScheduledRunHistory.isInstalled());
+        // the contract: available is the array of the registered job names (never a boolean here)
+        out.put("available", registered);
+        out.put("registered", registered);   // the same names, spelled out for readers of the answer
         out.put("source", "scheduled");   // @Scheduled runs; Quartz and Batch history have their own tools
         out.put("error", null);
-        out.put("registered", registered);
+        out.put("reason", null);
         if (!ScheduledRunHistory.isInstalled()) {
             out.put("reason", "This agent got the context after SpringApplication.run (javaagent mode), so the"
                     + " application's TaskScheduler was already in use and @Scheduled runs are not recorded.");

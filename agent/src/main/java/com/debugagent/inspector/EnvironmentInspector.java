@@ -53,12 +53,14 @@ public class EnvironmentInspector implements ApplicationContextAware {
         int total = 0;
         String asked = source == null || source.isBlank() ? null : source.trim();
         String matched = asked;
+        List<String> several = List.of();
         if (asked != null && configurable.getPropertySources().get(asked) == null) {
-            // not an exact name: a substring that fits exactly one source is accepted, else nothing is
+            // not an exact name: a substring that fits exactly one source is accepted; several are named
             List<String> candidates = configurable.getPropertySources().stream()
                     .map(org.springframework.core.env.PropertySource::getName)
                     .filter(n -> n.contains(asked)).toList();
             matched = candidates.size() == 1 ? candidates.get(0) : null;
+            several = candidates.size() > 1 ? candidates : List.of();
         }
         final String wanted = matched;
         final boolean askedButNotFound = asked != null && wanted == null;
@@ -120,9 +122,11 @@ public class EnvironmentInspector implements ApplicationContextAware {
                 }
             }
         }
-        if (source != null && !source.isBlank() && sources.isEmpty()) {
-            out.put("message", "No property source matching '" + source + "'; the sources are: "
-                    + configurable.getPropertySources().stream().map(org.springframework.core.env.PropertySource::getName).toList());
+        if (askedButNotFound) {
+            out.put("message", several.isEmpty()
+                    ? "No property source matching '" + asked + "'; the sources are: "
+                            + configurable.getPropertySources().stream().map(org.springframework.core.env.PropertySource::getName).toList()
+                    : "Several property sources match '" + asked + "': " + several + "; name one exactly.");
         }
         out.put("config_count", total);
         out.put("masked_count", masked);

@@ -403,6 +403,12 @@ class M10NewToolsContractTest {
             assertFalse(config.get("configs").has("systemProperties"));
             JsonNode jvmAsked = call(executor, "get_config_snapshot", "{\"source\":\"systemProperties\"}");
             assertTrue(jvmAsked.get("configs").has("systemProperties"), jvmAsked.toString());
+            // a substring that fits several sources names them
+            JsonNode several = call(executor, "get_config_snapshot", "{\"source\":\"system\"}");
+            String severalText = several.get("message").asText();
+            assertTrue(severalText.contains("systemProperties") && severalText.contains("systemEnvironment") && severalText.contains("system"),
+                    severalText);
+            assertFalse(severalText.contains("No property source matching"), severalText);
             assertTrue(listed, config.toString());
             assertTrue(config.path("message").isNull() || config.path("message").asText().contains("large"),
                     "only the large-snapshot hint is allowed here: " + config.path("message"));
@@ -425,12 +431,12 @@ class M10NewToolsContractTest {
             for (String key : List.of("job_count", "jobs", "available", "scheduler", "source", "message", "error", "registered")) {
                 assertTrue(history.has(key), key + " missing: " + history);
             }
-            assertTrue(history.get("available").isBoolean(), "available is a boolean: " + history);
+            assertTrue(history.get("available").isArray(), "available is the array of registered names (the contract): " + history);
+            assertEquals(history.get("registered"), history.get("available"));
             assertEquals("scheduled", history.get("source").asText());
             // the decorator was installed by the proxy test of this class, so runs may exist; without it the
-            // answer is javaagent mode's: available false and the reason
+            // answer is javaagent mode's: available still the array, plus the reason
             if (!com.debugagent.inspector.ScheduledRunHistory.isInstalled()) {
-                assertFalse(history.get("available").asBoolean(), history.toString());
                 assertTrue(history.get("reason").asText().contains("javaagent"), history.toString());
                 assertTrue(history.get("message").asText().contains("get_scheduling"), history.toString());
             }

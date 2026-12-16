@@ -16,7 +16,16 @@ import java.util.concurrent.atomic.AtomicLong;
  * Tracks active sessions, statistics, and recent messages in-memory.
  * Conditional on spring-websocket being on classpath.
  */
-public class WebSocketInspector implements ApplicationContextAware {
+public class WebSocketInspector implements ApplicationContextAware, org.springframework.context.ApplicationListener<org.springframework.context.ApplicationEvent> {
+
+    /**
+     * Subscriptions per destination from Spring's own session events (SessionSubscribeEvent,
+     * SessionUnsubscribeEvent, SessionDisconnectEvent). Spring's SimpUserRegistry never records an
+     * anonymous session (DefaultSimpUserRegistry returns on a null user), so rooms with anonymous
+     * subscribers can only be counted here; the registry's named users are merged in.
+     */
+    static final java.util.Map<String, java.util.Map<String, String>> SUBSCRIPTIONS = new java.util.concurrent.ConcurrentHashMap<>();   // sessionId -> subscriptionId -> destination
+    static final java.util.Map<String, String> SESSION_USERS = new java.util.concurrent.ConcurrentHashMap<>();                          // sessionId -> user name, "" for anonymous
 
     private ApplicationContext ctx;
 
@@ -35,6 +44,49 @@ public class WebSocketInspector implements ApplicationContextAware {
     @Override
     public void setApplicationContext(ApplicationContext ctx) {
         this.ctx = ctx;
+        // listen to the STOMP session events from now on (works on a running context too: javaagent mode)
+        if (ctx instanceof org.springframework.context.ConfigurableApplicationContext configurable) {
+            configurable.addApplicationListener(this);
+        }
+    }
+
+    /** SessionSubscribeEvent / SessionUnsubscribeEvent / SessionDisconnectEvent, by name: no hard dependency on spring-websocket. */
+    @Override
+    public void onApplicationEvent(org.springframework.context.ApplicationEvent event) {
+        String type = event.getClass().getSimpleName();
+        if (!type.equals("SessionSubscribeEvent") && !type.equals("SessionUnsubscribeEvent") && !type.equals("SessionDisconnectEvent")) {
+            return;
+        }
+        try {
+            Object message = event.getClass().getMethod("getMessage").invoke(event);
+            Class<?> accessorClass = Class.forName("org.springframework.messaging.simp.SimpMessageHeaderAccessor", false, event.getClass().getClassLoader());
+            Object accessor = accessorClass.getMethod("wrap", org.springframework.messaging.Message.class).invoke(null, message);
+            String sessionId = (String) accessorClass.getMethod("getSessionId").invoke(accessor);
+            if (sessionId == null) {
+                return;
+            }
+            if (type.equals("SessionDisconnectEvent")) {
+                SUBSCRIPTIONS.remove(sessionId);
+                SESSION_USERS.remove(sessionId);
+                return;
+            }
+            Object user = event.getClass().getMethod("getUser").invoke(event);
+            SESSION_USERS.put(sessionId, user == null ? "" : (String) user.getClass().getMethod("getName").invoke(user));
+            String subscriptionId = (String) accessorClass.getMethod("getSubscriptionId").invoke(accessor);
+            if (type.equals("SessionUnsubscribeEvent")) {
+                java.util.Map<String, String> subs = SUBSCRIPTIONS.get(sessionId);
+                if (subs != null) {
+                    subs.remove(subscriptionId);
+                }
+                return;
+            }
+            String destination = (String) accessorClass.getMethod("getDestination").invoke(accessor);
+            if (subscriptionId != null && destination != null) {
+                SUBSCRIPTIONS.computeIfAbsent(sessionId, k -> new java.util.concurrent.ConcurrentHashMap<>()).put(subscriptionId, destination);
+            }
+        } catch (Exception ignored) {
+            // an event of another shape: nothing to record
+        }
     }
 
     @DebugTool(description = "STOMP rooms of this server: subscriptions per destination and how many users hold them.")
@@ -49,36 +101,57 @@ public class WebSocketInspector implements ApplicationContextAware {
         out.put("reason", null);
         out.put("registry", "SimpUserRegistry");
         try {
+            Map<String, java.util.Set<String>> membersByDestination = new java.util.TreeMap<>();
+            // the tracker: every subscription seen since this agent listened, anonymous sessions included
+            for (Map.Entry<String, java.util.Map<String, String>> session : SUBSCRIPTIONS.entrySet()) {
+                String member = SESSION_USERS.getOrDefault(session.getKey(), "");
+                member = member.isEmpty() ? "session:" + session.getKey() : member;
+                for (String destination : session.getValue().values()) {
+                    membersByDestination.computeIfAbsent(destination, k -> new java.util.HashSet<>()).add(member);
+                }
+            }
+            int usersSeen = 0;
+            // the registry: named users, also those subscribed before this agent listened
             List<Object> registries = ReflectionHelper.getBeansOfType(ctx, "org.springframework.messaging.simp.user.SimpUserRegistry");
-            if (registries.isEmpty()) {
+            if (!registries.isEmpty()) {
+                Object users = ReflectionHelper.invokeMethod(registries.get(0), "getUsers");
+                if (users instanceof java.util.Set<?> userSet) {
+                    for (Object user : userSet) {
+                        usersSeen++;
+                        Object sessions = ReflectionHelper.invokeMethod(user, "getSessions");
+                        if (!(sessions instanceof java.util.Set<?> sessionSet)) {
+                            continue;
+                        }
+                        Object userName = ReflectionHelper.invokeMethod(user, "getName");
+                        for (Object session : sessionSet) {
+                            Object subscriptions = ReflectionHelper.invokeMethod(session, "getSubscriptions");
+                            if (!(subscriptions instanceof java.util.Set<?> subscriptionSet)) {
+                                continue;
+                            }
+                            for (Object subscription : subscriptionSet) {
+                                Object destination = ReflectionHelper.invokeMethod(subscription, "getDestination");
+                                membersByDestination.computeIfAbsent(String.valueOf(destination), k -> new java.util.HashSet<>())
+                                        .add(String.valueOf(userName));
+                            }
+                        }
+                    }
+                }
+            }
+            for (Map.Entry<String, java.util.Set<String>> entry : membersByDestination.entrySet()) {
+                Map<String, Object> room = new LinkedHashMap<>();
+                room.put("room", entry.getKey());
+                room.put("member_count", entry.getValue().size());
+                rooms.add(room);
+            }
+            out.put("users", usersSeen);
+            out.put("registry", "STOMP session events + SimpUserRegistry");
+            boolean stomp = !registries.isEmpty();
+            if (!stomp) {
                 out.put("available", false);
                 out.put("reason", "No SimpUserRegistry bean: this application has no STOMP (WebSocket message broker)"
                         + " endpoint; plain WebSocket sessions are get_websocket(view=sessions).");
                 out.put("registry", null);
-                return out;
-            }
-            Object registry = registries.get(0);
-            Object users = ReflectionHelper.invokeMethod(registry, "getUsers");
-            Map<String, java.util.Set<String>> usersByDestination = new java.util.TreeMap<>();
-            if (users instanceof java.util.Set<?> userSet) {
-                for (Object user : userSet) {
-                    Object subscriptions = ReflectionHelper.invokeMethod(user, "getSubscriptions");
-                    if (!(subscriptions instanceof java.util.Set<?> subscriptionSet)) {
-                        continue;
-                    }
-                    Object userName = ReflectionHelper.invokeMethod(user, "getName");
-                    for (Object subscription : subscriptionSet) {
-                        Object destination = ReflectionHelper.invokeMethod(subscription, "getDestination");
-                        usersByDestination.computeIfAbsent(String.valueOf(destination), k -> new java.util.HashSet<>())
-                                .add(String.valueOf(userName));
-                    }
-                }
-            }
-            for (Map.Entry<String, java.util.Set<String>> entry : usersByDestination.entrySet()) {
-                Map<String, Object> room = new LinkedHashMap<>();
-                room.put("room", entry.getKey());
-                room.put("member_count", entry.getValue().size());   // users, not subscriptions
-                rooms.add(room);
+                rooms.clear();
             }
             out.put("total_rooms", rooms.size());
             out.put("message", rooms.isEmpty() ? "No STOMP subscription at the moment (a room here is a subscription destination)." : null);
