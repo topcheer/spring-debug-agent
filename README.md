@@ -568,7 +568,7 @@ try {
 | Tool | Description | Details |
 |----------|-------------|-----------------|
 | `get_scheduling` | Scheduled and asynchronous tasks; view selects the slice. | view=tasks: `get_scheduled_tasks`; view=async: `get_async_task_info`. Monitors ThreadPoolTaskExecutor and Java ExecutorService beans. |
-| `get_job_history` | Recent runs of the @Scheduled tasks: when each ran, how long, whether it succeeded. | Embedded mode: a recording decorator around the application's `TaskScheduler` beans (their names in `scheduler`) keeps the last 500 runs per task (start, duration, status, error); a job is `Class.method` for `@Scheduled` methods and `anonymous-N` (one number per task object, stable across calls) for tasks submitted in code; javaagent mode: `reason` says the scheduler was in use before the agent arrived, `available` and `registered` still list the tasks. |
+| `get_job_history` | Recent runs of the @Scheduled tasks: when each ran, how long, whether it succeeded. | Embedded mode: a recording decorator around the application's `TaskScheduler` beans (their names in `scheduler`) keeps the last 500 runs per task (start, duration, status, error); a job is `Class.method` for `@Scheduled` methods and `anonymous-N` (one number per task object, stable across calls) for tasks submitted in code; javaagent mode: `reason` says the scheduler was in use before the agent arrived, `available` and `registered` still list the tasks. Without `job_name` each job keeps its 5 newest runs, with it up to `limit` (50); the answer stays under 12,000 characters by itself - fewer entries, then shorter errors, then fewer jobs (`job_count` is always the real number, `jobs_shown` when cut). |
 
 ### Caching (`CacheInspector` — 3 tools)
 

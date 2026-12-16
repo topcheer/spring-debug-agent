@@ -526,6 +526,54 @@ class M10NewToolsContractTest {
     }
 
     @Test
+    void theJobHistoryAnswerStaysUnderTheBudget() throws Exception {
+        com.debugagent.inspector.ScheduledRunHistory.installed();
+        try {
+            // many runs with long errors: the full answer would be far over the budget
+            Runnable failing = () -> { throw new IllegalStateException("x".repeat(300)); };
+            for (int job = 0; job < 30; job++) {
+                for (int i = 0; i < 3; i++) {
+                    try { com.debugagent.inspector.ScheduledRunHistory.recording("Budget.job" + job, failing).run(); }
+                    catch (IllegalStateException expected) { }
+                }
+            }
+            for (int i = 0; i < 80; i++) {
+                try { com.debugagent.inspector.ScheduledRunHistory.recording("Budget.main", failing).run(); }
+                catch (IllegalStateException expected) { }
+            }
+            com.debugagent.inspector.TaskInspector tasks = new com.debugagent.inspector.TaskInspector();
+            tasks.setApplicationContext(new org.springframework.context.support.GenericApplicationContext());
+            ToolExecutor executor = executor(new ToolRegistry(), tasks);
+            String all = executor.execute("get_job_history", "{}");
+            assertTrue(all.length() <= 12_000, "the whole answer fits: " + all.length());
+            JsonNode allNode = JSON.readTree(all);
+            assertTrue(allNode.has("jobs"), "the answer is the job history, not a trimmed fallback: " + all.substring(0, Math.min(300, all.length())));
+            JsonNode budgetJob = null;
+            for (JsonNode job : allNode.get("jobs")) {
+                if ("Budget.job0".equals(job.get("job_name").asText())) {
+                    budgetJob = job;
+                }
+            }
+            assertTrue(budgetJob != null, allNode.toString());
+            assertTrue(budgetJob.get("history").size() < 3, "trimmed to fit: " + budgetJob.toString().substring(0, Math.min(200, budgetJob.toString().length())));
+            assertEquals(3, budgetJob.get("entry_count").asInt());
+            assertTrue(allNode.get("message").asText().contains("Trimmed to fit"), allNode.toString());
+            assertEquals(35, allNode.get("job_count").asInt(), "the real number of jobs, also when fewer are shown: " + allNode.get("job_count"));
+            String one = executor.execute("get_job_history", "{\"job_name\":\"Budget.main\"}");
+            assertTrue(one.length() <= 12_000, "one job asked: " + one.length());
+            JsonNode oneNode = JSON.readTree(one);
+            assertTrue(oneNode.get("jobs").get(0).get("history").size() <= 50, oneNode.toString());
+            // a job that is not registered: error says so, message stays empty, available is still the array
+            JsonNode missing = JSON.readTree(executor.execute("get_job_history", "{\"job_name\":\"no-such-job\"}"));
+            assertTrue(missing.get("error").asText().contains("no-such-job"), missing.toString());
+            assertTrue(missing.get("message").isNull(), missing.toString());
+            assertTrue(missing.get("available").isArray(), missing.toString());
+        } finally {
+            com.debugagent.inspector.ScheduledRunHistory.notInstalled();
+        }
+    }
+
+    @Test
     void recentErrorsComeFromTheBufferWithTheirSource() throws Exception {
         RecentErrorsInspector inspector = new RecentErrorsInspector();
         ToolExecutor executor = executor(new ToolRegistry(), inspector);

@@ -89,8 +89,7 @@ public class TaskInspector implements ApplicationContextAware {
         }
         if (jobName != null && !jobName.isBlank() && jobs.isEmpty()) {
             out.put("error", "No @Scheduled job named '" + jobName + "'; registered: " + registered + ".");
-            out.put("message", "No run recorded for a job named '" + jobName + "'. Registered @Scheduled tasks: "
-                    + (registered.isEmpty() ? "none" : registered) + ".");
+            out.put("message", null);   // the error says it; a message would repeat it
         } else {
             out.put("message", jobs.isEmpty() ? "No @Scheduled run recorded yet"
                     + (registered.isEmpty() ? " (and no @Scheduled task is registered)." : " (registered: " + registered + "); the first run of each task records one.") : null);
@@ -98,10 +97,63 @@ public class TaskInspector implements ApplicationContextAware {
         out.put("job_count", jobs.size());
         out.put("jobs", jobs);
         out.put("scheduler", schedulerBeans());   // the TaskScheduler bean names (each under the recording decorator)
+        fitBudget(out, jobs, max, jobName != null && !jobName.isBlank());
         return out;
     }
 
-    /** The names of the application's TaskScheduler beans (a recording decorator sits around each in embedded mode). */
+    /** The answer must not be left to the generic "result too large" (12,000 characters): fewer history entries, shorter errors, fewer jobs. */
+    static final int ANSWER_BUDGET_CHARS = 12_000;
+
+    private static void fitBudget(Map<String, Object> out, List<Map<String, Object>> jobs, int asked, boolean oneJob) {
+        try {
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            // alphabetical, like the tool truncation: the prefix shown is deterministic
+            jobs.sort(java.util.Comparator.comparing(job -> String.valueOf(job.get("job_name"))));
+            int keep = asked;
+            while (size(mapper, out) > ANSWER_BUDGET_CHARS && keep > 0) {
+                keep = keep / 2 == 0 ? 0 : keep / 2;
+                for (Map<String, Object> job : jobs) {
+                    @SuppressWarnings("unchecked")
+                    List<Map<String, Object>> history = (List<Map<String, Object>>) job.get("history");
+                    if (history.size() > keep) {
+                        job.put("history", new ArrayList<>(history.subList(0, keep)));
+                    }
+                    job.put("history_truncated", ((Number) job.get("entry_count")).intValue() > keep);
+                }
+            }
+            String how = keep < asked ? keep + " history entries per job (entry_count is the real number)" : null;
+            // many jobs with long errors: the summaries alone can be over the budget
+            if (size(mapper, out) > ANSWER_BUDGET_CHARS) {
+                for (Map<String, Object> job : jobs) {
+                    Object lastError = job.get("last_error");
+                    if (lastError instanceof String text && text.length() > 120) {
+                        job.put("last_error", text.substring(0, 120) + "...");
+                    }
+                }
+            }
+            int total = jobs.size();
+            while (size(mapper, out) > ANSWER_BUDGET_CHARS && jobs.size() > 1) {
+                jobs.remove(jobs.size() - 1);
+            }
+            out.put("job_count", total);
+            if (jobs.size() < total) {
+                out.put("jobs_shown", jobs.size());
+                how = (how == null ? "" : how + "; ") + jobs.size() + " of " + total + " jobs shown (alphabetical order)";
+            }
+            if (how != null) {
+                out.put("message", "Trimmed to fit " + ANSWER_BUDGET_CHARS + " characters: " + how
+                        + (oneJob ? "." : "; ask for one job_name for more."));
+            }
+        } catch (Exception ignored) {
+            // sizing is best effort; the generic trimming still exists behind it
+        }
+    }
+
+    /** 500 characters of margin: the executor measures the serialized, redacted tree, which differs slightly. */
+    private static int size(com.fasterxml.jackson.databind.ObjectMapper mapper, Map<String, Object> out) throws com.fasterxml.jackson.core.JsonProcessingException {
+        return mapper.writeValueAsString(out).length() + 500;
+    }
+
     private String schedulerBeans() {
         try {
             Class<?> schedulerClass = Class.forName("org.springframework.scheduling.TaskScheduler", false, ctx.getClassLoader());
